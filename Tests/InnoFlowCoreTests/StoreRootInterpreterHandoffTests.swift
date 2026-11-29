@@ -370,14 +370,19 @@ struct StoreRootInterpreterHandoffTests {
         instrumentation: .init(didDropAction: { _ in recorder.add("drop") }))
 
       var cancelled = FlowTask.completed
-      await lineUp(in: store, gate: gate) { cancelled = store.send(.animatedStep) }
+      var last = FlowTask.completed
+      await lineUp(in: store, gate: gate) {
+        cancelled = store.send(.animatedStep)
+        last = store.send(.step(2))
+      }
       cancelled.cancel()
 
-      // A walk would reach the animated send and record its drop: the task
-      // that takes the turn is cancelled with the dispatch and skips it.
+      // A walk would reach the animated send and record its drop: the turn
+      // walks nothing. The cancelled dispatch finished at its cancellation,
+      // so the step behind it shows when that turn has ended.
       gate.releaseReads()
-      await waitFor { cancelled.isFinished }
-      #expect(recorder.all == ["lead"])
+      await waitFor { last.isFinished }
+      #expect(recorder.all == ["lead", "s2"])
       await store.cancelAllEffects()
     }
   }

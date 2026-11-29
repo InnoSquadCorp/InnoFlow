@@ -2,6 +2,8 @@
 // InnoFlow - A Hybrid Architecture Framework for SwiftUI
 // Copyright © 2025 InnoSquad. All rights reserved.
 
+import Synchronization
+
 /// The line in which a store's root interpreter tasks take their turn.
 ///
 /// A `Store` hands every effect it interprets to a MainActor task it creates
@@ -27,13 +29,17 @@
 ///
 /// Turns end in the order they were issued. A turn that has nothing to walk,
 /// because its dispatch was cancelled or its store is gone, still waits for
-/// the turns before it and takes a MainActor job of its own.
+/// the turns before it and takes a MainActor job of its own. Its dispatch
+/// does not wait with it: cancelling a dispatch whose walk has not started
+/// drops what the walk would have used (``StoreRootWalkPayload``) and ends
+/// the dispatch's activity for it at once, so only the turn stays in line.
 @MainActor
 package final class StoreRootInterpreterLine {
   /// One interpreter's walk and the dispatch that owns it.
   package struct Walk {
     /// Walks the effect in the current task, or skips it when the store is
-    /// gone or the dispatch was cancelled, and ends the dispatch activity.
+    /// gone, the dispatch was cancelled or cancellation released the walk,
+    /// and ends the dispatch activity.
     package let run: @MainActor () async -> Void
     /// Makes the dispatch own the task that runs the walk, so cancelling the
     /// dispatch cancels that task.
@@ -123,5 +129,34 @@ package final class StoreRootInterpreterLine {
     }
     tasks[next] = task
     waiting.walk.adopt(task)
+  }
+}
+
+/// The effect and context of a root walk that has not started.
+///
+/// The walk takes them when it starts. Until then, cancelling the walk's
+/// dispatch can release them from any thread
+/// (``FlowTaskTracker/beginUnstartedActivity(releasingOnCancel:)``): a
+/// dispatch that finished at its cancellation then keeps neither its
+/// cancellation scope nor its interpreter lease alive until the turn comes.
+/// A taken or dropped value leaves the lock before it is released, since
+/// releasing a context runs deinitializers that take other locks.
+package final class StoreRootWalkPayload<Action: Sendable, Output: Sendable>: Sendable {
+  private let stored:
+    Mutex<(effect: ReducerEffect<Action, Output>, context: EffectExecutionContext)?>
+
+  package init(effect: ReducerEffect<Action, Output>, context: EffectExecutionContext) {
+    stored = Mutex((effect, context))
+  }
+
+  /// Takes the effect and context, or returns `nil` once they were taken or
+  /// dropped.
+  package func take() -> (effect: ReducerEffect<Action, Output>, context: EffectExecutionContext)? {
+    stored.withLock { $0.take() }
+  }
+
+  /// Drops the effect and context unless the walk took them.
+  package func drop() {
+    _ = take()
   }
 }

@@ -368,7 +368,9 @@ children, and derived `SelectedStore` projections.
 - Execution admission does not replace domain revisions, transactions, retry,
   rollback, or exactly-once persistence. Cancellation remains cooperative.
 - `FlowScope` owns only explicitly tracked dispatch handles and must never use
-  Store-wide cancellation to close a lexical scope. Core remains SwiftUI-free.
+  Store-wide cancellation to close a lexical scope. Closing joins only the
+  work those dispatches started, not the walks a waiting effect is queued
+  behind. Core remains SwiftUI-free.
 - Prefer `EffectTask.perform(operation:success:failure:)` for one throwing
   request that maps to exactly one success or failure action. Accepted
   cancellation emits neither terminal action.
@@ -393,7 +395,11 @@ children, and derived `SelectedStore` projections.
   also once that turn's walk was handed off, so priority escalation still
   reaches a suspended walk. A turn
   whose dispatch was cancelled, or whose `Store` is gone, still waits for
-  the turns before it, takes a job of its own and walks nothing. Where a
+  the turns before it, takes a job of its own and walks nothing. Its
+  dispatch does not wait with it: cancelling a dispatch whose walk has not
+  started drops that walk's effect and context and ends the dispatch's hold
+  on it before the cancellation returns, from whichever thread cancels. A
+  walk that starts first is cancelled as running work. Where a
   suspended walk resumes still depends on how soon the global executor hands
   it back to the MainActor.
 - Every throttle window owns one generation-scoped drain through its original deadline, including leading-only windows with no pending value. This bounds per-ID scope/window state, lets a later trailing request reuse the same deadline, and makes the active window visible to TestStore terminal verification without delaying leading-only effect ordering.
@@ -436,7 +442,9 @@ concatenate and run operations keep their asynchronous scheduling semantics.
 `FlowTask.finish()` then waits until every effect and follow-up action descended
 from that dispatch becomes idle. `FlowTask.cancel()` requests cancellation only
 for that tree; it does not cancel work started by another send. Cancellation
-remains cooperative inside user operations.
+remains cooperative inside user operations. A cancelled dispatch finishes once
+the work it started returns: an effect whose walk is still waiting for its
+turn behind another dispatch's walk is released by the cancellation itself.
 
 Reaching the first `await` inside an effect's operation requires scheduler
 turns — the root interpreter `Task`, the run `Task` it starts, and the hop

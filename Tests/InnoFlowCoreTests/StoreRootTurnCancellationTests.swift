@@ -1,0 +1,407 @@
+// MARK: - StoreRootTurnCancellationTests.swift
+// InnoFlow - A Hybrid Architecture Framework for SwiftUI
+// Copyright © 2025 InnoSquad. All rights reserved.
+
+import Foundation
+import InnoFlowCore
+import Synchronization
+import Testing
+
+@testable import InnoFlowCoreTestSupport
+
+// A `Store` walks the effects it interprets one at a time. A walk whose turn
+// has not come — here behind a throttle suspended in its clock read — keeps
+// its turn when its dispatch is cancelled, and walks nothing when the turn
+// comes. Its dispatch does not wait for that turn: cancelling it releases
+// the walk and finishes the dispatch, whoever cancels it.
+
+private let throttleID = EffectID<String>("root-turn-cancellation-throttle")
+private let immediateID = EffectID<String>("root-turn-cancellation-immediate")
+
+private func stepID(_ step: Int) -> EffectID<String> {
+  EffectID("root-turn-cancellation-step-\(step)")
+}
+
+private final class OrderRecorder: Sendable {
+  private let events = Mutex<[String]>([])
+
+  func add(_ event: String) { events.withLock { $0.append(event) } }
+
+  var all: [String] { events.withLock { $0 } }
+}
+
+/// A store clock whose reads stay suspended until the test releases them, so
+/// the test decides when a throttle's walk resumes.
+@MainActor
+private final class ClockReadGate {
+  private var readers: [CheckedContinuation<Void, Never>] = []
+  private let instant = ContinuousClock.now
+
+  var suspendedReadCount: Int { readers.count }
+
+  private func read() async -> ContinuousClock.Instant {
+    await withCheckedContinuation { readers.append($0) }
+    return instant
+  }
+
+  func releaseReads() {
+    let suspended = readers
+    readers.removeAll()
+    for reader in suspended { reader.resume() }
+  }
+
+  nonisolated var clock: StoreClock {
+    StoreClock(
+      now: { await self.read() },
+      // Only cancellation ends a throttle window in these tests.
+      sleep: { duration in try await Task.sleep(for: duration) }
+    )
+  }
+}
+
+private struct TurnFeature: Reducer {
+  struct State: Equatable, Sendable {}
+
+  enum Action: Equatable, Sendable {
+    /// A leading throttle around `.send(.lead)`: its walk suspends to read
+    /// the clock before it delivers.
+    case throttled
+    /// `.send(.lead)` under an ID: its walk finishes in its first job.
+    case immediate
+    case lead
+    /// `.send(.stepped(step))` under the step's ID.
+    case step(Int)
+    case stepped(Int)
+  }
+
+  let recorder: OrderRecorder
+
+  func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+    switch action {
+    case .throttled:
+      return EffectTask<Action>.send(.lead).throttle(throttleID, for: .seconds(60))
+    case .immediate:
+      return EffectTask<Action>.send(.lead).cancellable(immediateID)
+    case .lead:
+      recorder.add("lead")
+      return .none
+    case .step(let step):
+      return EffectTask<Action>.send(.stepped(step)).cancellable(stepID(step))
+    case .stepped(let step):
+      recorder.add("s\(step)")
+      return .none
+    }
+  }
+}
+
+/// State a test shares with the tasks it starts.
+@MainActor
+private final class ScopeProbe {
+  var tracked = FlowTask.completed
+  var isBodyWaiting = false
+  var isClosed = false
+}
+
+/// Returns once every MainActor job queued before the call has run.
+@MainActor
+private func mainActorBarrier() async {
+  await Task { @MainActor in }.value
+}
+
+/// Polls until `condition` holds. The deadline is a failure backstop scaled
+/// with `INNOFLOW_TEST_WAIT_SCALE`; a test cancelled at its time limit stops
+/// polling at once.
+@MainActor
+private func waitFor(
+  sourceLocation: SourceLocation = #_sourceLocation,
+  _ condition: @MainActor () -> Bool
+) async {
+  let deadline = ContinuousClock.now.advanced(by: scaledTestDeadline(.seconds(10)))
+  while !condition() {
+    guard ContinuousClock.now < deadline, !Task.isCancelled else {
+      Issue.record("The awaited condition was not reached in time", sourceLocation: sourceLocation)
+      return
+    }
+    try? await Task.sleep(for: .milliseconds(1))
+  }
+}
+
+/// How a test cancels a dispatch whose walk waits for its turn.
+private enum WaitingDispatchCancellation: String, CaseIterable, Sendable {
+  /// `FlowTask.cancel()`.
+  case handle
+  /// Cancelling the task that awaits `FlowTask.finish()`.
+  case finishingTask
+  /// Cancelling the task that iterates the dispatch's captured outputs.
+  case outputConsumer
+}
+
+/// What a `withFlowScope` body does once it tracks a waiting dispatch.
+private enum FlowScopeExit: String, CaseIterable, Sendable {
+  /// The body returns.
+  case normalReturn
+  /// The body awaits unrelated work until its caller is cancelled.
+  case callerCancellation
+}
+
+/// What the store walks before the dispatch a test cancels.
+private enum EarlierWalk: String, CaseIterable, Sendable {
+  case none
+  /// A walk that finishes in its first job, which has not run yet.
+  case finishing
+  /// A walk that will suspend in its clock read.
+  case suspending
+}
+
+@MainActor
+@Suite("Store root turn cancellation", .serialized, .timeLimit(.minutes(2)))
+struct StoreRootTurnCancellationTests {
+  private static let repetitions = 30
+
+  private func makeStore(
+    recorder: OrderRecorder,
+    gate: ClockReadGate,
+    diagnostics: StoreDiagnostics? = nil
+  ) -> Store<TurnFeature> {
+    Store(
+      reducer: TurnFeature(recorder: recorder), initialState: .init(), clock: gate.clock,
+      diagnostics: diagnostics)
+  }
+
+  /// Sends `.throttled` and returns once its walk is suspended in its clock
+  /// read and the interpreter tasks of everything `send` sent have run, so
+  /// that their walks wait for their turn.
+  private func lineUp(
+    in store: Store<TurnFeature>,
+    gate: ClockReadGate,
+    _ send: @MainActor () -> Void
+  ) async {
+    store.send(.throttled)
+    send()
+    await mainActorBarrier()
+    await waitFor { gate.suspendedReadCount == 1 }
+  }
+
+  @Test(
+    "A dispatch cancelled while its walk waits for its turn finishes without waiting for that turn",
+    arguments: WaitingDispatchCancellation.allCases)
+  fileprivate func cancelledWaitingDispatchFinishesAtCancellation(
+    cancellation: WaitingDispatchCancellation
+  ) async {
+    for _ in 0..<Self.repetitions {
+      let recorder = OrderRecorder()
+      let gate = ClockReadGate()
+      let store = makeStore(recorder: recorder, gate: gate)
+
+      var waiting = FlowTask.completed
+      var captured = OutputFlowTask<Never>.completed
+      var last = FlowTask.completed
+      await lineUp(in: store, gate: gate) {
+        if cancellation == .outputConsumer {
+          captured = store.send(.step(1), capturingOutputs: .unbounded)
+          waiting = captured.flowTaskReference
+        } else {
+          waiting = store.send(.step(1))
+        }
+        last = store.send(.step(2))
+      }
+      // Control: both dispatches wait for their turn.
+      #expect(!waiting.isFinished)
+      #expect(!last.isFinished)
+
+      // The task whose cancellation cancels the dispatch, if any. It is
+      // awaited only once the earlier walk was released, so that a dispatch
+      // that kept waiting fails the checks below instead of hanging the test.
+      var canceller: Task<Void, Never>?
+      switch cancellation {
+      case .handle:
+        waiting.cancel()
+        // Nothing of the dispatch was left once `cancel()` returned.
+        #expect(waiting.isFinished)
+      case .finishingTask:
+        canceller = Task { @MainActor [waiting] in await waiting.finish() }
+        await mainActorBarrier()
+        canceller?.cancel()
+      case .outputConsumer:
+        canceller = Task { @MainActor [captured] in
+          for await _ in captured.outputs {}
+        }
+        await mainActorBarrier()
+        canceller?.cancel()
+      }
+      await waitFor { waiting.isFinished }
+      // The dispatch finished while the walk before its turn stayed suspended.
+      #expect(gate.suspendedReadCount == 1)
+      #expect(waiting.isCancelled)
+      #expect(!last.isFinished)
+
+      // Its turn walks nothing; the dispatch behind it takes the next one.
+      gate.releaseReads()
+      await canceller?.value
+      await waitFor { last.isFinished }
+      #expect(recorder.all == ["lead", "s2"])
+      await store.cancelAllEffects()
+    }
+  }
+
+  @Test(
+    "A dispatch cancelled in the job that sent it finishes when cancel returns",
+    arguments: EarlierWalk.allCases)
+  fileprivate func cancelledInSendingJobFinishesAtCancellation(earlier: EarlierWalk) async {
+    for _ in 0..<Self.repetitions {
+      let recorder = OrderRecorder()
+      let gate = ClockReadGate()
+      let store = makeStore(recorder: recorder, gate: gate)
+
+      switch earlier {
+      case .none: break
+      case .finishing: store.send(.immediate)
+      case .suspending: store.send(.throttled)
+      }
+      // The interpreter task of this dispatch has not run yet.
+      let cancelled = store.send(.step(1))
+      cancelled.cancel()
+      #expect(cancelled.isFinished)
+
+      let last = store.send(.step(2))
+      await mainActorBarrier()
+      if earlier == .suspending {
+        await waitFor { gate.suspendedReadCount == 1 }
+        gate.releaseReads()
+      }
+      await waitFor { last.isFinished }
+      #expect(recorder.all == (earlier == .none ? ["s2"] : ["lead", "s2"]))
+      await store.cancelAllEffects()
+    }
+  }
+
+  @Test(
+    "Closing a flow scope does not wait for the walks before a tracked dispatch's turn",
+    arguments: FlowScopeExit.allCases)
+  fileprivate func closingScopeDoesNotWaitForEarlierWalks(exit: FlowScopeExit) async {
+    for _ in 0..<Self.repetitions {
+      let recorder = OrderRecorder()
+      let gate = ClockReadGate()
+      let store = makeStore(recorder: recorder, gate: gate)
+      await lineUp(in: store, gate: gate) {}
+
+      let probe = ScopeProbe()
+      let scopeTask = Task { @MainActor in
+        await withFlowScope { scope in
+          probe.tracked = await scope.track(store.send(.step(1)))
+          // The dispatch's interpreter task has run: its walk waits.
+          await mainActorBarrier()
+          probe.isBodyWaiting = true
+          if exit == .callerCancellation {
+            try? await Task.sleep(for: .seconds(60))
+          }
+        }
+        probe.isClosed = true
+      }
+      await waitFor { probe.isBodyWaiting }
+      // Behind the tracked dispatch's turn, whether or not the scope closed.
+      let last = store.send(.step(2))
+      if exit == .callerCancellation { scopeTask.cancel() }
+
+      // The scope cancelled and joined the tracked dispatch while the walk
+      // before its turn stayed suspended.
+      await waitFor { probe.isClosed }
+      #expect(gate.suspendedReadCount == 1)
+      #expect(probe.tracked.isCancelled)
+      #expect(probe.tracked.isFinished)
+      #expect(!last.isFinished)
+
+      gate.releaseReads()
+      await waitFor { last.isFinished }
+      #expect(recorder.all == ["lead", "s2"])
+      await scopeTask.value
+      await store.cancelAllEffects()
+    }
+  }
+
+  @Test("A released walk gives up its cancellation scope and interpreter lease at cancellation")
+  func releasedWalkGivesUpItsScopeAndLease() async {
+    for _ in 0..<Self.repetitions {
+      let recorder = OrderRecorder()
+      let gate = ClockReadGate()
+      let store = makeStore(recorder: recorder, gate: gate)
+
+      var waiting = FlowTask.completed
+      await lineUp(in: store, gate: gate) { waiting = store.send(.step(1)) }
+      let before = store.effectBridge.cancellationScopeMetrics
+      waiting.cancel()
+      let after = store.effectBridge.cancellationScopeMetrics
+
+      // The suspended throttle keeps its own scope; the released walk's scope
+      // and lease are gone, not kept until its turn.
+      #expect(after.liveScopes == before.liveScopes - 1)
+      #expect(after.liveInterpreters == before.liveInterpreters - 1)
+
+      gate.releaseReads()
+      await store.cancelAllEffects()
+    }
+  }
+
+  @Test("A released dispatch records its cancellation and termination, and nothing at its turn")
+  func releasedDispatchRecordsCancellationThenTermination() async {
+    for _ in 0..<Self.repetitions {
+      let recorder = OrderRecorder()
+      let gate = ClockReadGate()
+      let diagnostics = StoreDiagnostics()
+      let store = makeStore(recorder: recorder, gate: gate, diagnostics: diagnostics)
+
+      var waiting = FlowTask.completed
+      var last = FlowTask.completed
+      await lineUp(in: store, gate: gate) {
+        waiting = store.send(.step(1))
+        last = store.send(.step(2))
+      }
+      waiting.cancel()
+
+      let submitted = diagnostics.snapshot().records.filter { $0.kind == .submitted }
+      #expect(submitted.count == 3)
+      guard submitted.count == 3 else { return }
+      let waitingID = submitted[1].dispatchID
+      func waitingKinds() -> [DispatchDiagnosticKind] {
+        diagnostics.snapshot().records.filter { $0.dispatchID == waitingID }.map(\.kind)
+      }
+      #expect(waitingKinds() == [.submitted, .cancellationRequested, .terminated])
+      #expect(!diagnostics.snapshot().activeDispatches.contains { $0.dispatchID == waitingID })
+
+      gate.releaseReads()
+      await waitFor { last.isFinished }
+      #expect(waitingKinds() == [.submitted, .cancellationRequested, .terminated])
+      await store.cancelAllEffects()
+    }
+  }
+
+  @Test("A cancellation from another thread as the turn comes releases the walk or lets it run")
+  func cancellationRacingTheTurnDecidesOnce() async {
+    var outcomes: [[String]: Int] = [:]
+    for _ in 0..<100 {
+      let recorder = OrderRecorder()
+      let gate = ClockReadGate()
+      let store = makeStore(recorder: recorder, gate: gate)
+
+      var raced = FlowTask.completed
+      var last = FlowTask.completed
+      await lineUp(in: store, gate: gate) {
+        raced = store.send(.step(1))
+        last = store.send(.step(2))
+      }
+      // The throttle's walk resumes and hands the turn on while the
+      // cancellation arrives from another thread.
+      let canceller = Task.detached { [raced] in raced.cancel() }
+      gate.releaseReads()
+      await canceller.value
+
+      await waitFor { raced.isFinished && last.isFinished }
+      outcomes[recorder.all, default: 0] += 1
+      await store.cancelAllEffects()
+    }
+    // A released walk delivers nothing; a walk that started first delivers
+    // its step, unless the cancellation reached the step before its
+    // reduction.
+    #expect(Set(outcomes.keys).isSubset(of: [["lead", "s2"], ["lead", "s1", "s2"]]))
+  }
+}

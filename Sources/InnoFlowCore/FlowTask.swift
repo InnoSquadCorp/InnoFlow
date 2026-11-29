@@ -51,6 +51,11 @@ package final class TypedFlowTaskOutputCapture<Output: Sendable>: FlowTaskOutput
 /// `FlowTask` connects a caller's structured-concurrency lifetime to reducer
 /// effects. ``finish()`` waits for descendant effects and the actions they emit,
 /// while ``cancel()`` cancels only work descended from this dispatch.
+///
+/// After cancellation, the dispatch finishes once the work it started
+/// returns. Work that has not started — an effect waiting for its turn
+/// behind the walks of the store's earlier effects — is released by the
+/// cancellation itself, so the dispatch does not wait for unrelated work.
 public struct FlowTask: Sendable {
   private let tracker: FlowTaskTracker?
 
@@ -223,6 +228,9 @@ package final class FlowTaskTracker: Sendable {
     var activities: Set<FlowTaskActivityID> = []
     var tasks: [FlowTaskActivityID: Task<Void, Never>] = [:]
     var sharedCompletions: [FlowTaskActivityID: SharedCompletion] = [:]
+    /// Activities of work that has not started, with what releases that work
+    /// when the dispatch is cancelled before it starts.
+    var unstartedReleases: [FlowTaskActivityID: @Sendable () -> Void] = [:]
     var cancellationScopes: [UUID: WeakCancellationScope] = [:]
     var waiters: [CheckedContinuation<Void, Never>] = []
     var completionObservers: [UUID: @Sendable () -> Void] = [:]
@@ -263,6 +271,48 @@ package final class FlowTaskTracker: Sendable {
       let token = state.nextActivity
       if !state.isFinished { state.activities.insert(token) }
       return token
+    }
+  }
+
+  /// Begins an activity for work that was handed off but has not started,
+  /// such as a root interpreter walk waiting for its turn.
+  ///
+  /// Until ``claimUnstartedActivity(_:)`` claims the work, cancelling the
+  /// dispatch calls `release` and ends the activity within ``cancel()``, so
+  /// the dispatch does not wait for work that will never run. `release` must
+  /// drop everything the work would have used. On a dispatch that is already
+  /// cancelled, this calls `release` at once and holds nothing. `release` is
+  /// called at most once, outside the tracker's lock, on the thread that
+  /// cancels. Like ``beginActivity()``, beginning on a finished dispatch holds
+  /// nothing and leaves the work free to start.
+  package func beginUnstartedActivity(
+    releasingOnCancel release: @escaping @Sendable () -> Void
+  ) -> FlowTaskActivityID {
+    let begun = state.withLock { state -> (token: FlowTaskActivityID, releasesNow: Bool) in
+      precondition(state.nextActivity < .max, "FlowTask activity counter exhausted")
+      state.nextActivity += 1
+      let token = state.nextActivity
+      guard !state.isCancelled else { return (token, true) }
+      if !state.isFinished {
+        state.activities.insert(token)
+        state.unstartedReleases[token] = release
+      }
+      return (token, false)
+    }
+    if begun.releasesNow { release() }
+    return begun.token
+  }
+
+  /// Claims the work of an activity begun with
+  /// ``beginUnstartedActivity(releasingOnCancel:)`` as it starts. From then on
+  /// cancellation no longer releases the work: the work observes cancellation
+  /// as running work does, and the activity ends when the work does.
+  ///
+  /// - Returns: `false` when cancellation already released the work, which
+  ///   then must not start.
+  package func claimUnstartedActivity(_ token: FlowTaskActivityID) -> Bool {
+    state.withLock { state in
+      state.unstartedReleases.removeValue(forKey: token) != nil || !state.isCancelled
     }
   }
 
@@ -352,6 +402,7 @@ package final class FlowTaskTracker: Sendable {
         state.withLock { state in
           guard state.activities.remove(token) != nil else { return ([], [], false, nil) }
           state.tasks.removeValue(forKey: token)
+          state.unstartedReleases.removeValue(forKey: token)
           let sharedCompletion = state.sharedCompletions.removeValue(forKey: token)
           guard state.activities.isEmpty else { return ([], [], false, sharedCompletion) }
           state.isFinished = true
@@ -388,22 +439,32 @@ package final class FlowTaskTracker: Sendable {
     }
   }
 
+  /// Cancels the dispatch: running work observes task and scope
+  /// cancellation and keeps its activity until it returns, while shared work
+  /// this dispatch only observes and work that has not started end their
+  /// activities before this method returns.
   package func cancel() {
     let snapshot:
       (
         tasks: [Task<Void, Never>],
         scopes: [EffectCancellationScope],
         sharedCompletions: [FlowTaskActivityID: SharedCompletion],
+        unstartedReleases: [FlowTaskActivityID: @Sendable () -> Void],
         didCancel: Bool
       ) = state.withLock { state in
         guard state.isCancelled == false, state.isFinished == false else {
-          return ([], [], [:], false)
+          return ([], [], [:], [:], false)
         }
         state.isCancelled = true
         let liveScopes = Self.pruneReleasedScopes(&state)
         let sharedCompletions = state.sharedCompletions
         state.sharedCompletions.removeAll(keepingCapacity: false)
-        return (Array(state.tasks.values), liveScopes, sharedCompletions, true)
+        // Taken in the critical section that marks the dispatch cancelled, so
+        // a claim either precedes it and starts the work, or follows it and
+        // finds the work released.
+        let unstartedReleases = state.unstartedReleases
+        state.unstartedReleases.removeAll(keepingCapacity: false)
+        return (Array(state.tasks.values), liveScopes, sharedCompletions, unstartedReleases, true)
       }
     for scope in snapshot.scopes {
       scope.cancelAll()
@@ -416,6 +477,12 @@ package final class FlowTaskTracker: Sendable {
     }
     for (token, completion) in snapshot.sharedCompletions {
       completion.source.removeObserver(completion.observer)
+      endActivity(token)
+    }
+    // Work that has not started holds nothing of this dispatch: drop what it
+    // would have used, then end its activity.
+    for (token, release) in snapshot.unstartedReleases {
+      release()
       endActivity(token)
     }
   }

@@ -260,6 +260,33 @@ the ones of the code that sent this action. An effect whose interpreter did
 not have to wait still inherits the sender's, as in 6.0.x. Rely on neither:
 pass what an effect needs through its action, state or dependency bundle.
 
+### Cancelling a dispatch whose effect waits for its turn
+
+An effect whose turn has not come — its walk waits behind an earlier walk
+that is suspended — no longer keeps a cancelled dispatch open. Cancelling the
+dispatch, through `FlowTask.cancel()`, a `FlowScope` closing, the
+cancellation of a task awaiting `finish()` or the termination of a captured
+output stream's consumer, drops that effect and ends the dispatch's hold on
+it before the cancellation returns. When nothing else of the dispatch is
+running, `isFinished` is `true` and `finish()` returns at once, and a
+`FlowScope` closes without waiting for the earlier walks. In 6.0.x they waited
+until the turn came, although the cancelled effect walked nothing then.
+
+- A test or coordinator that used a cancelled dispatch's completion as a sign
+  that the store's earlier walks had moved on no longer gets one. Wait for a
+  dispatch that was not cancelled, or for the state those walks change.
+- The dropped effect, with everything its closures capture, is released on
+  the thread that cancels, which need not be the main thread: a
+  `FlowTask.cancel()` from another task, or the cancellation handler of a
+  task awaiting `finish()`. In 6.0.x the walk released it on the MainActor
+  when the turn came. A captured value whose deinitializer must run on the
+  main actor has to be isolated there.
+- The turn stays in line and walks nothing, so the order of the walks behind
+  it is unchanged. Work that is already running still holds its dispatch
+  until it returns. `Store.cancelAllEffects()`, an effect-ID cancellation and
+  releasing the `Store` cancel no dispatch, so a dispatch they leave with
+  nothing to walk still ends when its turn comes.
+
 ### Throttle trailing requests
 
 When the newest trailing request of a throttle window is cancelled before the
