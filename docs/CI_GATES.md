@@ -83,6 +83,14 @@ plan and results; a skipped job alone cannot be called a pass.
 
 Debug tests, Release configuration tests, platform builds, focused runtime
 tests and the canonical sample build begin independently after CI Plan.
+Each focused runtime job creates its simulator shut down, builds with
+`run-focused-platform-runtime-tests.sh --build-for-testing`, and boots the
+simulator only for discovery and test execution, which reuse those products.
+A booted simulator competes with the serial build for the macos-26 runner's
+three CPUs and 7 GB of memory: while the visionOS simulator stayed booted, its
+build took a median of 38 minutes against 12 to 16 on the other platforms and
+approached the 60-minute job limit. The build-only option is never valid
+release evidence.
 The CI principle job runs static contracts, negative controls and independent
 consumers; `check-release-configuration.sh` retains the optimized build, full
 Release test suite and isolated timing baseline. The unqualified

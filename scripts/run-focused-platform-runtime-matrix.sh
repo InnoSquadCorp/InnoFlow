@@ -9,7 +9,10 @@ usage() {
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 platform=""
 runtime="latest"
-forwarded=()
+# Build options reach both runner invocations, so the test run reuses the
+# products of the build-only run; the result bundle belongs to the test run.
+build_options=()
+result_options=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -21,8 +24,12 @@ while [[ $# -gt 0 ]]; do
       runtime="${2:-}"
       shift 2
       ;;
-    --package-root|--derived-data|--result-bundle)
-      forwarded+=( "$1" "${2:-}" )
+    --package-root|--derived-data)
+      build_options+=( "$1" "${2:-}" )
+      shift 2
+      ;;
+    --result-bundle)
+      result_options+=( "$1" "${2:-}" )
       shift 2
       ;;
     *)
@@ -114,14 +121,85 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+# One best-effort line per phase: load, swap, free memory and the CPU/RSS of
+# simulator runtime processes. It never fails the run.
+resource_snapshot() {
+  /usr/bin/python3 - "$1" <<'PY' || true
+import re
+import subprocess
+import sys
+
+
+def run(*arguments):
+    try:
+        return subprocess.run(arguments, capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+load = run("sysctl", "-n", "vm.loadavg").strip("{} \n").split()[:3]
+swap = re.search(r"used = (\S+)", run("sysctl", "-n", "vm.swapusage"))
+statistics = run("vm_stat")
+page = re.search(r"page size of (\d+) bytes", statistics)
+page_bytes = int(page.group(1)) if page else 4096
+pages = {name: int(count) for name, count in re.findall(r"^Pages ([^:]+):\s+(\d+)\.", statistics, re.M)}
+
+
+def mebibytes(*names):
+    return sum(pages.get(name, 0) for name in names) * page_bytes // 1048576
+
+
+simulator_count, simulator_cpu, simulator_rss = 0, 0.0, 0
+processes = []
+for line in run("ps", "-Axo", "pcpu=,rss=,comm=").splitlines():
+    fields = line.split(None, 2)
+    if len(fields) != 3:
+        continue
+    try:
+        cpu, rss = float(fields[0]), int(fields[1]) // 1024
+    except ValueError:
+        continue
+    if "/RuntimeRoot/" in fields[2]:
+        simulator_count += 1
+        simulator_cpu += cpu
+        simulator_rss += rss
+    processes.append((cpu, rss, fields[2].rsplit("/", 1)[-1]))
+top = ",".join("%s:%.0f%%/%dM" % (name, cpu, rss) for cpu, rss, name in sorted(processes, reverse=True)[:3])
+print("[focused-runtime] resources after=%s load=%s swap-used=%s free=%dM compressed=%dM "
+      "simulator-processes=%d simulator-cpu=%.0f%% simulator-rss=%dM top=%s" % (
+          sys.argv[1], "/".join(load) or "?", swap.group(1) if swap else "?",
+          mebibytes("free", "speculative"), mebibytes("occupied by compressor"),
+          simulator_count, simulator_cpu, simulator_rss, top or "?"), flush=True)
+PY
+}
+
+run_phase() {
+  local name="$1" started="$SECONDS" status=0
+  shift
+  echo "[focused-runtime] phase=$name begin"
+  "$@" || status=$?
+  echo "[focused-runtime] phase=$name status=$status seconds=$(( SECONDS - started ))"
+  resource_snapshot "$name"
+  return "$status"
+}
+
+boot_device() {
+  xcrun simctl boot "$device_id" && xcrun simctl bootstatus "$device_id" -b
+}
+
 echo "[focused-runtime] created=$device_name id=$device_id runtime=$runtime"
-xcrun simctl boot "$device_id"
-xcrun simctl bootstatus "$device_id" -b
-if (( ${#forwarded[@]} > 0 )); then
-  "$script_dir/run-focused-platform-runtime-tests.sh" \
-    --destination "platform=$destination_platform,id=$device_id" \
-    "${forwarded[@]}"
-else
-  "$script_dir/run-focused-platform-runtime-tests.sh" \
-    --destination "platform=$destination_platform,id=$device_id"
-fi
+resource_snapshot create
+destination="platform=$destination_platform,id=$device_id"
+# Build while the new simulator is still shut down. A booted simulator competes
+# with the serial build for the runner's CPUs and memory; while the visionOS
+# simulator stayed booted, this build took about 2.5 times as long as on the
+# other platforms. The test run reuses these products, so boot just before it.
+run_phase build-for-testing "$script_dir/run-focused-platform-runtime-tests.sh" \
+  --destination "$destination" \
+  ${build_options[@]+"${build_options[@]}"} \
+  --build-for-testing
+run_phase boot boot_device
+run_phase discover-and-test "$script_dir/run-focused-platform-runtime-tests.sh" \
+  --destination "$destination" \
+  ${build_options[@]+"${build_options[@]}"} \
+  ${result_options[@]+"${result_options[@]}"}
