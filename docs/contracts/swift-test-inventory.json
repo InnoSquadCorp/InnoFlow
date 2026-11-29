@@ -46,7 +46,7 @@
     "Tests/InnoFlowCoreTests/StoreEffectBridgeIsolationTests.swift": "67284ffbcff95b428ad03f3aa11b24dbb58a155c32ebbeffc49eddd3738b36be",
     "Tests/InnoFlowCoreTests/StoreInstrumentationMetricsTests.swift": "5c6de85265d409ab36f74e94028d8ad33c71ab77604c84bb71e80c18eca191b3",
     "Tests/InnoFlowCoreTests/StoreRootInterpreterHandoffTests.swift": "e7e80d06c8c7eeed64180cb18ea2480fbc36ea65f38978e671ccbd27774e0d05",
-    "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift": "dfe578195c3450c7175717e29197c9adc06bfdb7d7fa6a1566c11180301e5b24",
+    "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift": "6e2a8e27a3428bf172ce9bead3269f39964787fe7d3c7d76ae74fd74a493b1f8",
     "Tests/InnoFlowCoreTests/ThrottleTrailingFallbackTests.swift": "655bce1c97e48cedc91a9a9e76a1682f5f756091756b77c667841ded90be61e8",
     "Tests/InnoFlowCoreTests/ViewDispatchLifetimeConsistencyTests.swift": "b394bd9f9742e86e56d861aea705bdc29410713cdcb589e48cde5b095c9366eb",
     "Tests/InnoFlowInspectorTests/InspectorGraphConsistencyTests.swift": "d148769d0ff1f9f00fb48fe7881f0e1b9f9ec942d5270eab52ba5bb2188dd19d",
@@ -2274,7 +2274,7 @@
       "displayName": "A cancellation from another thread as the turn comes releases the walk or lets it run",
       "file": "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift",
       "identifier": "StoreRootTurnCancellationTests/cancellationRacingTheTurnDecidesOnce()",
-      "line": 421,
+      "line": 505,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2283,7 +2283,7 @@
       "displayName": "A dispatch cancelled in the job that sent it finishes when cancel returns",
       "file": "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift",
       "identifier": "StoreRootTurnCancellationTests/cancelledInSendingJobFinishesAtCancellation(earlier:)",
-      "line": 256,
+      "line": 324,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2292,7 +2292,7 @@
       "displayName": "A dispatch cancelled while its walk waits for its turn finishes without waiting for that turn",
       "file": "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift",
       "identifier": "StoreRootTurnCancellationTests/cancelledWaitingDispatchFinishesAtCancellation(cancellation:)",
-      "line": 194,
+      "line": 262,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2301,7 +2301,7 @@
       "displayName": "Closing a flow scope does not wait for the walks before a tracked dispatch's turn",
       "file": "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift",
       "identifier": "StoreRootTurnCancellationTests/closingScopeDoesNotWaitForEarlierWalks(exit:)",
-      "line": 287,
+      "line": 355,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2310,7 +2310,7 @@
       "displayName": "A dispatch whose handle was dropped ends when its turn does",
       "file": "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift",
       "identifier": "StoreRootTurnCancellationTests/droppedHandleDispatchEndsWithItsTurn(turn:)",
-      "line": 387,
+      "line": 455,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2319,7 +2319,7 @@
       "displayName": "A released dispatch records its cancellation and termination, and nothing at its turn",
       "file": "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift",
       "identifier": "StoreRootTurnCancellationTests/releasedDispatchRecordsCancellationThenTermination()",
-      "line": 354,
+      "line": 422,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2328,7 +2328,7 @@
       "displayName": "A released walk gives up its cancellation scope and interpreter lease at cancellation",
       "file": "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift",
       "identifier": "StoreRootTurnCancellationTests/releasedWalkGivesUpItsScopeAndLease()",
-      "line": 331,
+      "line": 399,
       "target": "InnoFlowCoreTests"
     },
     {

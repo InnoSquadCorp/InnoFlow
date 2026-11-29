@@ -94,6 +94,46 @@ private struct TurnFeature: Reducer {
   }
 }
 
+private let unusedID = EffectID<String>("root-turn-cancellation-unused")
+
+/// Root effects whose walk returns without leaving work of its own.
+private struct DroppedHandleFeature: Reducer {
+  struct State: Equatable, Sendable {}
+
+  enum Action: Equatable, Sendable {
+    /// `.send(.stepped(step))` under the step's ID.
+    case step(Int)
+    case stepped(Int)
+    /// `.cancel` of an ID that no effect uses.
+    case cancelUnused
+    /// `.send(.stepped(step))` with an animation.
+    case animatedStep(Int)
+    /// `.output(step)` under the step's ID.
+    case emit(Int)
+  }
+
+  typealias Output = Int
+
+  let recorder: OrderRecorder
+
+  func reduce(into state: inout State, action: Action) -> ReducerEffect<Action, Int> {
+    switch action {
+    case .step(let step):
+      return ReducerEffect<Action, Int>.send(.stepped(step)).cancellable(stepID(step))
+    case .stepped(let step):
+      recorder.add("s\(step)")
+      return .none
+    case .cancelUnused:
+      return .cancel(unusedID)
+    case .animatedStep(let step):
+      return ReducerEffect<Action, Int>.send(.stepped(step)).applyingAnimation(
+        EffectAnimation(description: "root-turn-cancellation") { updates in updates() })
+    case .emit(let step):
+      return ReducerEffect<Action, Int>.output(step).cancellable(stepID(step))
+    }
+  }
+}
+
 /// State a test shares with the tasks it starts.
 @MainActor
 private final class ScopeProbe {
@@ -155,11 +195,39 @@ private enum EarlierWalk: String, CaseIterable, Sendable {
 
 /// How the turn of a dispatch whose handle was dropped ends.
 private enum DroppedHandleTurn: String, CaseIterable, Sendable {
-  /// The walk delivers its effect.
+  /// The walk delivers `.send` under an effect ID.
   case walks
   /// An effect-ID cancellation before the turn, which cancels no dispatch,
   /// leaves the walk nothing to deliver.
   case idCancelled
+  /// The walk cancels an effect ID.
+  case cancelsID
+  /// The walk delivers `.send` with an animation.
+  case animatedSend
+  /// The walk delivers `.output` under an effect ID.
+  case cancellableOutput
+  /// The store is released before the turn, which then walks nothing.
+  case storeReleased
+
+  /// The action whose dispatch drops its handle.
+  var action: DroppedHandleFeature.Action {
+    switch self {
+    case .walks, .idCancelled, .storeReleased: .step(1)
+    case .cancelsID: .cancelUnused
+    case .animatedSend: .animatedStep(1)
+    case .cancellableOutput: .emit(1)
+    }
+  }
+
+  /// The steps the store reduces: the dropped dispatch's, then a later
+  /// dispatch's.
+  var reducedSteps: [String] {
+    switch self {
+    case .walks, .animatedSend: ["s1", "s2"]
+    case .idCancelled, .cancelsID, .cancellableOutput: ["s2"]
+    case .storeReleased: []
+    }
+  }
 }
 
 @MainActor
@@ -391,30 +459,46 @@ struct StoreRootTurnCancellationTests {
     for _ in 0..<Self.repetitions {
       let recorder = OrderRecorder()
       let completions = OrderRecorder()
-      let gate = ClockReadGate()
       let diagnostics = StoreDiagnostics()
-      let store = makeStore(recorder: recorder, gate: gate, diagnostics: diagnostics)
+      var store: Store<DroppedHandleFeature>? = Store(
+        reducer: DroppedHandleFeature(recorder: recorder), initialState: .init(),
+        diagnostics: diagnostics)
 
       // Only the walk holds the dispatch, as after `store.send(.x)` in a view.
-      store.send(.step(1)).observeCompletion { completions.add("finished") }
-      if turn == .idCancelled {
-        await store.cancelEffects(identifiedBy: stepID(1))
+      store?.send(turn.action).observeCompletion { completions.add("finished") }
+      switch turn {
+      case .idCancelled:
+        // This relies on `cancelEffects(identifiedBy:)` not suspending on the
+        // MainActor: the walk cannot start before the cancellation.
+        await store?.cancelEffects(identifiedBy: stepID(1))
+      case .storeReleased:
+        weak let released = store
+        store = nil
+        #expect(released == nil)
+      default:
+        break
       }
-      let last = store.send(.step(2))
-      // Walks run in the order they were issued: the dropped dispatch's turn
-      // has ended once the last dispatch finishes.
-      await waitFor { last.isFinished }
+      if let store {
+        // Walks run in the order they were issued: the dropped dispatch's
+        // turn has ended once a later dispatch finishes.
+        let last = store.send(.step(2))
+        await waitFor { last.isFinished }
+      } else {
+        // Without its store, the turn still runs in the MainActor job of the
+        // interpreter task created with it, ahead of this barrier's job.
+        await mainActorBarrier()
+      }
 
       let submitted = diagnostics.snapshot().records.filter { $0.kind == .submitted }
-      #expect(submitted.count == 2)
+      #expect(submitted.count == (store == nil ? 1 : 2))
       guard let droppedID = submitted.first?.dispatchID else { return }
       let kinds = diagnostics.snapshot().records.filter { $0.dispatchID == droppedID }.map(\.kind)
       #expect(kinds.first == .submitted)
       #expect(kinds.last == .terminated)
       #expect(diagnostics.snapshot().activeDispatches.isEmpty)
       #expect(completions.all == ["finished"])
-      #expect(recorder.all == (turn == .walks ? ["s1", "s2"] : ["s2"]))
-      await store.cancelAllEffects()
+      #expect(recorder.all == turn.reducedSteps)
+      await store?.cancelAllEffects()
     }
   }
 
