@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: $0 --destination <xcodebuild-destination> [--package-root <dir>] [--derived-data <dir>] [--result-bundle <path>]"
+  echo "Usage: $0 --destination <xcodebuild-destination> [--package-root <dir>] [--derived-data <dir>] [--result-bundle <path> | --build-for-testing]"
 }
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -11,6 +11,7 @@ invocation_root="$(pwd)"
 destination=""
 derived_data=""
 result_bundle=""
+build_for_testing=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -30,6 +31,10 @@ while [[ $# -gt 0 ]]; do
       result_bundle="${2:-}"
       shift 2
       ;;
+    --build-for-testing)
+      build_for_testing=1
+      shift
+      ;;
     *)
       usage
       exit 64
@@ -38,6 +43,14 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$destination" || ! -f "$package_root/Package.swift" ]]; then
+  usage
+  exit 64
+fi
+# Build-only mode compiles what discovery and execution need, so a caller can
+# build before booting the simulator. It runs no tests and writes no result
+# bundle; release evidence accepts only the three test-run options.
+if (( build_for_testing )) && [[ -n "$result_bundle" ]]; then
+  echo "--build-for-testing runs no tests and cannot write a result bundle" >&2
   usage
   exit 64
 fi
@@ -103,7 +116,7 @@ fi
 
 temporary_result_root=""
 validation_root="$(mktemp -d)"
-if [[ -z "$result_bundle" ]]; then
+if [[ -z "$result_bundle" ]] && (( ! build_for_testing )); then
   temporary_result_root="$(mktemp -d)"
   result_bundle="$temporary_result_root/focused-runtime.xcresult"
 fi
@@ -205,6 +218,16 @@ command+=(
 if [[ -n "$derived_data" ]]; then
   command+=( -derivedDataPath "$derived_data" )
   discovery_command+=( -derivedDataPath "$derived_data" )
+fi
+if (( build_for_testing )); then
+  # Reuse the discovery selection and build settings unchanged, so the later
+  # discovery and execution builds find these products up to date.
+  echo "[focused-runtime] package=$package_root"
+  echo "[focused-runtime] destination=$destination"
+  echo "[focused-runtime] build-for-testing; no tests run in this invocation"
+  cd "$package_root"
+  "${discovery_command[@]}" build-for-testing
+  exit 0
 fi
 discovery_file="$validation_root/discovery.json"
 discovery_command+=(
