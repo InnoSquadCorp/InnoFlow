@@ -282,9 +282,11 @@ package final class FlowTaskTracker: Sendable {
   /// the dispatch does not wait for work that will never run. `release` must
   /// drop everything the work would have used. On a dispatch that is already
   /// cancelled, this calls `release` at once and holds nothing. `release` is
-  /// called at most once, outside the tracker's lock, on the thread that
-  /// cancels. Like ``beginActivity()``, beginning on a finished dispatch holds
-  /// nothing and leaves the work free to start.
+  /// called at most once and outside the tracker's lock: by ``cancel()``, on
+  /// the thread that cancels, or, on a dispatch that is already cancelled, by
+  /// this method, on the thread that begins the activity. Like
+  /// ``beginActivity()``, beginning on a finished dispatch holds nothing and
+  /// leaves the work free to start.
   package func beginUnstartedActivity(
     releasingOnCancel release: @escaping @Sendable () -> Void
   ) -> FlowTaskActivityID {

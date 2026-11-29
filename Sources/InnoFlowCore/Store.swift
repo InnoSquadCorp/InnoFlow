@@ -268,6 +268,12 @@ public final class Store<R: Reducer> {
       rootInterpreterLine.enqueue(
         .init(
           run: { [weak self, weak flowTaskTracker] in
+            // The turn holds the dispatch until it has ended the walk's
+            // activity. The walk's context, the other reference here, is
+            // released before the deferred end runs; when the sender dropped
+            // its handle, a weak reference alone would let the dispatch go
+            // without finishing.
+            let flowTaskTracker = flowTaskTracker
             defer {
               if let activity {
                 flowTaskTracker?.endActivity(activity)

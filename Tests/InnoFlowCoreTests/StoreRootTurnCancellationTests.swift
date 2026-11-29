@@ -153,6 +153,15 @@ private enum EarlierWalk: String, CaseIterable, Sendable {
   case suspending
 }
 
+/// How the turn of a dispatch whose handle was dropped ends.
+private enum DroppedHandleTurn: String, CaseIterable, Sendable {
+  /// The walk delivers its effect.
+  case walks
+  /// An effect-ID cancellation before the turn, which cancels no dispatch,
+  /// leaves the walk nothing to deliver.
+  case idCancelled
+}
+
 @MainActor
 @Suite("Store root turn cancellation", .serialized, .timeLimit(.minutes(2)))
 struct StoreRootTurnCancellationTests {
@@ -371,6 +380,40 @@ struct StoreRootTurnCancellationTests {
       gate.releaseReads()
       await waitFor { last.isFinished }
       #expect(waitingKinds() == [.submitted, .cancellationRequested, .terminated])
+      await store.cancelAllEffects()
+    }
+  }
+
+  @Test(
+    "A dispatch whose handle was dropped ends when its turn does",
+    arguments: DroppedHandleTurn.allCases)
+  fileprivate func droppedHandleDispatchEndsWithItsTurn(turn: DroppedHandleTurn) async {
+    for _ in 0..<Self.repetitions {
+      let recorder = OrderRecorder()
+      let completions = OrderRecorder()
+      let gate = ClockReadGate()
+      let diagnostics = StoreDiagnostics()
+      let store = makeStore(recorder: recorder, gate: gate, diagnostics: diagnostics)
+
+      // Only the walk holds the dispatch, as after `store.send(.x)` in a view.
+      store.send(.step(1)).observeCompletion { completions.add("finished") }
+      if turn == .idCancelled {
+        await store.cancelEffects(identifiedBy: stepID(1))
+      }
+      let last = store.send(.step(2))
+      // Walks run in the order they were issued: the dropped dispatch's turn
+      // has ended once the last dispatch finishes.
+      await waitFor { last.isFinished }
+
+      let submitted = diagnostics.snapshot().records.filter { $0.kind == .submitted }
+      #expect(submitted.count == 2)
+      guard let droppedID = submitted.first?.dispatchID else { return }
+      let kinds = diagnostics.snapshot().records.filter { $0.dispatchID == droppedID }.map(\.kind)
+      #expect(kinds.first == .submitted)
+      #expect(kinds.last == .terminated)
+      #expect(diagnostics.snapshot().activeDispatches.isEmpty)
+      #expect(completions.all == ["finished"])
+      #expect(recorder.all == (turn == .walks ? ["s1", "s2"] : ["s2"]))
       await store.cancelAllEffects()
     }
   }

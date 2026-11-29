@@ -38,8 +38,10 @@ package final class StoreRootInterpreterLine {
   /// One interpreter's walk and the dispatch that owns it.
   package struct Walk {
     /// Walks the effect in the current task, or skips it when the store is
-    /// gone, the dispatch was cancelled or cancellation released the walk,
-    /// and ends the dispatch activity.
+    /// gone, the dispatch was cancelled or cancellation released the walk.
+    /// Then it ends the walk's activity in the dispatch, which it holds until
+    /// then; a cancellation that released the walk has already ended that
+    /// activity.
     package let run: @MainActor () async -> Void
     /// Makes the dispatch own the task that runs the walk, so cancelling the
     /// dispatch cancels that task.
