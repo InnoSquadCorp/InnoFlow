@@ -208,6 +208,62 @@ if grep -F -- '-only-testing:InnoFlowMacrosTests' "$FOCUSED_RUNTIME_DISCOVERY_LO
   echo "Simulator discovery attempted host-only macro tests" >&2
   exit 1
 fi
+# Build-only mode lets the matrix build before booting the simulator. It must
+# build exactly what discovery builds, so the later discovery and test builds
+# are up to date, and it must run no tests.
+for derived in "" "$TMP_ROOT/derived"; do
+  derived_options=()
+  [[ -z "$derived" ]] || derived_options=( --derived-data "$derived" )
+  rm -f "$FOCUSED_RUNTIME_COMMAND_LOG" "$FOCUSED_RUNTIME_DISCOVERY_LOG"
+  "$SCRIPT_DIR/run-focused-platform-runtime-tests.sh" \
+    --destination "platform=iOS Simulator,id=FAKE-DEVICE-ID" \
+    --package-root "$TMP_ROOT/package" ${derived_options[@]+"${derived_options[@]}"} >/dev/null
+  cp "$FOCUSED_RUNTIME_DISCOVERY_LOG" "$TMP_ROOT/discovery-arguments.log"
+  rm -f "$FOCUSED_RUNTIME_COMMAND_LOG" "$FOCUSED_RUNTIME_DISCOVERY_LOG"
+  "$SCRIPT_DIR/run-focused-platform-runtime-tests.sh" \
+    --destination "platform=iOS Simulator,id=FAKE-DEVICE-ID" \
+    --package-root "$TMP_ROOT/package" ${derived_options[@]+"${derived_options[@]}"} \
+    --build-for-testing >"$TMP_ROOT/build-only.log"
+  [[ ! -e "$FOCUSED_RUNTIME_DISCOVERY_LOG" ]] || {
+    echo "Build-only mode ran test discovery" >&2
+    exit 1
+  }
+  /usr/bin/python3 - "$TMP_ROOT/discovery-arguments.log" "$FOCUSED_RUNTIME_COMMAND_LOG" "$derived" <<'PY_BUILD_ONLY'
+import sys
+
+discovery = open(sys.argv[1], encoding="utf-8").read().splitlines()
+build = open(sys.argv[2], encoding="utf-8").read().splitlines()
+expected, skip = [], False
+for argument in discovery:
+    if skip:
+        skip = False
+    elif argument in ("-test-enumeration-style", "-test-enumeration-format", "-test-enumeration-output-path"):
+        skip = True
+    elif argument != "-enumerate-tests":
+        expected.append(argument)
+if expected[-1:] != ["test"]:
+    raise SystemExit("discovery no longer ends with the test action: %r" % expected[-1:])
+expected[-1] = "build-for-testing"
+if build != expected:
+    raise SystemExit("build-only arguments differ from discovery\nexpected=%r\nactual=%r" % (expected, build))
+if sys.argv[3] and build[build.index("-derivedDataPath") + 1] != sys.argv[3]:
+    raise SystemExit("build-only mode dropped the derived data path")
+for forbidden in ("-resultBundlePath", "-enumerate-tests", "test"):
+    if forbidden in build:
+        raise SystemExit("build-only mode passed %s" % forbidden)
+PY_BUILD_ONLY
+done
+rm -f "$FOCUSED_RUNTIME_COMMAND_LOG"
+status=0
+"$SCRIPT_DIR/run-focused-platform-runtime-tests.sh" \
+  --destination "platform=iOS Simulator,id=FAKE-DEVICE-ID" \
+  --package-root "$TMP_ROOT/package" \
+  --build-for-testing \
+  --result-bundle "$TMP_ROOT/build-only.xcresult" >/dev/null 2>&1 || status=$?
+[[ "$status" == 64 && ! -e "$FOCUSED_RUNTIME_COMMAND_LOG" && ! -e "$TMP_ROOT/build-only.xcresult" ]] || {
+  echo "Build-only mode accepted a result bundle: status=$status" >&2
+  exit 1
+}
 # A regression that removes only the discovery restriction must fail before
 # runtime execution, just as the hosted 27.0 runtime diagnostic did.
 cp "$SCRIPT_DIR/run-focused-platform-runtime-tests.sh" "$TMP_ROOT/unrestricted-runtime.sh"
