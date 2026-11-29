@@ -69,10 +69,13 @@ struct TestStoreCompositeWaitTests {
     // `p` leaves the `concatenate` task that delivers `a` one level deeper,
     // ahead of every task of `q`.
     await store.receive(.p) { $0.log = ["q", "p"] }
-    // The receive waits for that task only: when it returns, the markers of
-    // `q`'s deeper levels have not run, so a task of `q` is still pending.
+    // The receive waits for that task only. It resumes through the global
+    // executor while `q`'s deeper levels advance in MainActor jobs, so `q` can
+    // finish first; once no task of `q` is pending, `z` is buffered.
     await store.receive(.a) { $0.log = ["q", "p", "a"] }
-    #expect(store.followedTasks.canDeliver(before: nil))
+    var buffered: [StaggeredFeature.Action] = []
+    store.queue.forEachBuffered { buffered.append($0.action) }
+    #expect(store.followedTasks.canDeliver(before: nil) || buffered.contains(.z))
 
     await store.receive(.b) { $0.log = ["q", "p", "a", "b"] }
     await store.receive(.z) { $0.log = ["q", "p", "a", "b", "z"] }
