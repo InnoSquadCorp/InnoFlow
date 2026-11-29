@@ -482,6 +482,10 @@ removes that sleeper and leaves the clock reusable.
   admission sequence numbers.
 - `StoreDiagnostics` is opt-in, bounded, and payload-free. History truncation
   is explicit and active snapshots reflect live queued/running ownership.
+  A cancelled dispatch records `cancellationRequested` before `terminated`,
+  whichever thread cancels it: a dispatch does not finish while its
+  cancellation is being published, and work that ends meanwhile leaves the
+  completion to the cancellation, which finishes the dispatch right after.
 
 ## Testing-only contracts
 

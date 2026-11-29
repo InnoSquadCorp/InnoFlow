@@ -84,7 +84,7 @@
     "Tests/InnoFlowTestingTests/ExplorerFirstDiagnosticConsistencyTests.swift": "8fe30098a8408275c5a8d9f5d1dd0e3736d97494cf4be4f88996600b62c71acb",
     "Tests/InnoFlowTestingTests/ExplorerSafetyConsistencyTests.swift": "115e16b0dd35ef2c0aa388a2e3854f48c244af5ee35a0e0055fccb984d65b877",
     "Tests/InnoFlowTestingTests/FlowTaskCancellationBoundaryTests.swift": "6147c0e3b782f1ab9075950da119e6535928de1eb12156e8aea5f84f971286fc",
-    "Tests/InnoFlowTestingTests/FlowTaskTests.swift": "b3efe88e9ed3d7e9f4df508ce26989d33d6cbefefb3122c8d8b9d021afccadd0",
+    "Tests/InnoFlowTestingTests/FlowTaskTests.swift": "879e21c06a4ce1ef42f1a196659bd523a5fd5bb85b7d84dbf20f3e46adb5d405",
     "Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift": "610baad34d59c10b0da5b16590d052f105cd5a7ba505a864f16c9a2f7617293e",
     "Tests/InnoFlowTestingTests/ManualTestClockTests.swift": "6ae36b405a709cb89ef73a67fa35a4303c1d803622e3f616cac79b22054df654",
     "Tests/InnoFlowTestingTests/OnChangeHostConsistencyTests.swift": "25e4841746bc78a84853c2727ff94e921dab00c88d3773e18edee0bb74a87835",
@@ -6360,7 +6360,7 @@
       "displayName": "cancel drops work from only the selected dispatch tree",
       "file": "Tests/InnoFlowTestingTests/FlowTaskTests.swift",
       "identifier": "FlowTaskTests/cancelIsScopedToOneDispatch()",
-      "line": 20,
+      "line": 23,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -6369,7 +6369,16 @@
       "displayName": "completed descendant cancellation scopes do not accumulate",
       "file": "Tests/InnoFlowTestingTests/FlowTaskTests.swift",
       "identifier": "FlowTaskTests/completedCancellationScopesStayBounded()",
-      "line": 93,
+      "line": 96,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"a cancellation from another thread is recorded before the termination it races\")",
+      "conditionalContexts": [],
+      "displayName": "a cancellation from another thread is recorded before the termination it races",
+      "file": "Tests/InnoFlowTestingTests/FlowTaskTests.swift",
+      "identifier": "FlowTaskTests/crossThreadCancellationPrecedesTermination()",
+      "line": 122,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -6378,7 +6387,7 @@
       "displayName": "cancelling the finish caller cancels the dispatch tree",
       "file": "Tests/InnoFlowTestingTests/FlowTaskTests.swift",
       "identifier": "FlowTaskTests/finishPropagatesCallerCancellation()",
-      "line": 45,
+      "line": 48,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -6387,7 +6396,7 @@
       "displayName": "finish waits for descendant effects and their follow-up actions",
       "file": "Tests/InnoFlowTestingTests/FlowTaskTests.swift",
       "identifier": "FlowTaskTests/finishWaitsForDescendants()",
-      "line": 9,
+      "line": 12,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -6396,7 +6405,7 @@
       "displayName": "cancelling an older dispatch preserves newer trailing throttle work",
       "file": "Tests/InnoFlowTestingTests/FlowTaskTests.swift",
       "identifier": "FlowTaskTests/olderCancellationPreservesNewerThrottleWork()",
-      "line": 68,
+      "line": 71,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -6405,7 +6414,7 @@
       "displayName": "synchronous actions return an already-finishable handle",
       "file": "Tests/InnoFlowTestingTests/FlowTaskTests.swift",
       "identifier": "FlowTaskTests/synchronousActionFinishes()",
-      "line": 35,
+      "line": 38,
       "target": "InnoFlowTestingTests"
     },
     {

@@ -409,6 +409,15 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   the walks behind it does not change. `Store.cancelAllEffects()`, an
   effect-ID cancellation and releasing the `Store` still end such a
   dispatch when its turn comes.
+- `StoreDiagnostics` records a dispatch's `cancellationRequested` before its
+  `terminated`, whichever thread cancels it. A dispatch cancelled from
+  another thread just as its last work ended on the main actor could
+  record its termination first and then lose the cancellation request,
+  which arrived for a dispatch that was no longer active (since 6.0.0). A
+  dispatch now does not finish while its cancellation is being published:
+  when its last work ends meanwhile, it finishes right after the
+  cancellation is recorded, and `FlowTask.isFinished`, `FlowTask.finish()`
+  and a captured output stream report the completion only then.
 
 ### Notes
 

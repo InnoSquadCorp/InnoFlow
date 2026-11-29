@@ -2,6 +2,9 @@ import Foundation
 import InnoFlowCore
 import InnoFlowTesting
 import Testing
+import os
+
+@testable import InnoFlowCoreTestSupport
 
 @Suite("FlowTask dispatch lifetime", .timeLimit(.minutes(5)))
 @MainActor
@@ -114,6 +117,69 @@ struct FlowTaskTests {
     root.cancel()
     await root.finish()
     #expect(store.effectBridge.cancellationScopeMetrics.liveScopes == 0)
+  }
+
+  @Test("a cancellation from another thread is recorded before the termination it races")
+  func crossThreadCancellationPrecedesTermination() async {
+    let diagnostics = StoreDiagnostics(capacity: 16)
+    let events = OSAllocatedUnfairLock<[String]>(initialState: [])
+    let publishing = DispatchSemaphore(value: 0)
+    let resume = DispatchSemaphore(value: 0)
+    // Wired as a Store wires a dispatch to its diagnostics. The cancelling
+    // thread waits inside `onCancel`, publishing the cancellation, until the
+    // dispatch's last work has ended on the main actor.
+    let tracker = FlowTaskTracker(
+      onFinish: { dispatchID in
+        diagnostics.recordTerminated(dispatchID)
+        events.withLock { $0.append("finish") }
+      },
+      onCancel: { dispatchID in
+        publishing.signal()
+        _ = resume.wait(timeout: .now() + 10)
+        diagnostics.recordCancellationRequested(dispatchID)
+        events.withLock { $0.append("cancel") }
+      }
+    )
+    diagnostics.recordSubmitted(tracker.dispatchID)
+    let activity = tracker.beginActivity()
+    tracker.observeCompletion { events.withLock { $0.append("completion") } }
+
+    let cancelReturned = OSAllocatedUnfairLock(initialState: false)
+    DispatchQueue.global().async {
+      tracker.cancel()
+      cancelReturned.withLock { $0 = true }
+    }
+    await pollUntil { publishing.wait(timeout: .now()) == .success }
+    tracker.endActivity(activity)
+    // The dispatch does not finish while its cancellation is being published.
+    #expect(!tracker.isFinished)
+    #expect(events.withLock { $0 }.isEmpty)
+    resume.signal()
+    await pollUntil { cancelReturned.withLock { $0 } }
+
+    #expect(tracker.isFinished)
+    #expect(events.withLock { $0 } == ["cancel", "finish", "completion"])
+    let kinds = diagnostics.snapshot().records.map(\.kind)
+    #expect(kinds == [.submitted, .cancellationRequested, .terminated])
+    #expect(diagnostics.snapshot().activeDispatches.isEmpty)
+  }
+}
+
+/// Polls until `condition` holds. The deadline is a failure backstop scaled
+/// with `INNOFLOW_TEST_WAIT_SCALE`; a test cancelled at its time limit stops
+/// polling at once.
+@MainActor
+private func pollUntil(
+  sourceLocation: SourceLocation = #_sourceLocation,
+  _ condition: () -> Bool
+) async {
+  let deadline = ContinuousClock.now.advanced(by: scaledTestDeadline(.seconds(10)))
+  while !condition() {
+    guard ContinuousClock.now < deadline, !Task.isCancelled else {
+      Issue.record("The awaited condition was not reached in time", sourceLocation: sourceLocation)
+      return
+    }
+    try? await Task.sleep(for: .milliseconds(1))
   }
 }
 
