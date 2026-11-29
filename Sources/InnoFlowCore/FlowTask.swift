@@ -238,7 +238,9 @@ package final class FlowTaskTracker: Sendable {
     var isFinished = false
     /// Set while ``cancel()`` publishes the cancellation through `onCancel`.
     /// The dispatch does not finish meanwhile: work that ends then defers the
-    /// completion to ``cancel()``, which completes it after publishing.
+    /// completion to ``cancel()``, which completes it after publishing. Work
+    /// that begins meanwhile still joins the dispatch, which then finishes
+    /// when that work ends.
     var isPublishingCancellation = false
     /// Whether work ended while the cancellation was being published and left
     /// the completion to ``cancel()``.
@@ -258,6 +260,14 @@ package final class FlowTaskTracker: Sendable {
   private let onFinish: (@Sendable (DispatchID) -> Void)?
   private let onCancel: (@Sendable (DispatchID) -> Void)?
 
+  /// - Parameters:
+  ///   - onFinish: Called once when the dispatch finishes, outside the
+  ///     tracker's lock.
+  ///   - onCancel: Called once when the dispatch is cancelled, outside the
+  ///     tracker's lock, on the thread that cancels it. It must not block:
+  ///     the dispatch does not finish until it returns, so a blocked
+  ///     `onCancel` also holds `finish()` and the closing of a `FlowScope`
+  ///     that tracks the dispatch.
   package init(
     dispatchID: DispatchID = DispatchID(),
     outputCapture: (any FlowTaskOutputCapturing)? = nil,

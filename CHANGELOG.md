@@ -414,10 +414,13 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   another thread just as its last work ended on the main actor could
   record its termination first and then lose the cancellation request,
   which arrived for a dispatch that was no longer active (since 6.0.0). A
-  dispatch now does not finish while its cancellation is being published:
-  when its last work ends meanwhile, it finishes right after the
-  cancellation is recorded, and `FlowTask.isFinished`, `FlowTask.finish()`
-  and a captured output stream report the completion only then.
+  dispatch whose cancellation is recorded — a dispatch of a `Store` with
+  diagnostics, or of a `TestStore`, whose dispatch ledger likewise records
+  the cancellation before the completion — now does not finish while its
+  cancellation is being recorded: when its last work ends meanwhile, it
+  finishes right after, and `FlowTask.isFinished`, `FlowTask.finish()` and
+  a captured output stream report the completion only then. A `Store`
+  without diagnostics records no cancellation and is unchanged.
 
 ### Notes
 
