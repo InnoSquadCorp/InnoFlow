@@ -166,7 +166,11 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
    interpreted still records the cancellation in diagnostics, and so does a
    dispatch whose declared work an ID cancellation releases before that work
    is registered, when the interpreter skips the work, including a throttle
-   request whose ID is cancelled while its clock is read.
+   request whose ID is cancelled while its clock is read. Cancelling a
+   dispatch records its cancellation before its termination, from whichever
+   thread it is cancelled: the dispatch does not finish while the
+   cancellation is being published, and work that ends meanwhile leaves the
+   completion to the cancellation.
    No suspension may separate cancellation acceptance from releasing that
    work, with or without diagnostics. All Store effect bookkeeping, including
    run tasks, is MainActor-isolated: `cancelEffects(identifiedBy:)` and
