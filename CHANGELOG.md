@@ -393,6 +393,34 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   action's transition as the expected action's. The helpers do not check the
   transitions of the actions a call reduces on the way, and check none when
   the expected action is not received.
+- A dispatch cancelled while its effect waits for its turn no longer waits
+  for that turn. A `Store` walks the effects it interprets one at a time; an
+  effect whose turn has not come — behind a walk suspended in a throttle's
+  clock read or in a scheduled run's admission — kept its dispatch open
+  until that turn came, so `FlowTask.isFinished`, `FlowTask.finish()`, a
+  captured output stream and the closing of a `FlowScope` waited for
+  unrelated work, without bound when a custom `StoreClock` read never
+  returned, although the cancelled effect walked nothing once the turn came
+  (since 6.0.0). Cancelling the dispatch now drops that effect, its
+  cancellation scope and its interpreter lease, and then ends the
+  dispatch's hold on it before the cancellation returns, the way a pending
+  scheduled request or a shared throttle window already gave up a cancelled
+  dispatch. The turn itself still waits in line and walks nothing, so the
+  order of the walks behind it does not change. `Store.cancelAllEffects()`,
+  an effect-ID cancellation and releasing the `Store` still end such a
+  dispatch when its turn comes.
+- `StoreDiagnostics` records a dispatch's `cancellationRequested` before its
+  `terminated`, whichever thread cancels it. A dispatch cancelled from
+  another thread just as its last work ended on the main actor could
+  record its termination first and then lose the cancellation request,
+  which arrived for a dispatch that was no longer active (since 6.0.0). A
+  dispatch whose cancellation is recorded — a dispatch of a `Store` with
+  diagnostics, or of a `TestStore`, whose dispatch ledger likewise records
+  the cancellation before the completion — now does not finish while its
+  cancellation is being recorded: when its last work ends meanwhile, it
+  finishes right after, and `FlowTask.isFinished`, `FlowTask.finish()` and
+  a captured output stream report the completion only then. A `Store`
+  without diagnostics records no cancellation and is unchanged.
 
 ### Notes
 

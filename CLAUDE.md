@@ -101,7 +101,13 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
 6. `BindableProperty` is a low-level storage type — never authored directly in public features.
 7. InnoFlow owns business/domain transitions only.
 8. `Store.send(_:)` returns a `FlowTask`; action-tree waiting and cancellation
-   must remain scoped to the originating dispatch.
+   must remain scoped to the originating dispatch. A cancelled dispatch does
+   not wait for the turn of a root interpreter walk that has not started:
+   cancelling the dispatch, from whichever thread, drops that walk's effect
+   and context and ends its activity before `cancel()` returns. A walk claims
+   its activity as it starts, under the lock that marks the dispatch
+   cancelled, so it either starts and is cancelled as running work or never
+   starts.
    Optional-child ownership metadata must preserve bare send/output synchronous
    scheduling. A queued child action retains its owner through admission, while
    parent effects returned after admission remain independently owned.
@@ -160,7 +166,11 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
    interpreted still records the cancellation in diagnostics, and so does a
    dispatch whose declared work an ID cancellation releases before that work
    is registered, when the interpreter skips the work, including a throttle
-   request whose ID is cancelled while its clock is read.
+   request whose ID is cancelled while its clock is read. Cancelling a
+   dispatch records its cancellation before its termination, from whichever
+   thread it is cancelled: the dispatch does not finish while the
+   cancellation is being published, and work that ends meanwhile leaves the
+   completion to the cancellation.
    No suspension may separate cancellation acceptance from releasing that
    work, with or without diagnostics. All Store effect bookkeeping, including
    run tasks, is MainActor-isolated: `cancelEffects(identifiedBy:)` and
@@ -194,7 +204,9 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     not cancel sibling scopes, untracked work, or an entire Store. Cancelling
     the caller starts owned cancellation even while the scope body is awaiting
     unrelated work; every normal, throwing, and cancelled return still joins
-    the same close operation.
+    the same close operation. Closing joins only work the tracked dispatches
+    started: a tracked dispatch whose walk still waits for its turn finishes
+    when the close cancels it (contract 8).
 14. `StoreDiagnostics` remains opt-in, bounded, and payload-free. `DispatchID`
     is correlation metadata, not a domain identity or effect cancellation ID.
     Only a submitted dispatch can become active; late events may remain in
@@ -291,8 +303,9 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     awaiting the tasks of the turn before it, so priority escalation still
     reaches a suspended walk, also once that turn's walk was handed off. A turn whose dispatch
     was cancelled or whose store is gone still waits for the turns before it
-    and takes a MainActor job of its own. Where a suspended walk resumes
-    remains a race.
+    and takes a MainActor job of its own; a dispatch cancelled before its
+    walk started does not wait with that turn (contract 8). Where a
+    suspended walk resumes remains a race.
 
 `IdentifiedArrayTests` and `ManualTestClockTests` lock contract 17 and the
 sleep rules of contract 18, and `ProjectionLifetimeConsistencyTests` locks the
@@ -307,8 +320,10 @@ that inventory: `ReducerCancellationAcceptanceTests`,
 `ProjectionReleaseScalingTests`, `ProjectionRetentionTests`,
 `CollectionProjectionRefreshTests`, `EffectCancellationScopeTests`,
 `ManualTestClockDeadlineTests`, `ClockStepDeadlineTests`,
-`TestStoreOwnerFrameworkReportingTests` and
-`StoreRootInterpreterHandoffTests` (contract 23). Run
+`TestStoreOwnerFrameworkReportingTests`,
+`StoreRootInterpreterHandoffTests` (contract 23) and
+`StoreRootTurnCancellationTests` with `FlowTaskUnstartedActivityTests`
+(contracts 8 and 13 for a walk waiting for its turn). Run
 targeted local tests when changing them; the full release/runtime matrix
 remains CI-only.
 
@@ -701,7 +716,7 @@ InnoFlow/
 │   │   ├── StoreEffectBridge.swift      # store/runtime bridge
 │   │   ├── EffectRuntime.swift          # MainActor run-task bookkeeping
 │   │   ├── StoreActionQueue.swift       # queued action drain support
-│   │   ├── StoreRootInterpreterLine.swift      # root interpreter turns and handoff
+│   │   ├── StoreRootInterpreterLine.swift      # root interpreter turns, handoff, walk payload
 │   │   ├── ProjectionObserverRegistry.swift
 │   │   ├── StoreCaches.swift
 │   │   ├── StoreLifetimeToken.swift

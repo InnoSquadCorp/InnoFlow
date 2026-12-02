@@ -255,7 +255,12 @@ public final class Store<R: Reducer> {
       deliverOutput(output, context: context)
     default:
       let flowTaskTracker = context.flowTaskTracker
-      let activity = flowTaskTracker?.beginActivity()
+      // Until the walk starts, cancelling its dispatch drops the effect and
+      // context, from whichever thread cancels, and ends the activity: a
+      // dispatch cancelled while its walk waits for its turn does not wait
+      // for the walks before it.
+      let payload = StoreRootWalkPayload(effect: effect, context: context)
+      let activity = flowTaskTracker?.beginUnstartedActivity(releasingOnCancel: payload.drop)
       // The line creates the interpreter task here, and starts the walk in
       // that task or, when an earlier walk has not finished by the time it
       // runs, in a MainActor task it creates at the end of the job in which
@@ -263,18 +268,39 @@ public final class Store<R: Reducer> {
       rootInterpreterLine.enqueue(
         .init(
           run: { [weak self, weak flowTaskTracker] in
+            // The walk's context, the other reference here, is released
+            // before the deferred end below runs; when the sender dropped its
+            // handle, a weak reference alone would let the dispatch go
+            // without finishing.
+            let flowTaskTracker = flowTaskTracker
+            // The turn of a walk that cancellation released walks nothing and
+            // leaves the walk's activity to that cancellation, which ends it
+            // once it has dropped the effect and context. It may still be
+            // dropping them on the thread that cancels: ending the activity
+            // here could finish the dispatch before they are released.
+            if let activity, let flowTaskTracker,
+              !flowTaskTracker.claimUnstartedActivity(activity)
+            {
+              return
+            }
+            // Otherwise the claim makes the walk running work: cancellation
+            // from here on reaches it through its task and scope, and the
+            // turn holds the dispatch until it has ended the walk's activity.
             defer {
               if let activity {
                 flowTaskTracker?.endActivity(activity)
               }
             }
+            // The closure holds the effect and context only through the
+            // payload, so that a release drops them.
+            guard let work = payload.take() else { return }
             guard let self else { return }
             guard !Task.isCancelled else { return }
             // Keep the root interpreter unawaited so its frame never owns
             // Store across user or delayed work. Every concrete descendant
             // registers its own FlowTask activity before this walk returns.
-            context.cancellationScope?.beginInterpretation()
-            await self.walkEffect(effect, context: context, awaited: false)
+            work.context.cancellationScope?.beginInterpretation()
+            await self.walkEffect(work.effect, context: work.context, awaited: false)
           },
           adopt: { [weak flowTaskTracker] task in
             if let activity {

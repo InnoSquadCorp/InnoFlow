@@ -26,6 +26,7 @@
     "Tests/InnoFlowCoreTests/DiagnosticsRingConsistencyTests.swift": "0605f6ac5c7e57e96a7d2d74b9887851cd2f0d2652a75a63976b5a4d6e7c548e",
     "Tests/InnoFlowCoreTests/EffectCancellationScopeTests.swift": "d3f90d0130b9c88ac55280293353bb4220e0719934501e91948dd06647ae80c5",
     "Tests/InnoFlowCoreTests/FlowScopeTests.swift": "4701a6d1824a500e0c13438602e024166e2ae582fbaad8e2d795539908f54a51",
+    "Tests/InnoFlowCoreTests/FlowTaskUnstartedActivityTests.swift": "718c552c6e4d7c1edbccd4172608a2b14596afb5ddf8e581174c75c1a849f501",
     "Tests/InnoFlowCoreTests/IdentifiedArrayTests.swift": "9bfedf2ad4ad9db076fe40e04b6142789d6af50338cab21a2e02c604e963f57c",
     "Tests/InnoFlowCoreTests/ObservationConsistencyTests.swift": "6c37ae6ce17502e061942b1109d66a214063c8b7330b1d9b405f1bfa6e8d2a9b",
     "Tests/InnoFlowCoreTests/PerformanceSemanticsConsistencyTests.swift": "aff5ff49ea8001e3eaaa573ffc1922089992c7bcf018a93987be01090021efb6",
@@ -44,7 +45,8 @@
     "Tests/InnoFlowCoreTests/StoreActionQueueTests.swift": "2c203a51b05d390bf6e426ebec0cb1122d54b31413062021f16934d566e4ca74",
     "Tests/InnoFlowCoreTests/StoreEffectBridgeIsolationTests.swift": "67284ffbcff95b428ad03f3aa11b24dbb58a155c32ebbeffc49eddd3738b36be",
     "Tests/InnoFlowCoreTests/StoreInstrumentationMetricsTests.swift": "5c6de85265d409ab36f74e94028d8ad33c71ab77604c84bb71e80c18eca191b3",
-    "Tests/InnoFlowCoreTests/StoreRootInterpreterHandoffTests.swift": "e1b86d767c7b839b7740a5d5a71aa66790a70c78291df96c0bc4b0590a36d305",
+    "Tests/InnoFlowCoreTests/StoreRootInterpreterHandoffTests.swift": "e7e80d06c8c7eeed64180cb18ea2480fbc36ea65f38978e671ccbd27774e0d05",
+    "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift": "b3809b4870633b471549e2895a7e9a8df832738e4e2d6f81195d06cbc22c0113",
     "Tests/InnoFlowCoreTests/ThrottleTrailingFallbackTests.swift": "655bce1c97e48cedc91a9a9e76a1682f5f756091756b77c667841ded90be61e8",
     "Tests/InnoFlowCoreTests/ViewDispatchLifetimeConsistencyTests.swift": "b394bd9f9742e86e56d861aea705bdc29410713cdcb589e48cde5b095c9366eb",
     "Tests/InnoFlowInspectorTests/InspectorGraphConsistencyTests.swift": "d148769d0ff1f9f00fb48fe7881f0e1b9f9ec942d5270eab52ba5bb2188dd19d",
@@ -82,7 +84,7 @@
     "Tests/InnoFlowTestingTests/ExplorerFirstDiagnosticConsistencyTests.swift": "8fe30098a8408275c5a8d9f5d1dd0e3736d97494cf4be4f88996600b62c71acb",
     "Tests/InnoFlowTestingTests/ExplorerSafetyConsistencyTests.swift": "115e16b0dd35ef2c0aa388a2e3854f48c244af5ee35a0e0055fccb984d65b877",
     "Tests/InnoFlowTestingTests/FlowTaskCancellationBoundaryTests.swift": "6147c0e3b782f1ab9075950da119e6535928de1eb12156e8aea5f84f971286fc",
-    "Tests/InnoFlowTestingTests/FlowTaskTests.swift": "b3efe88e9ed3d7e9f4df508ce26989d33d6cbefefb3122c8d8b9d021afccadd0",
+    "Tests/InnoFlowTestingTests/FlowTaskTests.swift": "879e21c06a4ce1ef42f1a196659bd523a5fd5bb85b7d84dbf20f3e46adb5d405",
     "Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift": "610baad34d59c10b0da5b16590d052f105cd5a7ba505a864f16c9a2f7617293e",
     "Tests/InnoFlowTestingTests/ManualTestClockTests.swift": "6ae36b405a709cb89ef73a67fa35a4303c1d803622e3f616cac79b22054df654",
     "Tests/InnoFlowTestingTests/OnChangeHostConsistencyTests.swift": "25e4841746bc78a84853c2727ff94e921dab00c88d3773e18edee0bb74a87835",
@@ -656,6 +658,69 @@
       "file": "Tests/InnoFlowCoreTests/FlowScopeTests.swift",
       "identifier": "FlowScopeTests/throwingExitCancelsUnfinishedWork()",
       "line": 27,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Beginning on a cancelled dispatch releases the work at once and holds nothing\")",
+      "conditionalContexts": [],
+      "displayName": "Beginning on a cancelled dispatch releases the work at once and holds nothing",
+      "file": "Tests/InnoFlowCoreTests/FlowTaskUnstartedActivityTests.swift",
+      "identifier": "FlowTaskUnstartedActivityTests/beginningOnCancelledDispatchReleasesAtOnce()",
+      "line": 64,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Beginning on a finished dispatch holds nothing and leaves the work free to start\")",
+      "conditionalContexts": [],
+      "displayName": "Beginning on a finished dispatch holds nothing and leaves the work free to start",
+      "file": "Tests/InnoFlowCoreTests/FlowTaskUnstartedActivityTests.swift",
+      "identifier": "FlowTaskUnstartedActivityTests/beginningOnFinishedDispatchLeavesWorkFree()",
+      "line": 81,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Cancelling before the claim releases the work once and finishes the dispatch\")",
+      "conditionalContexts": [],
+      "displayName": "Cancelling before the claim releases the work once and finishes the dispatch",
+      "file": "Tests/InnoFlowCoreTests/FlowTaskUnstartedActivityTests.swift",
+      "identifier": "FlowTaskUnstartedActivityTests/cancellationReleasesUnclaimedWork()",
+      "line": 26,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"A claim racing a cancellation either starts the work or releases it, never both\")",
+      "conditionalContexts": [],
+      "displayName": "A claim racing a cancellation either starts the work or releases it, never both",
+      "file": "Tests/InnoFlowCoreTests/FlowTaskUnstartedActivityTests.swift",
+      "identifier": "FlowTaskUnstartedActivityTests/claimRacingCancellationDecidesOnce()",
+      "line": 127,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Claimed work is not released by a later cancellation and holds the dispatch until it ends\")",
+      "conditionalContexts": [],
+      "displayName": "Claimed work is not released by a later cancellation and holds the dispatch until it ends",
+      "file": "Tests/InnoFlowCoreTests/FlowTaskUnstartedActivityTests.swift",
+      "identifier": "FlowTaskUnstartedActivityTests/claimedWorkIsNotReleased()",
+      "line": 48,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Ending unclaimed work forgets its release\")",
+      "conditionalContexts": [],
+      "displayName": "Ending unclaimed work forgets its release",
+      "file": "Tests/InnoFlowCoreTests/FlowTaskUnstartedActivityTests.swift",
+      "identifier": "FlowTaskUnstartedActivityTests/endingUnclaimedWorkForgetsItsRelease()",
+      "line": 95,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"The release runs outside the tracker's lock, before its activity ends\")",
+      "conditionalContexts": [],
+      "displayName": "The release runs outside the tracker's lock, before its activity ends",
+      "file": "Tests/InnoFlowCoreTests/FlowTaskUnstartedActivityTests.swift",
+      "identifier": "FlowTaskUnstartedActivityTests/releaseRunsOutsideTheLock()",
+      "line": 111,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2128,7 +2193,7 @@
       "displayName": "Cancelling every effect while interpreters wait ends every dispatch and walks nothing",
       "file": "Tests/InnoFlowCoreTests/StoreRootInterpreterHandoffTests.swift",
       "identifier": "StoreRootInterpreterHandoffTests/cancellingAllEffectsWhileWaitingEndsEveryDispatch()",
-      "line": 411,
+      "line": 416,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2137,7 +2202,7 @@
       "displayName": "An ID cancelled while its interpreter waits is skipped when the turn comes",
       "file": "Tests/InnoFlowCoreTests/StoreRootInterpreterHandoffTests.swift",
       "identifier": "StoreRootInterpreterHandoffTests/idCancelledWhileWaitingIsSkipped()",
-      "line": 385,
+      "line": 390,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2155,7 +2220,7 @@
       "displayName": "An interpreter runs at the priority of the task that reduced its action, waiting or not",
       "file": "Tests/InnoFlowCoreTests/StoreRootInterpreterHandoffTests.swift",
       "identifier": "StoreRootInterpreterHandoffTests/interpreterKeepsThePriorityOfItsReduction(first:)",
-      "line": 525,
+      "line": 530,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2164,7 +2229,7 @@
       "displayName": "A store released before a waiting interpreter's turn ends that interpreter's dispatch",
       "file": "Tests/InnoFlowCoreTests/StoreRootInterpreterHandoffTests.swift",
       "identifier": "StoreRootInterpreterHandoffTests/storeReleasedBeforeWaitingTurnEndsItsDispatch()",
-      "line": 434,
+      "line": 439,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2173,7 +2238,7 @@
       "displayName": "An interpreter that waits keeps raising the walk before it once that walk was handed off",
       "file": "Tests/InnoFlowCoreTests/StoreRootInterpreterHandoffTests.swift",
       "identifier": "StoreRootInterpreterHandoffTests/waitingInterpreterRaisesAHandedOffWalk()",
-      "line": 488,
+      "line": 493,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2182,7 +2247,7 @@
       "displayName": "An interpreter that waits keeps the one before it at least at its own priority",
       "file": "Tests/InnoFlowCoreTests/StoreRootInterpreterHandoffTests.swift",
       "identifier": "StoreRootInterpreterHandoffTests/waitingInterpreterRaisesTheOneBeforeIt()",
-      "line": 461,
+      "line": 466,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2201,6 +2266,78 @@
       "file": "Tests/InnoFlowCoreTests/StoreRootInterpreterHandoffTests.swift",
       "identifier": "StoreRootInterpreterHandoffTests/waitingLineStartsOneJobApart()",
       "line": 302,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"A cancellation from another thread as the turn comes releases the walk or lets it run\")",
+      "conditionalContexts": [],
+      "displayName": "A cancellation from another thread as the turn comes releases the walk or lets it run",
+      "file": "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift",
+      "identifier": "StoreRootTurnCancellationTests/cancellationRacingTheTurnDecidesOnce()",
+      "line": 553,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\n    \"A dispatch cancelled in the job that sent it finishes when cancel returns\",\n    arguments: EarlierWalk.allCases)",
+      "conditionalContexts": [],
+      "displayName": "A dispatch cancelled in the job that sent it finishes when cancel returns",
+      "file": "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift",
+      "identifier": "StoreRootTurnCancellationTests/cancelledInSendingJobFinishesAtCancellation(earlier:)",
+      "line": 372,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\n    \"A dispatch cancelled while its walk waits for its turn finishes without waiting for that turn\",\n    arguments: WaitingDispatchCancellation.allCases)",
+      "conditionalContexts": [],
+      "displayName": "A dispatch cancelled while its walk waits for its turn finishes without waiting for that turn",
+      "file": "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift",
+      "identifier": "StoreRootTurnCancellationTests/cancelledWaitingDispatchFinishesAtCancellation(cancellation:)",
+      "line": 310,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\n    \"Closing a flow scope does not wait for the walks before a tracked dispatch's turn\",\n    arguments: FlowScopeExit.allCases)",
+      "conditionalContexts": [],
+      "displayName": "Closing a flow scope does not wait for the walks before a tracked dispatch's turn",
+      "file": "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift",
+      "identifier": "StoreRootTurnCancellationTests/closingScopeDoesNotWaitForEarlierWalks(exit:)",
+      "line": 403,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\n    \"A dispatch whose handle was dropped ends when its turn does\",\n    arguments: DroppedHandleTurn.allCases)",
+      "conditionalContexts": [],
+      "displayName": "A dispatch whose handle was dropped ends when its turn does",
+      "file": "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift",
+      "identifier": "StoreRootTurnCancellationTests/droppedHandleDispatchEndsWithItsTurn(turn:)",
+      "line": 503,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"A released dispatch records its cancellation and termination, and nothing at its turn\")",
+      "conditionalContexts": [],
+      "displayName": "A released dispatch records its cancellation and termination, and nothing at its turn",
+      "file": "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift",
+      "identifier": "StoreRootTurnCancellationTests/releasedDispatchRecordsCancellationThenTermination()",
+      "line": 470,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\n    \"A turn whose walk a cancellation released leaves the dispatch to that cancellation\",\n    arguments: [false, true])",
+      "conditionalContexts": [],
+      "displayName": "A turn whose walk a cancellation released leaves the dispatch to that cancellation",
+      "file": "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift",
+      "identifier": "StoreRootTurnCancellationTests/releasedTurnLeavesItsDispatchToTheCancellation(recordsDiagnostics:)",
+      "line": 583,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"A released walk gives up its cancellation scope and interpreter lease at cancellation\")",
+      "conditionalContexts": [],
+      "displayName": "A released walk gives up its cancellation scope and interpreter lease at cancellation",
+      "file": "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift",
+      "identifier": "StoreRootTurnCancellationTests/releasedWalkGivesUpItsScopeAndLease()",
+      "line": 447,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -6232,7 +6369,7 @@
       "displayName": "cancel drops work from only the selected dispatch tree",
       "file": "Tests/InnoFlowTestingTests/FlowTaskTests.swift",
       "identifier": "FlowTaskTests/cancelIsScopedToOneDispatch()",
-      "line": 20,
+      "line": 23,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -6241,7 +6378,16 @@
       "displayName": "completed descendant cancellation scopes do not accumulate",
       "file": "Tests/InnoFlowTestingTests/FlowTaskTests.swift",
       "identifier": "FlowTaskTests/completedCancellationScopesStayBounded()",
-      "line": 93,
+      "line": 96,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"a cancellation from another thread is recorded before the termination it races\")",
+      "conditionalContexts": [],
+      "displayName": "a cancellation from another thread is recorded before the termination it races",
+      "file": "Tests/InnoFlowTestingTests/FlowTaskTests.swift",
+      "identifier": "FlowTaskTests/crossThreadCancellationPrecedesTermination()",
+      "line": 122,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -6250,7 +6396,7 @@
       "displayName": "cancelling the finish caller cancels the dispatch tree",
       "file": "Tests/InnoFlowTestingTests/FlowTaskTests.swift",
       "identifier": "FlowTaskTests/finishPropagatesCallerCancellation()",
-      "line": 45,
+      "line": 48,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -6259,7 +6405,7 @@
       "displayName": "finish waits for descendant effects and their follow-up actions",
       "file": "Tests/InnoFlowTestingTests/FlowTaskTests.swift",
       "identifier": "FlowTaskTests/finishWaitsForDescendants()",
-      "line": 9,
+      "line": 12,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -6268,7 +6414,7 @@
       "displayName": "cancelling an older dispatch preserves newer trailing throttle work",
       "file": "Tests/InnoFlowTestingTests/FlowTaskTests.swift",
       "identifier": "FlowTaskTests/olderCancellationPreservesNewerThrottleWork()",
-      "line": 68,
+      "line": 71,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -6277,7 +6423,7 @@
       "displayName": "synchronous actions return an already-finishable handle",
       "file": "Tests/InnoFlowTestingTests/FlowTaskTests.swift",
       "identifier": "FlowTaskTests/synchronousActionFinishes()",
-      "line": 35,
+      "line": 38,
       "target": "InnoFlowTestingTests"
     },
     {

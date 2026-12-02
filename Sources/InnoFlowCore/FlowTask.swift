@@ -51,6 +51,11 @@ package final class TypedFlowTaskOutputCapture<Output: Sendable>: FlowTaskOutput
 /// `FlowTask` connects a caller's structured-concurrency lifetime to reducer
 /// effects. ``finish()`` waits for descendant effects and the actions they emit,
 /// while ``cancel()`` cancels only work descended from this dispatch.
+///
+/// After cancellation, the dispatch finishes once the work it started
+/// returns. Work that has not started — an effect waiting for its turn
+/// behind the walks of the store's earlier effects — is released by the
+/// cancellation itself, so the dispatch does not wait for unrelated work.
 public struct FlowTask: Sendable {
   private let tracker: FlowTaskTracker?
 
@@ -223,11 +228,30 @@ package final class FlowTaskTracker: Sendable {
     var activities: Set<FlowTaskActivityID> = []
     var tasks: [FlowTaskActivityID: Task<Void, Never>] = [:]
     var sharedCompletions: [FlowTaskActivityID: SharedCompletion] = [:]
+    /// Activities of work that has not started, with what releases that work
+    /// when the dispatch is cancelled before it starts.
+    var unstartedReleases: [FlowTaskActivityID: @Sendable () -> Void] = [:]
     var cancellationScopes: [UUID: WeakCancellationScope] = [:]
     var waiters: [CheckedContinuation<Void, Never>] = []
     var completionObservers: [UUID: @Sendable () -> Void] = [:]
     var isCancelled = false
     var isFinished = false
+    /// Set while ``cancel()`` publishes the cancellation through `onCancel`.
+    /// The dispatch does not finish meanwhile: work that ends then defers the
+    /// completion to ``cancel()``, which completes it after publishing. Work
+    /// that begins meanwhile still joins the dispatch, which then finishes
+    /// when that work ends.
+    var isPublishingCancellation = false
+    /// Whether work ended while the cancellation was being published and left
+    /// the completion to ``cancel()``.
+    var isCompletionDeferred = false
+  }
+
+  /// What finishing the dispatch releases, taken in the critical section that
+  /// marks it finished.
+  private struct Completion {
+    let waiters: [CheckedContinuation<Void, Never>]
+    let observers: [@Sendable () -> Void]
   }
 
   private let state = Mutex(State())
@@ -236,6 +260,14 @@ package final class FlowTaskTracker: Sendable {
   private let onFinish: (@Sendable (DispatchID) -> Void)?
   private let onCancel: (@Sendable (DispatchID) -> Void)?
 
+  /// - Parameters:
+  ///   - onFinish: Called once when the dispatch finishes, outside the
+  ///     tracker's lock.
+  ///   - onCancel: Called once when the dispatch is cancelled, outside the
+  ///     tracker's lock, on the thread that cancels it. It must not block:
+  ///     the dispatch does not finish until it returns, so a blocked
+  ///     `onCancel` also holds `finish()` and the closing of a `FlowScope`
+  ///     that tracks the dispatch.
   package init(
     dispatchID: DispatchID = DispatchID(),
     outputCapture: (any FlowTaskOutputCapturing)? = nil,
@@ -263,6 +295,53 @@ package final class FlowTaskTracker: Sendable {
       let token = state.nextActivity
       if !state.isFinished { state.activities.insert(token) }
       return token
+    }
+  }
+
+  /// Begins an activity for work that was handed off but has not started,
+  /// such as a root interpreter walk waiting for its turn.
+  ///
+  /// Until ``claimUnstartedActivity(_:)`` claims the work, cancelling the
+  /// dispatch calls `release` and ends the activity within ``cancel()``, so
+  /// the dispatch does not wait for work that will never run. `release` must
+  /// drop everything the work would have used. On a dispatch that is already
+  /// cancelled, this calls `release` at once and holds nothing. `release` is
+  /// called at most once and outside the tracker's lock: by ``cancel()``, on
+  /// the thread that cancels, or, on a dispatch that is already cancelled, by
+  /// this method, on the thread that begins the activity. Like
+  /// ``beginActivity()``, beginning on a finished dispatch holds nothing and
+  /// leaves the work free to start.
+  package func beginUnstartedActivity(
+    releasingOnCancel release: @escaping @Sendable () -> Void
+  ) -> FlowTaskActivityID {
+    let begun = state.withLock { state -> (token: FlowTaskActivityID, releasesNow: Bool) in
+      precondition(state.nextActivity < .max, "FlowTask activity counter exhausted")
+      state.nextActivity += 1
+      let token = state.nextActivity
+      guard !state.isCancelled else { return (token, true) }
+      if !state.isFinished {
+        state.activities.insert(token)
+        state.unstartedReleases[token] = release
+      }
+      return (token, false)
+    }
+    if begun.releasesNow { release() }
+    return begun.token
+  }
+
+  /// Claims the work of an activity begun with
+  /// ``beginUnstartedActivity(releasingOnCancel:)`` as it starts. From then on
+  /// cancellation no longer releases the work: the work observes cancellation
+  /// as running work does, and the activity ends when the work does.
+  ///
+  /// - Returns: `false` when cancellation already released the work, which
+  ///   then must not start. The activity then belongs to that cancellation,
+  ///   which ends it once `release` has returned, possibly on another thread
+  ///   after this call: the caller must not end it, or the dispatch could
+  ///   finish before the work is dropped.
+  package func claimUnstartedActivity(_ token: FlowTaskActivityID) -> Bool {
+    state.withLock { state in
+      state.unstartedReleases.removeValue(forKey: token) != nil || !state.isCancelled
     }
   }
 
@@ -342,31 +421,41 @@ package final class FlowTaskTracker: Sendable {
   }
 
   package func endActivity(_ token: FlowTaskActivityID) {
-    let completion:
-      (
-        waiters: [CheckedContinuation<Void, Never>],
-        observers: [@Sendable () -> Void],
-        finishesOutput: Bool,
-        sharedCompletion: SharedCompletion?
-      ) =
-        state.withLock { state in
-          guard state.activities.remove(token) != nil else { return ([], [], false, nil) }
-          state.tasks.removeValue(forKey: token)
-          let sharedCompletion = state.sharedCompletions.removeValue(forKey: token)
-          guard state.activities.isEmpty else { return ([], [], false, sharedCompletion) }
-          state.isFinished = true
-          state.cancellationScopes.removeAll(keepingCapacity: false)
-          let waiters = state.waiters
-          let observers = Array(state.completionObservers.values)
-          state.waiters.removeAll(keepingCapacity: false)
-          state.completionObservers.removeAll(keepingCapacity: false)
-          return (waiters, observers, true, sharedCompletion)
-        }
-    if let shared = completion.sharedCompletion { shared.source.removeObserver(shared.observer) }
-    if completion.finishesOutput {
-      outputCapture?.finish()
-      onFinish?(dispatchID)
+    let ended = state.withLock {
+      state -> (sharedCompletion: SharedCompletion?, completion: Completion?)? in
+      guard state.activities.remove(token) != nil else { return nil }
+      state.tasks.removeValue(forKey: token)
+      state.unstartedReleases.removeValue(forKey: token)
+      let sharedCompletion = state.sharedCompletions.removeValue(forKey: token)
+      return (sharedCompletion, Self.takeCompletion(&state))
     }
+    guard let ended else { return }
+    if let shared = ended.sharedCompletion { shared.source.removeObserver(shared.observer) }
+    if let completion = ended.completion { publish(completion) }
+  }
+
+  /// Finishes the dispatch once its last activity has ended, unless
+  /// ``cancel()`` is publishing its cancellation: then the completion is
+  /// deferred to ``cancel()``, so that the dispatch never reports its
+  /// termination before a cancellation it had already accepted.
+  private static func takeCompletion(_ state: inout State) -> Completion? {
+    guard state.activities.isEmpty, !state.isFinished else { return nil }
+    guard !state.isPublishingCancellation else {
+      state.isCompletionDeferred = true
+      return nil
+    }
+    state.isFinished = true
+    state.cancellationScopes.removeAll(keepingCapacity: false)
+    let completion = Completion(
+      waiters: state.waiters, observers: Array(state.completionObservers.values))
+    state.waiters.removeAll(keepingCapacity: false)
+    state.completionObservers.removeAll(keepingCapacity: false)
+    return completion
+  }
+
+  private func publish(_ completion: Completion) {
+    outputCapture?.finish()
+    onFinish?(dispatchID)
     for waiter in completion.waiters {
       waiter.resume()
     }
@@ -388,28 +477,54 @@ package final class FlowTaskTracker: Sendable {
     }
   }
 
+  /// Cancels the dispatch: running work observes task and scope
+  /// cancellation and keeps its activity until it returns, while shared work
+  /// this dispatch only observes and work that has not started end their
+  /// activities before this method returns. The dispatch publishes its
+  /// cancellation (`onCancel`) before its termination (`onFinish`), from
+  /// whichever thread it is cancelled: when its last work ends while the
+  /// cancellation is being published, it finishes right after, within this
+  /// method.
   package func cancel() {
     let snapshot:
       (
         tasks: [Task<Void, Never>],
         scopes: [EffectCancellationScope],
         sharedCompletions: [FlowTaskActivityID: SharedCompletion],
+        unstartedReleases: [FlowTaskActivityID: @Sendable () -> Void],
         didCancel: Bool
       ) = state.withLock { state in
         guard state.isCancelled == false, state.isFinished == false else {
-          return ([], [], [:], false)
+          return ([], [], [:], [:], false)
         }
         state.isCancelled = true
+        // From here until `onCancel` returns, the dispatch cannot finish, so
+        // its termination is never published before its cancellation.
+        state.isPublishingCancellation = onCancel != nil
         let liveScopes = Self.pruneReleasedScopes(&state)
         let sharedCompletions = state.sharedCompletions
         state.sharedCompletions.removeAll(keepingCapacity: false)
-        return (Array(state.tasks.values), liveScopes, sharedCompletions, true)
+        // Taken in the critical section that marks the dispatch cancelled, so
+        // a claim either precedes it and starts the work, or follows it and
+        // finds the work released.
+        let unstartedReleases = state.unstartedReleases
+        state.unstartedReleases.removeAll(keepingCapacity: false)
+        return (Array(state.tasks.values), liveScopes, sharedCompletions, unstartedReleases, true)
       }
     for scope in snapshot.scopes {
       scope.cancelAll()
     }
-    if snapshot.didCancel {
-      onCancel?(dispatchID)
+    if snapshot.didCancel, let onCancel {
+      onCancel(dispatchID)
+      // Work that ended while the cancellation was being published left the
+      // dispatch's completion here: it follows the cancellation.
+      let completion = state.withLock { state -> Completion? in
+        state.isPublishingCancellation = false
+        guard state.isCompletionDeferred else { return nil }
+        state.isCompletionDeferred = false
+        return Self.takeCompletion(&state)
+      }
+      if let completion { publish(completion) }
     }
     for task in snapshot.tasks {
       task.cancel()
@@ -418,12 +533,22 @@ package final class FlowTaskTracker: Sendable {
       completion.source.removeObserver(completion.observer)
       endActivity(token)
     }
+    // Work that has not started holds nothing of this dispatch: drop what it
+    // would have used, then end its activity.
+    for (token, release) in snapshot.unstartedReleases {
+      release()
+      endActivity(token)
+    }
   }
 
   package func finish() async {
     await withCheckedContinuation { continuation in
       let shouldResume = state.withLock { state in
-        guard state.activities.isEmpty == false, state.isFinished == false else { return true }
+        // A completion deferred to a cancellation being published has not
+        // happened yet.
+        guard state.isFinished == false,
+          state.activities.isEmpty == false || state.isCompletionDeferred
+        else { return true }
         state.waiters.append(continuation)
         return false
       }
