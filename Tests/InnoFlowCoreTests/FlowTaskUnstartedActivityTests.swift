@@ -146,7 +146,9 @@ struct FlowTaskUnstartedActivityTests {
       // not hold it at all.
       if outcome == ["claim"], tracker.isFinished { holdsWhenClaimed = false }
       if outcome == ["release"], !tracker.isFinished { finishedWhenReleased = false }
-      tracker.endActivity(token)
+      // Only claimed work ends its activity; a cancellation that released
+      // the work has ended it.
+      if outcome == ["claim"] { tracker.endActivity(token) }
       #expect(tracker.isFinished)
     }
     #expect(Set(outcomes.keys).isSubset(of: [["claim"], ["release"]]))

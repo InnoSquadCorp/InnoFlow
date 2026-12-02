@@ -13,7 +13,9 @@ import Testing
 // has not come — here behind a throttle suspended in its clock read — keeps
 // its turn when its dispatch is cancelled, and walks nothing when the turn
 // comes. Its dispatch does not wait for that turn: cancelling it releases
-// the walk and finishes the dispatch, whoever cancels it.
+// the walk and finishes the dispatch, whoever cancels it. A turn that finds
+// its walk released leaves the dispatch to that cancellation, so the
+// dispatch does not finish before the walk's effect is dropped.
 
 private let throttleID = EffectID<String>("root-turn-cancellation-throttle")
 private let immediateID = EffectID<String>("root-turn-cancellation-immediate")
@@ -28,6 +30,43 @@ private final class OrderRecorder: Sendable {
   func add(_ event: String) { events.withLock { $0.append(event) } }
 
   var all: [String] { events.withLock { $0 } }
+}
+
+/// Holds the thread that drops the effect of `.heldRun` until the test
+/// resumes it: the effect captures a ``HeldValue``, whose deinitializer runs
+/// on that thread.
+private final class ReleaseHold: Sendable {
+  let events: OrderRecorder
+  private let resumption = DispatchSemaphore(value: 0)
+
+  init(events: OrderRecorder) {
+    self.events = events
+  }
+
+  func resume() {
+    resumption.signal()
+  }
+
+  fileprivate func holdRelease() {
+    events.add("release began")
+    // A failure backstop: the test resumes the release as soon as it has
+    // checked the dispatch.
+    let seconds = scaledTestDeadline(.seconds(10)).components.seconds
+    _ = resumption.wait(timeout: .now() + .seconds(Int(seconds)))
+    events.add("release ended")
+  }
+}
+
+private final class HeldValue: Sendable {
+  private let hold: ReleaseHold
+
+  init(hold: ReleaseHold) {
+    self.hold = hold
+  }
+
+  deinit {
+    hold.holdRelease()
+  }
 }
 
 /// A store clock whose reads stay suspended until the test releases them, so
@@ -72,9 +111,13 @@ private struct TurnFeature: Reducer {
     /// `.send(.stepped(step))` under the step's ID.
     case step(Int)
     case stepped(Int)
+    /// A run whose operation captures a value that holds the thread that
+    /// drops it (`releaseHold`).
+    case heldRun
   }
 
   let recorder: OrderRecorder
+  var releaseHold: ReleaseHold?
 
   func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
     switch action {
@@ -90,6 +133,10 @@ private struct TurnFeature: Reducer {
     case .stepped(let step):
       recorder.add("s\(step)")
       return .none
+    case .heldRun:
+      guard let releaseHold else { return .none }
+      let value = HeldValue(hold: releaseHold)
+      return .run { _ in withExtendedLifetime(value) {} }
     }
   }
 }
@@ -238,11 +285,12 @@ struct StoreRootTurnCancellationTests {
   private func makeStore(
     recorder: OrderRecorder,
     gate: ClockReadGate,
-    diagnostics: StoreDiagnostics? = nil
+    diagnostics: StoreDiagnostics? = nil,
+    releaseHold: ReleaseHold? = nil
   ) -> Store<TurnFeature> {
     Store(
-      reducer: TurnFeature(recorder: recorder), initialState: .init(), clock: gate.clock,
-      diagnostics: diagnostics)
+      reducer: TurnFeature(recorder: recorder, releaseHold: releaseHold), initialState: .init(),
+      clock: gate.clock, diagnostics: diagnostics)
   }
 
   /// Sends `.throttled` and returns once its walk is suspended in its clock
@@ -530,5 +578,78 @@ struct StoreRootTurnCancellationTests {
     // its step, unless the cancellation reached the step before its
     // reduction.
     #expect(Set(outcomes.keys).isSubset(of: [["lead", "s2"], ["lead", "s1", "s2"]]))
+  }
+
+  @Test(
+    "A turn whose walk a cancellation released leaves the dispatch to that cancellation",
+    arguments: [false, true])
+  func releasedTurnLeavesItsDispatchToTheCancellation(recordsDiagnostics: Bool) async {
+    for _ in 0..<Self.repetitions {
+      let recorder = OrderRecorder()
+      let events = OrderRecorder()
+      let cancelling = OrderRecorder()
+      let gate = ClockReadGate()
+      let hold = ReleaseHold(events: events)
+      let diagnostics = recordsDiagnostics ? StoreDiagnostics() : nil
+      let store = makeStore(
+        recorder: recorder, gate: gate, diagnostics: diagnostics, releaseHold: hold)
+
+      var held = OutputFlowTask<Never>.completed
+      var last = FlowTask.completed
+      await lineUp(in: store, gate: gate) {
+        held = store.send(.heldRun, capturingOutputs: .unbounded)
+        last = store.send(.step(2))
+      }
+      func heldKinds() -> [DispatchDiagnosticKind] {
+        guard let diagnostics else { return [] }
+        let submitted = diagnostics.snapshot().records.filter { $0.kind == .submitted }
+        guard submitted.count == 3 else { return [] }
+        let heldID = submitted[1].dispatchID
+        return diagnostics.snapshot().records.filter { $0.dispatchID == heldID }.map(\.kind)
+      }
+      // Each way the dispatch reports its end.
+      held.observeCompletion { events.add("completion") }
+      let finishing = Task { @MainActor [held] in
+        await held.finish()
+        return events.all.contains("release ended")
+      }
+      let consuming = Task { @MainActor [held] in
+        for await _ in held.outputs {}
+        return events.all.contains("release ended")
+      }
+      await mainActorBarrier()
+
+      // Another thread cancels the dispatch: it takes the walk from its turn,
+      // then stays in the release of the walk's effect until the test
+      // resumes it.
+      DispatchQueue.global().async { [held] in
+        held.cancel()
+        cancelling.add("returned")
+      }
+      await waitFor { events.all == ["release began"] }
+      // The walk's turn comes and finds the walk released; the dispatch
+      // behind it takes the next turn.
+      gate.releaseReads()
+      await waitFor { last.isFinished }
+      #expect(recorder.all == ["lead", "s2"])
+      // The dispatch has not finished: the cancellation ends the walk's
+      // activity once it has dropped the effect and context.
+      #expect(!held.isFinished)
+      #expect(events.all == ["release began"])
+      if recordsDiagnostics {
+        #expect(heldKinds() == [.submitted, .cancellationRequested])
+      }
+
+      hold.resume()
+      await waitFor { cancelling.all == ["returned"] }
+      #expect(held.isFinished)
+      #expect(events.all == ["release began", "release ended", "completion"])
+      #expect(await finishing.value)
+      #expect(await consuming.value)
+      if recordsDiagnostics {
+        #expect(heldKinds() == [.submitted, .cancellationRequested, .terminated])
+      }
+      await store.cancelAllEffects()
+    }
   }
 }

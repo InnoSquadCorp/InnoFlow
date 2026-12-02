@@ -335,7 +335,10 @@ package final class FlowTaskTracker: Sendable {
   /// as running work does, and the activity ends when the work does.
   ///
   /// - Returns: `false` when cancellation already released the work, which
-  ///   then must not start.
+  ///   then must not start. The activity then belongs to that cancellation,
+  ///   which ends it once `release` has returned, possibly on another thread
+  ///   after this call: the caller must not end it, or the dispatch could
+  ///   finish before the work is dropped.
   package func claimUnstartedActivity(_ token: FlowTaskActivityID) -> Bool {
     state.withLock { state in
       state.unstartedReleases.removeValue(forKey: token) != nil || !state.isCancelled

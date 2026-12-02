@@ -402,12 +402,12 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   unrelated work, without bound when a custom `StoreClock` read never
   returned, although the cancelled effect walked nothing once the turn came
   (since 6.0.0). Cancelling the dispatch now drops that effect, its
-  cancellation scope and its interpreter lease, and ends the dispatch's
-  hold on it before the cancellation returns, the way a pending scheduled
-  request or a shared throttle window already gave up a cancelled dispatch.
-  The turn itself still waits in line and walks nothing, so the order of
-  the walks behind it does not change. `Store.cancelAllEffects()`, an
-  effect-ID cancellation and releasing the `Store` still end such a
+  cancellation scope and its interpreter lease, and then ends the
+  dispatch's hold on it before the cancellation returns, the way a pending
+  scheduled request or a shared throttle window already gave up a cancelled
+  dispatch. The turn itself still waits in line and walks nothing, so the
+  order of the walks behind it does not change. `Store.cancelAllEffects()`,
+  an effect-ID cancellation and releasing the `Store` still end such a
   dispatch when its turn comes.
 - `StoreDiagnostics` records a dispatch's `cancellationRequested` before its
   `terminated`, whichever thread cancels it. A dispatch cancelled from

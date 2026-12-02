@@ -268,24 +268,28 @@ public final class Store<R: Reducer> {
       rootInterpreterLine.enqueue(
         .init(
           run: { [weak self, weak flowTaskTracker] in
-            // The turn holds the dispatch until it has ended the walk's
-            // activity. The walk's context, the other reference here, is
-            // released before the deferred end runs; when the sender dropped
-            // its handle, a weak reference alone would let the dispatch go
+            // The walk's context, the other reference here, is released
+            // before the deferred end below runs; when the sender dropped its
+            // handle, a weak reference alone would let the dispatch go
             // without finishing.
             let flowTaskTracker = flowTaskTracker
-            defer {
-              if let activity {
-                flowTaskTracker?.endActivity(activity)
-              }
-            }
-            // The turn of a walk that cancellation released walks nothing.
-            // Otherwise the claim makes the walk running work: cancellation
-            // from here on reaches it through its task and scope.
+            // The turn of a walk that cancellation released walks nothing and
+            // leaves the walk's activity to that cancellation, which ends it
+            // once it has dropped the effect and context. It may still be
+            // dropping them on the thread that cancels: ending the activity
+            // here could finish the dispatch before they are released.
             if let activity, let flowTaskTracker,
               !flowTaskTracker.claimUnstartedActivity(activity)
             {
               return
+            }
+            // Otherwise the claim makes the walk running work: cancellation
+            // from here on reaches it through its task and scope, and the
+            // turn holds the dispatch until it has ended the walk's activity.
+            defer {
+              if let activity {
+                flowTaskTracker?.endActivity(activity)
+              }
             }
             // The closure holds the effect and context only through the
             // payload, so that a release drops them.

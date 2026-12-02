@@ -397,8 +397,10 @@ children, and derived `SelectedStore` projections.
   whose dispatch was cancelled, or whose `Store` is gone, still waits for
   the turns before it, takes a job of its own and walks nothing. Its
   dispatch does not wait with it: cancelling a dispatch whose walk has not
-  started drops that walk's effect and context and ends the dispatch's hold
-  on it before the cancellation returns, from whichever thread cancels. A
+  started drops that walk's effect and context and then ends the
+  dispatch's hold on it before the cancellation returns, from whichever
+  thread cancels. A turn that comes meanwhile leaves that hold to the
+  cancellation, so the dispatch does not finish before the drop. A
   walk that starts first is cancelled as running work. Where a
   suspended walk resumes still depends on how soon the global executor hands
   it back to the MainActor.
