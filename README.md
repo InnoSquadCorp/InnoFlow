@@ -7,10 +7,10 @@
 SwiftUI-first unidirectional state management for business and domain transitions. Start with a reducer, a Store and deterministic tests; adopt orchestration only when your feature needs it.
 
 - **Start with a reducer, not a framework tour.** `@InnoFlow` generates `reduce`; compose features with `Scope`, `IfLet` and `ForEachReducer`.
-- **Deterministic tests by default.** `TestStore` is exhaustive by default and `ManualTestClock` controls time, so every state change, effect and output is asserted.
+- **Deterministic tests by default.** `TestStore` is exhaustive by default and `ManualTestClock` controls time, so every state change, effect action and output is asserted, and `finish()` checks that the effects have finished.
 - **Adopt orchestration progressively.** `FlowTask`, `PhaseMap` and the Inspector arrive when a feature needs them, not before.
 - **Ship only what you need.** Five products; `InnoFlowCore` has no SwiftUI dependency, and `InnoFlowTesting` stays out of app targets.
-- **Ready for coding agents.** A bundled [Claude Code and Codex skill](skills/README.md) teaches agents the current API.
+- **Ready for coding agents.** A bundled [Claude Code and Codex skill](skills/README.md) teaches agents the stable 6.0.x API and, for later versions, has them check that version's source.
 
 ## InnoFlow 6.1.0
 

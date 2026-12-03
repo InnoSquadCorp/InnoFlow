@@ -7,10 +7,10 @@
 以 SwiftUI 为中心的单向状态管理框架，负责业务与领域状态转换。先使用 reducer、Store 和确定性测试，再按功能需求添加编排。
 
 - **从一个 reducer 开始，而不是先学整个框架。** `@InnoFlow` 生成 `reduce`；用 `Scope`、`IfLet` 和 `ForEachReducer` 组合功能。
-- **默认就是确定性测试。** `TestStore` 默认穷尽断言，`ManualTestClock` 控制时间，每一次状态变化、副作用和输出都会被验证。
+- **默认就是确定性测试。** `TestStore` 默认穷尽断言，`ManualTestClock` 控制时间，每一次状态变化以及副作用发出的 action 和输出都会被验证，`finish()` 还会确认副作用已经完成。
 - **按需引入编排。** `FlowTask`、`PhaseMap` 和 Inspector 只在功能需要时才引入。
 - **只发布需要的部分。** 共五个产品；`InnoFlowCore` 不依赖 SwiftUI，`InnoFlowTesting` 不进入应用 target。
-- **面向编码代理。** 附带的 [Claude Code 与 Codex 技能](skills/README.md) 向代理说明当前 API。
+- **面向编码代理。** 附带的 [Claude Code 与 Codex 技能](skills/README.md) 向代理说明稳定版 6.0.x 的 API；对于更新的版本，则让代理查看该版本的源码。
 
 ## InnoFlow 6.1.0
 

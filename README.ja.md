@@ -7,10 +7,10 @@
 SwiftUI を中心に、ビジネス・ドメインの状態遷移を扱う単方向状態管理フレームワークです。Reducer、Store、決定的なテストから始め、機能に必要なときにオーケストレーションを加えてください。
 
 - **フレームワークの学習ではなく Reducer から始める。** `@InnoFlow` が `reduce` を生成し、`Scope`、`IfLet`、`ForEachReducer` で機能を組み合わせます。
-- **決定的なテストが標準。** `TestStore` は既定で網羅的に検証し、`ManualTestClock` が時間を制御するため、すべての状態変化・エフェクト・出力をアサートします。
+- **決定的なテストが標準。** `TestStore` は既定で網羅的に検証し、`ManualTestClock` が時間を制御するため、すべての状態変化と、エフェクトが送るアクション・出力をアサートし、`finish()` がエフェクトの完了を確認します。
 - **オーケストレーションは段階的に。** `FlowTask`、`PhaseMap`、Inspector は機能が必要としたときに導入します。
 - **必要なものだけを出荷。** 5 つのプロダクトに分かれ、`InnoFlowCore` は SwiftUI に依存せず、`InnoFlowTesting` はアプリのターゲットに含めません。
-- **コーディングエージェント対応。** 同梱の [Claude Code・Codex スキル](skills/README.md) がエージェントに現在の API を伝えます。
+- **コーディングエージェント対応。** 同梱の [Claude Code・Codex スキル](skills/README.md) がエージェントに安定版 6.0.x の API を伝え、それ以降のバージョンではそのバージョンのソースを確認させます。
 
 ## InnoFlow 6.1.0
 

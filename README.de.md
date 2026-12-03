@@ -7,10 +7,10 @@
 SwiftUI-orientierte unidirektionale Zustandsverwaltung für Geschäfts- und Domänenübergänge. Beginne mit Reducer, Store und deterministischen Tests; ergänze Orchestrierung, sobald dein Feature sie braucht.
 
 - **Mit einem Reducer starten, nicht mit einer Framework-Tour.** `@InnoFlow` erzeugt `reduce`; Features werden mit `Scope`, `IfLet` und `ForEachReducer` komponiert.
-- **Deterministische Tests als Standard.** `TestStore` ist standardmäßig exhaustiv und `ManualTestClock` steuert die Zeit, sodass jede Zustandsänderung, jeder Effekt und jede Ausgabe geprüft wird.
+- **Deterministische Tests als Standard.** `TestStore` ist standardmäßig exhaustiv und `ManualTestClock` steuert die Zeit, sodass jede Zustandsänderung sowie jede Aktion und Ausgabe eines Effekts geprüft wird und `finish()` prüft, ob die Effekte beendet sind.
 - **Orchestrierung schrittweise einführen.** `FlowTask`, `PhaseMap` und der Inspector kommen erst dazu, wenn ein Feature sie braucht.
 - **Nur ausliefern, was gebraucht wird.** Fünf Produkte; `InnoFlowCore` hängt nicht von SwiftUI ab, und `InnoFlowTesting` bleibt außerhalb der App-Targets.
-- **Bereit für Coding-Agents.** Ein mitgelieferter [Skill für Claude Code und Codex](skills/README.md) vermittelt Agents die aktuelle API.
+- **Bereit für Coding-Agents.** Ein mitgelieferter [Skill für Claude Code und Codex](skills/README.md) vermittelt Agents die stabile 6.0.x-API und lässt sie bei späteren Versionen den Quellcode der jeweiligen Version prüfen.
 
 ## InnoFlow 6.1.0
 
