@@ -39,8 +39,14 @@ package-access diagnostics are listed one by one in
   extension for a newly synthesized shape now redeclares the generated member.
 - `TestStore` keeps buffered actions and outputs in the order a `Store`
   handles them, also for the tasks of unawaited `concatenate` and `merge`
-  effects. A value a `Store` already handled survives a later cancellation of
-  its effect, unless the test itself cancels that effect. A test written
+  effects, and a value a `Store` already handled survives a later
+  cancellation of its effect unless the test itself cancels that effect. Two
+  limits remain. Values from work an effect awaits or leaves to another task
+  (a run, a timer, the children of an awaited `merge`) are placed when they
+  are delivered, as in 6.0.x: a `Store` can handle them earlier, and one
+  delivered after a `send` began is behind the sent action, whose reduction
+  can cancel it. Positions more than sixteen interpreter jobs behind a
+  delivery or send share the sixteenth job's position. A test written
   against the 6.0.x order may need to receive values in another order or
   receive more of them.
 - `ManualTestClock` waits are bounded (`ManualTestClock(waitTimeout:)`,
