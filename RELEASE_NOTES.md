@@ -2,7 +2,7 @@
 
 ## 6.1.0 Release
 
-Release candidate prepared on **2026-11-14**. It is not tagged or published:
+Release candidate prepared on **2026-12-03**. It is not tagged or published:
 6.0.2 remains the published stable release until this candidate's main CI,
 28-check Release Preflight, evidence producer and verify-only Release Gate
 succeed and its publication is separately approved.
@@ -17,6 +17,18 @@ package-access diagnostics are listed one by one in
   that reduction for the work of every earlier effect, and `TestStore` applies
   the same rule. Cancellation is delivered synchronously, so a
   task-cancellation handler can run on the main thread.
+- A `Store` starts an effect interpreter that waited for the one before it in
+  the MainActor job queued when that one finishes, instead of where the
+  global executor hands it back. It runs with the task-local values of the
+  interpreter before it.
+- Cancelling a dispatch whose effect still waits for its turn behind a
+  suspended walk drops that effect and then ends the dispatch's hold on it
+  before the cancellation returns, instead of keeping `FlowTask.finish()`, a
+  captured output stream or a closing `FlowScope` waiting for that turn. The
+  dropped effect, with everything it captures, is released on the thread
+  that cancels.
+- `StoreDiagnostics` and the `TestStore` dispatch ledger record a dispatch's
+  cancellation before its termination, whichever thread cancels it.
 - Key-path selections are released once no caller holds or reads them,
   instead of living as long as their owner.
 - A throttle window fires the newest trailing request that can still proceed,
@@ -25,6 +37,18 @@ package-access diagnostics are listed one by one in
   synthesizes case paths for `_ name: Payload` payloads and cases inside `#if`.
   A manual path declared in the enum body takes precedence; one declared in an
   extension for a newly synthesized shape now redeclares the generated member.
+- `TestStore` keeps buffered actions and outputs in the order a `Store`
+  handles them, also for the tasks of unawaited `concatenate` and `merge`
+  effects, and a value a `Store` already handled survives a later
+  cancellation of its effect unless the test itself cancels that effect. Two
+  limits remain. Values from work an effect awaits or leaves to another task
+  (a run, a timer, the children of an awaited `merge`) are placed when they
+  are delivered, as in 6.0.x: a `Store` can handle them earlier, and one
+  delivered after a `send` began is behind the sent action, whose reduction
+  can cancel it. Positions more than sixteen interpreter jobs behind a
+  delivery or send share the sixteenth job's position. A test written
+  against the 6.0.x order may need to receive values in another order or
+  receive more of them.
 - `ManualTestClock` waits are bounded (`ManualTestClock(waitTimeout:)`,
   `ManualTestClock.WaitTimeout`), `advance(by:inStepsOf:onceSleepersReach:)`
   drives periodic work, `INNOFLOW_TESTSTORE_EFFECT_TIMEOUT` raises the

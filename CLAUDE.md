@@ -104,10 +104,11 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
    must remain scoped to the originating dispatch. A cancelled dispatch does
    not wait for the turn of a root interpreter walk that has not started:
    cancelling the dispatch, from whichever thread, drops that walk's effect
-   and context and ends its activity before `cancel()` returns. A walk claims
-   its activity as it starts, under the lock that marks the dispatch
-   cancelled, so it either starts and is cancelled as running work or never
-   starts.
+   and context and then ends its activity before `cancel()` returns. A turn
+   that comes meanwhile leaves that activity to the cancellation, so the
+   dispatch does not finish before the drop. A walk claims its activity as
+   it starts, under the lock that marks the dispatch cancelled, so it either
+   starts and is cancelled as running work or never starts.
    Optional-child ownership metadata must preserve bare send/output synchronous
    scheduling. A queued child action retains its owner through admission, while
    parent effects returned after admission remain independently owned.
