@@ -53,7 +53,7 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   Android lint/APK assembly, npm package/type manifests, and platform-specific
   consumer builds alongside the existing Swift workflow.
 
-## [6.1.0] - 2026-11-14
+## [6.1.0] - 2026-12-03
 
 ### Added
 
