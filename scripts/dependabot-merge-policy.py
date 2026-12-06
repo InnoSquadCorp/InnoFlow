@@ -143,6 +143,31 @@ def require(condition, reason):
         raise Rejected(reason)
 
 
+# The headers GitHub uses to mark an exhausted rate limit. Every job token of the
+# repository draws on one request budget, and a bare "403 Forbidden" cannot tell
+# that from a denied permission.
+LIMIT_HEADERS = ("retry-after", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-used",
+                 "x-ratelimit-reset", "x-ratelimit-resource")
+
+
+def reply_evidence(error):
+    """Rate-limit marks and GitHub's own message of an HTTP error reply, bounded and printable."""
+    headers = error.headers if error.headers is not None else {}
+    marks = [f"{name}={value.strip()}" for name in LIMIT_HEADERS for value in [headers.get(name)]
+             if isinstance(value, str) and re.fullmatch(r"\s*[\w .:,-]{1,40}\s*", value)]
+    text = None
+    try:
+        body = error.fp.read(65537) if error.fp is not None else b""
+        if 0 < len(body) <= 65536:
+            parsed = json.loads(body)
+            text = parsed.get("message") if isinstance(parsed, dict) else None
+    except Exception:  # An unreadable body only removes evidence; the status still rejects.
+        pass
+    text = " ".join(text.split()) if isinstance(text, str) else ""
+    text = "".join(c if " " <= c <= "~" else "?" for c in text)[:200]
+    return "; ".join(part for part in (", ".join(marks), "GitHub: " + text if text else "") if part)
+
+
 class GitHub:
     def __init__(self, token=None):
         self.token = token or os.environ.get("GH_TOKEN")
@@ -160,6 +185,13 @@ class GitHub:
             with urllib.request.urlopen(request, timeout=30) as response:
                 raw = response.read()
                 return (json.loads(raw) if raw else None), response.headers
+        except urllib.error.HTTPError as error:
+            # Still the same rejection for every caller; only its printed reason gains
+            # the reply's own marks. Nothing here waits or retries.
+            detail = reply_evidence(error)
+            if detail:
+                error.msg = f"{error.msg} [{detail}]"
+            raise
         except http.client.HTTPException as error:
             # A cut-short body or broken status line is a transport failure that is
             # not an OSError; normalize it so every caller's OSError path applies.
