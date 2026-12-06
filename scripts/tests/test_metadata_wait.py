@@ -48,7 +48,7 @@ class MetadataWaitTests(unittest.TestCase):
   self.assertEqual({b-a for a,b in zip(starts[7:],starts[8:-1])},{300})
   self.assertEqual((starts[-2],starts[-1],self.time),(20723.4375,20970,21000))
  def test_last_attempt_still_starts_within_one_interval_of_the_bound(self):
-  # The fixed 30s pause tried once more in the last 30s of the bound; a pause of minutes must too.
+  # Attempts that take no time: a pause of minutes must not sleep through the last 30s of the bound.
   for timeout in [21000,3600,1000,400,95,61,60,31,30,1]:
    self.time=0;starts=self.pending(timeout)
    with self.subTest(timeout=timeout):
@@ -61,6 +61,46 @@ class MetadataWaitTests(unittest.TestCase):
    with self.subTest(requests=requests):
     self.assertEqual(m.run(['verify'],True,1000,30,invoke,lambda:self.time,self.sleep,advice=lambda:advice.pop(0) if advice else None),75)
     self.assertEqual(starts[-2:],expected)
+ def timed(self,duration,timeout=21000,advice=lambda:None,**controls):
+  # Pending attempts that take `duration` seconds; one that outlasts the bound is cut there, as subprocess does.
+  self.time=0;starts=[]
+  def invoke(command,**kwargs):
+   starts.append(self.time)
+   if duration>=kwargs['timeout']:self.time+=kwargs['timeout'];raise subprocess.TimeoutExpired(command,kwargs['timeout'])
+   self.time+=duration;return subprocess.CompletedProcess(command,75)
+  return m.run(['verify'],True,timeout,30,invoke,lambda:self.time,self.sleep,advice=advice,**controls),starts
+ def test_attempt_that_ends_inside_the_last_interval_is_followed_by_one_that_begins_there(self):
+  # PR 97 review: with 11.8s attempts one began 38.76s before the end of the bound and ended
+  # 26.96s before it. Sleeping out the rest left the last 30s without an attempt of their own.
+  code,starts=self.timed(11.8)
+  self.assertEqual(code,75);self.assertAlmostEqual(self.time,21000,places=6)
+  self.assertAlmostEqual(starts[-2],20961.2375,places=6);self.assertAlmostEqual(starts[-1],20973.0375,places=6)
+  for tenths in range(1,300):
+   for timeout,ceiling in [(21000,300),(3600,300),(400,300),(21000,30)]:
+    code,starts=self.timed(tenths/10,timeout,ceiling=ceiling)
+    with self.subTest(duration=tenths/10,timeout=timeout,ceiling=ceiling):
+     # Whatever an attempt takes, exactly one begins in the last 30s and it is the last; the bound may cut it (124).
+     self.assertEqual([t for t in starts if timeout-t<=30],starts[-1:])
+     self.assertIn(code,(75,124));self.assertAlmostEqual(self.time,timeout,places=6)
+     if ceiling==300 and timeout==21000:
+      self.assertLessEqual(len([t for t in starts if t<3600]),16)
+      for hour in range(3600,21000,3600):self.assertLessEqual(len([t for t in starts if hour<=t<hour+3600]),12)
+ def test_one_more_attempt_keeps_a_rate_limit_request_and_follows_only_an_earlier_attempt(self):
+  # 11.75s attempts and a bound of 728.9375s: the seventh begins 35s before the end and ends 23.25s before it.
+  early=[0,41.75,98.5,177.75,290.75,454.375,693.9375]
+  for requested,code,more,end in [(None,75,[705.6875],728.9375),(0,75,[705.6875],728.9375),(10,75,[715.6875],728.9375),
+                                  (20,124,[725.6875],728.9375),(23.25,75,[],705.6875),(600,75,[],705.6875)]:
+   advice=[None]*6+[requested]
+   with self.subTest(requested=requested):
+    self.assertEqual(self.timed(11.75,728.9375,lambda:advice.pop(0) if advice else None),(code,early+more))
+    self.assertEqual(self.time,end)
+  # An attempt that begins inside the last 30s is the last one, however early it ends.
+  for duration in [0.25,11.75,29.5]:
+   with self.subTest(duration=duration):
+    code,starts=self.timed(duration,1000)
+    self.assertEqual((code,starts[-1],self.time),(75,970,1000))
+  # An attempt still running when the bound ends is cut there; nothing follows it.
+  self.assertEqual(self.timed(400,1000),(124,[0,430,875]));self.assertEqual(self.time,1000)
  def test_long_wait_spends_a_bounded_number_of_attempts(self):
   # The 6.1.0 candidate's gate repeated every 30s: about 111 attempts an hour, 6 API
   # reads each, while two such gates and a review burst emptied the shared budget.

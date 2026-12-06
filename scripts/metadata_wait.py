@@ -6,10 +6,13 @@ exactly one invocation. A bounded wait expiration remains a failed check.
 
 Every attempt spends API requests from the budget that all job tokens of the
 repository share, and a validation can run for hours. The pause between attempts
-therefore grows from `interval` to `ceiling`; one attempt still starts within the
-last `interval` seconds of the bound. When the verifier reports how long GitHub
-asked a rate-limited caller to stay away, the next attempt waits at least that
-long; if that is longer than the wait has left, the check fails at once.
+therefore grows from `interval` to `ceiling`. It never sleeps through the end of
+the bound: an expiring wait ends only after an attempt that began within the last
+`interval` seconds. Only an attempt still running when the bound ends, or a
+request by GitHub to stay away, can prevent that attempt. When the verifier
+reports how long GitHub asked a rate-limited caller to stay away, the next
+attempt waits at least that long; if that is longer than the wait has left, the
+check fails at once.
 """
 import argparse
 import math
@@ -42,6 +45,7 @@ def run(command,enabled=False,timeout=21000,interval=30,invoke=subprocess.run,cl
     while True:
         remaining=deadline-clock()
         if enabled and remaining<=0:return last_failure
+        began=remaining
         try:
             result=invoke(command,check=False,**({'timeout':remaining} if enabled else {}))
         except subprocess.TimeoutExpired:
@@ -55,9 +59,15 @@ def run(command,enabled=False,timeout=21000,interval=30,invoke=subprocess.run,cl
             print(f'GitHub asks for no request for {requested}s, longer than the {remaining:.0f}s this wait has left; the check stays failed.',file=sys.stderr)
             return result.returncode
         wait=max(pause,requested or 0)
-        # A longer pause must not sleep through the end of the bound: as with the
-        # fixed pause, one attempt still starts within its last `interval` seconds.
-        if wait>=remaining:wait=max(remaining-interval,requested or 0) if remaining>interval else remaining
+        # A pause must not sleep through the end of the bound: the wait ends only
+        # after an attempt that began within its last `interval` seconds. `began`
+        # is the time that was left when the attempt just finished was started.
+        if wait>=remaining:
+            if remaining>interval:wait=max(remaining-interval,requested or 0)
+            # It began earlier and ended inside those seconds: one more, at once
+            # unless GitHub asked to stay away. That one begins inside them.
+            elif began>interval:wait=requested or 0
+            else:wait=remaining
         print(f'Metadata proof is not yet valid; retrying the unchanged authoritative verifier in {wait:.0f}s.',file=sys.stderr)
         sleep(wait)
         pause=min(pause*growth,ceiling)
