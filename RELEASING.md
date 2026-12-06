@@ -366,7 +366,12 @@ Swift Testing checks use `swift-test-output`, not process exit alone. The
 verifier requires every run, test, and suite start to have one terminal event,
 each run summary to match its own leaves and suites, the exact policy count
 range, every required suite and test name, and no failed, skipped, cancelled,
-or signal-terminated run anywhere in the log. XCTest commands must write exactly
+or signal-terminated run anywhere in the log. A parameterized test must start
+as many cases as its terminal event reports; the cases are counted for each
+test on its own, because two suites in one run may use the same display name.
+Swift Testing prints argument values verbatim, so a case whose argument holds a
+line break spans several lines: the verifier reads it as one event and rejects
+a case start that another event interrupts. XCTest commands must write exactly
 one previously nonexistent result bundle through `-resultBundlePath` (or the
 accessibility runner's `--result-bundle-path`) matching `--raw-artifact`; an old
 xcresult cannot be attached to a new successful command.

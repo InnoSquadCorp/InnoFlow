@@ -271,6 +271,13 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   Swift 6.4 run counts from the source test inventory instead of pinning
   numbers, so a suite or a test target that joins them fails the static gate
   before a release preflight.
+- The release evidence output parser counts the started cases of each
+  parameterized test on its own, and reads a `Test case … started.` event
+  whose argument holds a line break as one event. Before, a test that shares
+  its display name with a parameterized test in the same run, and a
+  parameterized test with a newline in an argument, failed the release
+  preflight although they passed; carried-over cases could also hide a real
+  difference. A case start that another event interrupts is rejected.
 
 ### Fixed
 
