@@ -278,6 +278,13 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   parameterized test with a newline in an argument, failed the release
   preflight although they passed; carried-over cases could also hide a real
   difference. A case start that another event interrupts is rejected.
+- The Debug CI job applies that parser and the `swift-6.3-toolchain` policy
+  entry to the output of the host suite it has just run
+  (`scripts/check-swift-test-evidence-output.rb`). A suite the release
+  preflight would reject for its events, test count, run count or required
+  suites now fails in the pull request. A run of selected test targets is
+  checked for its events only and reported as not evaluated. The step records
+  nothing and is not release evidence.
 
 ### Fixed
 

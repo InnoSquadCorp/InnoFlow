@@ -376,6 +376,17 @@ one previously nonexistent result bundle through `-resultBundlePath` (or the
 accessibility runner's `--result-bundle-path`) matching `--raw-artifact`; an old
 xcresult cannot be attached to a new successful command.
 
+Main CI rehearses this acceptance for the Swift 6.3 host suite. After
+`Package Tests (Core)` runs the suite, `scripts/check-swift-test-evidence-output.rb`
+applies the same parser and the `swift-6.3-toolchain` policy entry to the
+captured output and fails the job on every reason the verifier would report,
+so a test that the policy or the parser does not fit is found in its pull
+request. That result is a CI diagnostic. It writes no receipt and is never
+accepted as release evidence; a run of selected test targets is checked for
+its events only and reported as not evaluated. The Swift 6.4 host checks,
+`full-principle` and the focused sanitizer checks have no such rehearsal:
+their real output is first read by the preflight.
+
 Source test inventories retain every declaration and its AST `conditionalContexts`,
 including compiler-inactive declarations; parameterized tests count once. Regenerate
 `swift-test-inventory.json` with `scripts/report-swift-test-inventory.sh` after the

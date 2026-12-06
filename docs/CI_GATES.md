@@ -97,6 +97,24 @@ Release test suite and isolated timing baseline. The unqualified
 `principle-gates.sh` command remains a complete sequential suite executed in
 the CI release preflight, not a required local task.
 
+`Package Tests (Core)` keeps a copy of the host suite's merged output in the
+runner's temporary directory and passes it to
+`scripts/check-swift-test-evidence-output.rb`. That step applies
+`release-evidence-output-parser.rb` with the `swift-6.3-toolchain` entry of the
+release evidence policy, the code and the numbers Release Preflight uses for
+that check: paired run, suite, test and case events, the exact test count, the
+run count and the required suites. A suite that the policy or the parser does
+not fit fails in the pull request instead of in a preflight on main. The step
+first compares the job's compiler with the Swift line of the entry. When the
+job runs a selected subset of the test targets, only the events are checked
+and the log states that the policy entry was not evaluated; a partial run is
+never reported as the complete suite. The step writes no receipt, manifest or
+artifact, so a pass is a CI diagnostic and never release evidence. CI has no
+complete host run on Swift 6.4 and no filtered sanitizer run: the static policy
+gate derives the numbers of `swift-6.4-toolchain`, `full-principle`,
+`tsan-focused` and `asan-focused` from the source inventory, and their real
+output is first read in Release Preflight.
+
 `Release Gate /
 release-evidence` requires `release-coverage` and the five-platform package
 build matrix before processing candidate evidence. Each platform job builds
