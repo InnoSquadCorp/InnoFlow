@@ -28,7 +28,32 @@ Dir.mktmpdir("innoflow-ci-efficiency") do |root|
   copy.call
   abort "Valid CI efficiency configuration rejected" unless run.call
 
+  ci = ".github/workflows/ci.yml"
+  host_run = "Run package tests including output lifetime and composition contracts"
+  host_check = "Check host suite output with the release evidence parser (CI diagnostic, not release evidence)"
+  host_reuse = "Require complete package suite for main reuse"
+  test_step = ->(doc, name) { doc["jobs"]["tests"]["steps"].find { |step| step["name"] == name } }
+  move_before = lambda do |doc, name, anchor|
+    steps = doc["jobs"]["tests"]["steps"]
+    moved = steps.delete(test_step.call(doc, name))
+    steps.insert(steps.index(test_step.call(doc, anchor)), moved)
+  end
   mutations = {
+    "complete host suite output is not captured" => [ci, ->(doc) { test_step.call(doc, host_run)["run"].sub!(%q(-Xswiftc -warnings-as-errors 2>&1 | tee "$host_suite_output"), "-Xswiftc -warnings-as-errors") }],
+    "selected host suite output is not captured" => [ci, ->(doc) { test_step.call(doc, host_run)["run"].sub!(%q(ci-test-targets.py run 2>&1 | tee "$host_suite_output"), "ci-test-targets.py run") }],
+    "host suite events on standard error are not captured" => [ci, ->(doc) { test_step.call(doc, host_run)["run"].gsub!("2>&1 | tee", "| tee") }],
+    "host suite capture can be skipped" => [ci, ->(doc) { test_step.call(doc, host_run)["if"] = "steps.test-selection.outputs.mode == 'full'" }],
+    "host suite evidence check removed" => [ci, ->(doc) { doc["jobs"]["tests"]["steps"].reject! { |step| step["name"] == host_check } }],
+    "host suite evidence check duplicated" => [ci, ->(doc) { doc["jobs"]["tests"]["steps"] << test_step.call(doc, host_check).dup }],
+    "host suite evidence check skipped" => [ci, ->(doc) { test_step.call(doc, host_check)["if"] = "false" }],
+    "host suite evidence check only for complete runs" => [ci, ->(doc) { test_step.call(doc, host_check)["if"] = "steps.test-selection.outputs.mode == 'full'" }],
+    "host suite evidence check masks failure" => [ci, ->(doc) { step = test_step.call(doc, host_check); step["run"] = step["run"].sub(/\n?\z/, " || true\n") }],
+    "host suite evidence check claims the policy for a subset" => [ci, ->(doc) { test_step.call(doc, host_check)["run"].sub!("'${{ steps.test-selection.outputs.mode }}'", "full") }],
+    "host suite evidence check names another entry" => [ci, ->(doc) { test_step.call(doc, host_check)["run"].sub!("swift-6.3-toolchain", "swift-6.4-toolchain") }],
+    "host suite evidence check reads another log" => [ci, ->(doc) { test_step.call(doc, host_check)["run"].sub!("ci-host-suite-output.log", "another.log") }],
+    "host suite evidence check trusts a fixed compiler" => [ci, ->(doc) { test_step.call(doc, host_check)["run"].sub!('"$(swift --version 2>&1)"', "'Swift version 6.3'") }],
+    "host suite evidence check precedes the tests" => [ci, ->(doc) { move_before.call(doc, host_check, host_run) }],
+    "main reuse is admitted before the host suite evidence check" => [ci, ->(doc) { move_before.call(doc, host_reuse, host_check) }],
     "base edit is unobserved" => [".github/workflows/ci.yml", ->(doc) { (doc["on"] || doc[true])["pull_request"]["types"].delete("edited") }],
     "metadata starts planner" => [".github/workflows/ci.yml", ->(doc) { doc["jobs"]["ci-plan"]["if"] = "always()" }],
     "metadata loses CI context" => [".github/workflows/ci.yml", ->(doc) { doc["jobs"]["ci-required"]["name"] = "CI Metadata Only" }],

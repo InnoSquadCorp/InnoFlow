@@ -154,6 +154,52 @@ def host_counts(inventory):
     return counts
 
 
+FILTER_ALTERNATIVE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def host_filter_selection(inventory, pattern, version):
+    """Declarations that `swift test --filter` selects on one compiler.
+
+    Swift Testing searches the whole test ID for the pattern. That ID names the
+    module, the enclosing types, the function and the source location, so a
+    suite declared in a file the pattern names is selected even when its type
+    name is not. Only an alternation of identifiers is reviewed: each
+    alternative is then a substring test on one of those names, and line and
+    column digits cannot match. `None` selects every active declaration.
+    """
+    if version not in ("6.3", "6.4"):
+        raise ValueError("unreviewed Swift compiler identity: " + repr(version))
+    source_capabilities(inventory)
+    alternatives = None
+    if pattern is not None:
+        if not isinstance(pattern, str):
+            raise ValueError("invalid host test filter")
+        alternatives = pattern.split("|")
+        if (len(set(alternatives)) != len(alternatives) or
+                any(not FILTER_ALTERNATIVE.fullmatch(alternative) for alternative in alternatives)):
+            raise ValueError("host test filter must be an alternation of distinct identifiers: " + repr(pattern))
+    selected, used = [], set()
+    for test in inventory["tests"]:
+        if not active(test["conditionalContexts"], version, identifier=test["identifier"], host=True):
+            continue
+        if alternatives is not None:
+            names = [test["target"], *test["identifier"].split("/"), test["file"].rsplit("/", 1)[-1]]
+            matching = {alternative for alternative in alternatives
+                        if any(alternative in name for name in names)}
+            if not matching:
+                continue
+            used |= matching
+        selected.append(test)
+    if alternatives is not None and used != set(alternatives):
+        raise ValueError("host test filter alternative selects no declaration: " +
+                         ", ".join(sorted(set(alternatives) - used)))
+    return {"count": len(selected),
+            "targets": sorted({test["target"] for test in selected}),
+            # A function declared at file scope belongs to its module alone.
+            "suites": sorted({".".join([test["target"], *test["identifier"].split("/")[:-1]])
+                              for test in selected})}
+
+
 def conditional_identifiers(inventory):
     conditions = inventory.get("conditionalContextsByIdentifier", {})
     if not isinstance(conditions, dict):
@@ -212,6 +258,8 @@ def main():
     operation = request["operation"]
     if operation == "host-counts":
         result = host_counts(request["inventory"])
+    elif operation == "host-filter-selection":
+        result = host_filter_selection(request["inventory"], request.get("filter"), request.get("compilerVersion"))
     elif operation == "runtime-selection":
         result = runtime_selection(request["inventory"], request.get("compilerOutput"), request.get("runtimeIdentity"))
     elif operation == "compiled-selection":

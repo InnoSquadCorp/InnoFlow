@@ -207,7 +207,8 @@ Cache timings and hit/miss metadata are observations, not a measured speedup cla
 On a normal single-commit, same-repository squash merge to current `main`, CI may
 reuse exactly six logical groups from a successful PR run:
 
-- Package Tests (Core), including macro source fallback and all Debug contracts
+- Package Tests (Core), including macro source fallback, all Debug contracts and
+  the release evidence parser check of the suite's output
 - Package Tests (Release)
 - Package Tests (ThreadSanitizer) and Package Tests (AddressSanitizer)
 - Package Build on macOS, iOS, tvOS, watchOS and visionOS

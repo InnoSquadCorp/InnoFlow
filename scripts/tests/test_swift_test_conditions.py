@@ -5,7 +5,26 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from swift_test_conditions import active, compiler_version, host_counts, runtime_selection
+from swift_test_conditions import (active, compiler_version, host_counts, host_filter_selection,
+                                   runtime_selection)
+
+
+def declaration(target, identifier, file, conditions=()):
+    return {"target": target, "identifier": identifier, "file": "Tests/" + target + "/" + file,
+            "conditionalContexts": list(conditions)}
+
+
+FILTER_INVENTORY = {"tests": [
+    declaration("SchedulerModuleTests", "SchedulerTests/runs()", "SchedulerTests.swift"),
+    # Selected only through its file name: the type name does not match.
+    declaration("SchedulerModuleTests", "AdmissionTests/admits(policy:)", "SchedulerTests.swift"),
+    declaration("ScopeModuleTests", "ScopeTests/closes()", "ScopeTests.swift"),
+    declaration("ScopeModuleTests", "Outer/Inner/nested()", "ScopeTests.swift"),
+    declaration("ScopeModuleTests", "fileScope()", "ScopeTests.swift"),
+    declaration("ScopeModuleTests", "OtherTests/unrelated()", "OtherTests.swift"),
+    declaration("GatedModuleTests", "GatedTests/newCompiler()", "ScopeTests+Gated.swift",
+                ["#if compiler(>=6.4)"]),
+]}
 
 
 class SwiftTestConditionsTests(unittest.TestCase):
@@ -28,6 +47,47 @@ class SwiftTestConditionsTests(unittest.TestCase):
         tests[-1]["conditionalContexts"] = ["#if os(macOS)"]
         with self.assertRaises(ValueError):
             host_counts({"tests": tests})
+
+    def test_filter_selects_by_type_name_and_by_source_file_name(self):
+        old = host_filter_selection(FILTER_INVENTORY, "SchedulerTests|ScopeTests", "6.3")
+        self.assertEqual(old, {
+            "count": 5,
+            "targets": ["SchedulerModuleTests", "ScopeModuleTests"],
+            "suites": ["SchedulerModuleTests.AdmissionTests", "SchedulerModuleTests.SchedulerTests",
+                       "ScopeModuleTests", "ScopeModuleTests.Outer.Inner", "ScopeModuleTests.ScopeTests"]})
+        # Counting the declarations whose type name matches would report two.
+        by_type_name = [test for test in FILTER_INVENTORY["tests"]
+                        if test["identifier"].split("/")[0] in ("SchedulerTests", "ScopeTests")]
+        self.assertEqual(len(by_type_name), 2)
+        new = host_filter_selection(FILTER_INVENTORY, "SchedulerTests|ScopeTests", "6.4")
+        self.assertEqual((new["count"], new["targets"][0], new["suites"][0]),
+                         (6, "GatedModuleTests", "GatedModuleTests.GatedTests"))
+        self.assertEqual(len(new["targets"]), 3)
+
+    def test_filter_matches_module_names_and_none_selects_every_active_declaration(self):
+        module = host_filter_selection(FILTER_INVENTORY, "ScopeModuleTests", "6.3")
+        self.assertEqual((module["count"], module["targets"]), (4, ["ScopeModuleTests"]))
+        self.assertEqual(host_filter_selection(FILTER_INVENTORY, None, "6.3")["count"], 6)
+        whole = host_filter_selection(FILTER_INVENTORY, None, "6.4")
+        self.assertEqual((whole["count"], len(whole["targets"])), (7, 3))
+        # A function name or an argument label is part of the test ID too.
+        self.assertEqual(host_filter_selection(FILTER_INVENTORY, "policy", "6.3")["count"], 1)
+
+    def test_filter_rejects_unreviewed_patterns_and_dead_alternatives(self):
+        for pattern in ("", "Scheduler.*", "SchedulerTests|SchedulerTests", "SchedulerTests/runs",
+                        "1Tests", "Scope Tests", "ScopeTests.swift", "SchedulerTests||ScopeTests",
+                        "SchedulerTests|", 3, ["SchedulerTests"]):
+            with self.subTest(pattern=pattern), self.assertRaises(ValueError):
+                host_filter_selection(FILTER_INVENTORY, pattern, "6.3")
+        with self.assertRaisesRegex(ValueError, "selects no declaration: PhantomTests"):
+            host_filter_selection(FILTER_INVENTORY, "SchedulerTests|PhantomTests", "6.3")
+        # The gated declaration is the only match of this alternative.
+        with self.assertRaisesRegex(ValueError, "selects no declaration: Gated"):
+            host_filter_selection(FILTER_INVENTORY, "Gated", "6.3")
+        self.assertEqual(host_filter_selection(FILTER_INVENTORY, "Gated", "6.4")["count"], 1)
+        for version in (None, "6.5", "6", 6.4):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                host_filter_selection(FILTER_INVENTORY, "SchedulerTests", version)
 
     def test_nested_unknown_or_alternative_branches_fail_closed(self):
         for contexts in (["#else "], ["#elseif compiler(>=6.4)"],

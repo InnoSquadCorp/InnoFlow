@@ -20,8 +20,65 @@ module ReleaseEvidenceOutputParser
   SUITE_QUOTED_TERMINAL = /#{EVENT_PREFIX}Suite "(.*)" (passed|failed|skipped|cancelled)(?: after| because|:|\.|$)/i
   SUITE_UNQUOTED_TERMINAL = /#{EVENT_PREFIX}Suite (?!(?:"))(.*?) (passed|failed|skipped|cancelled)(?: after| because|:|\.|$)/i
   SIGNAL_DIAGNOSTIC = /(?:unexpected signal(?: code)?|terminated by signal|signal [0-9]+)/i
+  TEST_CASE_OPENING = /#{EVENT_PREFIX}Test case passing [1-9][0-9]* arguments? /i
+  LIFECYCLE_WORDS = /\b(?:started|passed|failed|skipped|cancelled)\b/i
+  SWIFT_EVENT_PREFIX = /#{EVENT_PREFIX}(?:Test|Suite)\b/i
+  LEGACY_XCTEST_EVENT = /\A\s*Test (?:Suite|Case)\b/i
+  EVENT_OPENINGS = [
+    RUN_START, RUN_SUMMARY, TEST_QUOTED_START, TEST_UNQUOTED_START, TEST_QUOTED_TERMINAL, TEST_UNQUOTED_TERMINAL,
+    TEST_CASE_OPENING, SUITE_QUOTED_START, SUITE_UNQUOTED_START, SUITE_QUOTED_TERMINAL, SUITE_UNQUOTED_TERMINAL,
+  ].freeze
 
   module_function
+
+  # Swift Testing prints argument values verbatim, so an argument that holds a
+  # line break spreads one "Test case … started." event over several physical
+  # lines. Rejoin such an event before events are matched; the line break is
+  # kept as a visible `\n`. A started case must be completed before the next
+  # event or signal diagnostic begins. That includes a line that only looks
+  # like an event: one that opens with Test or Suite and carries a lifecycle
+  # word is rejected by the fallback below and must reach it. An interrupted
+  # fragment is reported and left as it is, so none of these can be absorbed
+  # into an argument.
+  def event_lines(output, failures)
+    lines = []
+    pending = nil
+    output.each_line.with_index(1) do |line, line_number|
+      if pending
+        if line.match?(SIGNAL_DIAGNOSTIC) || EVENT_OPENINGS.any? { |event| line.match?(event) } ||
+           lifecycle_line?(line)
+          failures << "unterminated test case start at line=#{pending.last}"
+          lines << pending
+          pending = nil
+        else
+          pending = [pending.first.chomp + "\\n" + line, pending.last]
+          if test_case_start?(pending.first)
+            lines << pending
+            pending = nil
+          end
+          next
+        end
+      end
+      if line.match?(TEST_CASE_OPENING) && !test_case_start?(line)
+        pending = [line, line_number]
+      else
+        lines << [line, line_number]
+      end
+    end
+    if pending
+      failures << "unterminated test case start at line=#{pending.last}"
+      lines << pending
+    end
+    lines
+  end
+
+  def test_case_start?(line)
+    line.match?(TEST_CASE_QUOTED_START) || line.match?(TEST_CASE_UNQUOTED_START)
+  end
+
+  def lifecycle_line?(line)
+    line.match?(SWIFT_EVENT_PREFIX) && line.match?(LIFECYCLE_WORDS)
+  end
 
   def parse(check, raw_output)
     output = raw_output.encode("UTF-8", invalid: :replace, undef: :replace)
@@ -30,7 +87,7 @@ module ReleaseEvidenceOutputParser
     runs = []
     current_run = nil
 
-    output.each_line.with_index(1) do |line, line_number|
+    event_lines(output, failures).each do |line, line_number|
       if line.match?(RUN_START)
         failures << "new test run before previous run completed at line=#{line_number}" if current_run
         current_run = new_run
@@ -67,8 +124,11 @@ module ReleaseEvidenceOutputParser
         end
         current_run.fetch("completedTests") << identity if identity
         case_count = match[2]&.to_i
-        started_cases = current_run.fetch("caseStarts")[name]
-        if started_cases.positive? && started_cases != case_count
+        # The started cases belong to the test that ends here. A later test in
+        # the same run may carry the same display name in another suite.
+        started_cases = current_run.fetch("caseStarts").delete(name) || 0
+        # A plain test reports no case count and starts no case.
+        if started_cases != (case_count || 0)
           failures << "test case count mismatch run=#{runs.length + 1} test=#{name.inspect} started=#{started_cases} terminal=#{case_count.inspect}"
         end
         current_run.fetch("testTerminals") << {
@@ -120,10 +180,7 @@ module ReleaseEvidenceOutputParser
         next
       end
 
-      lifecycle_words = /\b(?:started|passed|failed|skipped|cancelled)\b/i
-      swift_event_prefix = /#{EVENT_PREFIX}(?:Test|Suite)\b/i
-      legacy_xctest_event = /\A\s*Test (?:Suite|Case)\b/i
-      if line.match?(swift_event_prefix) && line.match?(lifecycle_words) && !line.match?(legacy_xctest_event)
+      if lifecycle_line?(line) && !line.match?(LEGACY_XCTEST_EVENT)
         failures << "unrecognized test lifecycle event at line=#{line_number}"
         next
       end
