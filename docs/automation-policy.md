@@ -113,10 +113,26 @@ job's steps with the conclusion the event gives each `if:` — so a workflow cha
 the publisher does not follow fails that suite. From 2026-10-03 until this rule the
 deploy job matched the literal name `CI`, so every main CI notification was skipped,
 and the script would have refused the same runs for the metadata step that
-`CI Required` skips on every push. As of 2026-12-06 no publisher run exists for any
-of the six bot-dispatched recovery runs completed since 2026-10-15: GitHub started
-none when they finished, so recovery publication remains unobserved in production
-and the site follows the next push-triggered main CI run.
+`CI Required` skips on every push.
+
+A source notification is not guaranteed. Of the 254 CI runs completed since the
+publisher existed (measured 2026-12-06), GitHub started no publisher run for any of
+the six recovery runs the coordinator dispatched with `GITHUB_TOKEN`, one for each of
+the sixteen runs that token only re-ran, and none for two of the other 232. The
+publisher therefore also runs every three hours as a reconcile. Its read-only
+`select-source` job reads current main and ends when Pages reports `succeed` for that
+commit. Otherwise it lists the successful push and dispatch runs of `ci.yml` and
+`docs.yml` for that commit and proves the newest of them, up to `CANDIDATES` in
+`scripts/publish-docs.py`, with the proof a notification gets. Only a proven run
+reaches the deploy job, as the notification GitHub would have sent; that job proves it
+again and creates nothing when the commit went live while it waited in the Pages
+queue. An unprovable source is logged with a warning and does not fail the run: no
+schedule can restore an artifact after its three-day retention, and the next verified
+main run or a manual `Documentation` run on main publishes. A green scheduled run
+therefore means that nothing verifiable was left to publish, not that the site shows
+current main. `scripts/check-public-operations.py` pins the triggers, both jobs'
+permissions and the scheduled admission; no scheduled publication has been observed in
+production before this workflow runs from main.
 
 The Pages publisher accepts only `succeed` as completion and preserves its bounded
 polling, API-error budget and cancellation behavior. The official REST response

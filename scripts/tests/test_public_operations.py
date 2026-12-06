@@ -235,6 +235,81 @@ class PublicOperationsTests(unittest.TestCase):
                 (self.root / path).write_text(original)
         p.validate(self.root)
 
+    def test_publisher_schedule_cannot_widen_or_bypass_the_selected_source(self):
+        path = '.github/workflows/docs-publish.yml'
+        triggers = 'only source notifications and the reconcile schedule may start it'
+        select = 'the select job stays read-only, outside the Pages queue and environment'
+        scheduled = 'a scheduled run may deploy only the source its select job proved'
+        queue = 'only the deploy job enters the Pages queue and environment'
+        checkout, guard = ': trusted checkout contract missing', ': trusted execution guard missing'
+        trusted = "github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/docs-publish.yml@refs/heads/main'"
+        selection = "needs.select-source.result == 'success' && needs.select-source.outputs.source != ''"
+        # (expected rejection, text, replacement, which occurrence: the select job's comes first)
+        cases = [
+            (triggers, '  schedule:\n', '  workflow_dispatch:\n  schedule:\n', 0),
+            (triggers, '  schedule:\n', '  push:\n    branches: [main]\n  schedule:\n', 0),
+            (triggers, "    - cron: '37 */3 * * *'\n", "    - cron: '*/5 * * * *'\n", 0),
+            (triggers, "    - cron: '37 */3 * * *'\n", "    - cron: '37 */3 * * *'\n    - cron: '7 * * * *'\n", 0),
+            (triggers, '    types: [completed]\n', '    types: [requested, completed]\n', 0),
+            (triggers, '    workflows: [CI, Documentation]\n', '    workflows: [CI, Documentation, Coverage]\n', 0),
+            ('publisher: unexpected job', 'jobs:\n  select-source:\n', 'jobs:\n  extra:\n    runs-on: ubuntu-latest\n  select-source:\n', 0),
+            ('publisher: unexpected job', '  select-source:\n', '  select:\n', 0),
+            ('select-source: permissions expanded or missing', '      pages: read\n', '      pages: write\n', 0),
+            ('select-source: permissions expanded or missing', '      pages: read\n', '      pages: read\n      id-token: write\n', 0),
+            ('select-source: permissions expanded or missing', '      actions: read\n', '      actions: write\n', 0),
+            ('deploy-docs: permissions expanded or missing', '      actions: read\n', '      actions: write\n', 1),
+            ('deploy-docs: permissions expanded or missing', '      id-token: write\n', '      id-token: write\n      deployments: write\n', 0),
+            ('select-source' + checkout, 'ref: ${{ github.workflow_sha }}', 'ref: refs/heads/main', 0),
+            ('deploy-docs' + checkout, 'ref: ${{ github.workflow_sha }}', 'ref: ${{ github.event.workflow_run.head_sha || github.sha }}', 1),
+            ('select-source' + checkout, 'persist-credentials: false', 'persist-credentials: true', 0),
+            ('deploy-docs' + checkout, 'sparse-checkout: scripts/publish-docs.py', 'sparse-checkout: scripts', 1),
+            ('select-source' + checkout, '      - name: Select a verified source',
+             '      - uses: actions/setup-python@v6\n      - name: Select a verified source', 0),
+            ('select-source' + guard, trusted, 'true', 0), ('deploy-docs' + guard, trusted, 'true', 1),
+            ('select-source' + guard, "github.ref == 'refs/heads/main'", "github.ref != ''", 0),
+            ('deploy-docs' + guard, "github.repository == 'InnoSquadCorp/InnoFlow'", 'true', 1),
+            # The select job must not run for notifications, enter the queue or deploy.
+            (select, "      github.event_name == 'schedule' &&\n      github.repository", '      github.repository', 0),
+            (select, "      github.event_name == 'schedule' &&\n      github.repository",
+             "      (github.event_name == 'schedule' || github.event_name == 'workflow_run') &&\n      github.repository", 0),
+            (select, '    outputs:\n', '    environment: github-pages\n    outputs:\n', 0),
+            (select, '    outputs:\n', '    concurrency: pages\n    outputs:\n', 0),
+            (select, 'source: ${{ steps.select.outputs.source }}', 'source: ${{ steps.select.outputs.other }}', 0),
+            (select, 'run: python3 -B scripts/publish-docs.py select\n', 'run: python3 -B scripts/publish-docs.py\n', 0),
+            (select, '        id: select\n', '        id: selection\n', 0),
+            # A scheduled deploy needs the successful selection and its non-empty source.
+            (scheduled, selection, "needs.select-source.outputs.source != ''", 0),
+            (scheduled, selection, "needs.select-source.result == 'success'", 0),
+            (scheduled, selection, "needs.select-source.result != 'failure' && needs.select-source.outputs.source != ''", 0),
+            (scheduled, "(github.event_name == 'schedule' && " + selection + '))', "github.event_name == 'schedule')", 0),
+            (scheduled, selection + '))', selection + ") || github.event_name == 'push')", 0),
+            (scheduled, "      ((github.event_name == 'workflow_run' &&\n        github.event", '      ((github.event', 0),
+            (scheduled, '      !cancelled() &&\n', '      always() &&\n', 0),
+            (scheduled, '      !cancelled() &&\n', '', 0),
+            (scheduled, '    needs: select-source\n', '', 0),
+            ('the deploy job must receive exactly the selected source',
+             'SELECTED_SOURCE: ${{ needs.select-source.outputs.source }}', 'SELECTED_SOURCE: ${{ toJSON(github.event) }}', 0),
+            ('the deploy job must receive exactly the selected source',
+             '        run: python3 -B scripts/publish-docs.py\n', '        run: python3 -B scripts/publish-docs.py select\n', 0),
+            (queue, '      cancel-in-progress: false\n', '      cancel-in-progress: true\n', 0),
+            (queue, '      group: pages\n', '      group: pages-${{ github.run_id }}\n', 0),
+            (queue, '      name: github-pages\n', '      name: preview\n', 0),
+            (queue, 'permissions:\n  contents: read\n', 'permissions:\n  contents: read\n\nconcurrency: pages\n', 0),
+            ('unsafe publisher input: secrets.', 'GH_TOKEN: ${{ github.token }}', 'GH_TOKEN: ${{ secrets.PAGES_TOKEN }}', 1),
+            ('unsafe publisher input: continue-on-error', '    timeout-minutes: 15\n', '    timeout-minutes: 15\n    continue-on-error: true\n', 0),
+        ]
+        original = (self.root / path).read_text()
+        for message, before, after, occurrence in cases:
+            with self.subTest(message=message, before=before, after=after):
+                parts = original.split(before)
+                self.assertGreater(len(parts), occurrence + 1, before)
+                changed = before.join(parts[:occurrence + 1]) + after + before.join(parts[occurrence + 1:])
+                (self.root / path).write_text(changed)
+                with self.assertRaisesRegex(ValueError, re.escape(message)):
+                    p.validate(self.root)
+        (self.root / path).write_text(original)
+        p.validate(self.root)
+
     def test_permissions_and_trusted_execution_cannot_expand(self):
         path = '.github/workflows/dependabot-auto-merge.yml'
         self.reject(path, lambda t: t.replace('actions: read', 'actions: write', 1))

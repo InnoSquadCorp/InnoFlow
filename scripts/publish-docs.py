@@ -4,6 +4,10 @@
 Executed only from the default-branch workflow revision. Never downloads source
 or artifact contents, and never changes repository/Pages settings. A release tag
 must still point at current main: the single site must not roll back to old docs.
+
+A source reaches the publisher as a workflow_run notification, or, on the schedule,
+as the notification `select` reads from the runs API for a current main that Pages
+does not serve. Both pass the same proof; only the deploy job may mutate.
 """
 import json
 import os
@@ -28,6 +32,10 @@ WORKFLOWS = {CI_PATH: "CI", DOCS_PATH: "Documentation"}
 # CI Required runs this step for pull_request metadata events only, so every push
 # and dispatch run reports it skipped next to the required, successful proof step.
 METADATA_STEP = "Verify prior validation for metadata"
+# What a workflow_run notification and the runs API must agree on about one run.
+IDENTITY = ("id", "run_attempt", "workflow_id", "path", "name", "head_sha", "head_branch", "event", "check_suite_id")
+# Newest successful source runs of one commit that a scheduled selection proves.
+CANDIDATES = 10
 
 
 class Rejected(ValueError):
@@ -98,10 +106,17 @@ class GitHub:
 
 
 def environment(env):
-    require(env.get("GITHUB_REPOSITORY") == REPOSITORY and env.get("GITHUB_EVENT_NAME") == "workflow_run" and
+    require(env.get("GITHUB_REPOSITORY") == REPOSITORY and env.get("GITHUB_EVENT_NAME") in {"workflow_run", "schedule"} and
             env.get("GITHUB_REF") == "refs/heads/main" and
             env.get("GITHUB_WORKFLOW_REF") == f"{REPOSITORY}/.github/workflows/docs-publish.yml@refs/heads/main" and
             SHA.fullmatch(env.get("GITHUB_WORKFLOW_SHA", "")), "publisher is not the trusted main workflow")
+
+
+def trigger(env):
+    """The repository a scheduled run was started for, in place of a notification's."""
+    identifier = env.get("GITHUB_REPOSITORY_ID", "")
+    require(re.fullmatch(r"[1-9][0-9]*", identifier) is not None, "missing repository context")
+    return {"id": int(identifier), "full_name": env.get("GITHUB_REPOSITORY")}
 
 
 def same_repo(value, repository):
@@ -169,8 +184,7 @@ def proof(api, event):
     notice = event.get("workflow_run", {})
     require(positive(notice.get("id")) and positive(notice.get("run_attempt")), "invalid source run/attempt")
     run = api.get(route(f"actions/runs/{notice['id']}"))
-    identity = ("id", "run_attempt", "workflow_id", "path", "name", "head_sha", "head_branch", "event", "check_suite_id")
-    require(all(run.get(key) == notice.get(key) for key in identity), "source notification is stale or forged")
+    require(all(run.get(key) == notice.get(key) for key in IDENTITY), "source notification is stale or forged")
     require(run.get("status") == "completed" and run.get("conclusion") == "success" and
             notice.get("status") == "completed" and notice.get("conclusion") == "success" and
             same_repo(run.get("repository"), repository) and same_repo(run.get("head_repository"), repository) and
@@ -216,13 +230,75 @@ def proof(api, event):
     return {"run": run, "artifact": artifact}
 
 
-def publish(api, event, sleep=time.sleep):
-    verified = proof(api, event)
-    run, artifact = verified["run"], verified["artifact"]
+def site(api):
     page = api.get(route("pages"))
     require(page.get("build_type") == "workflow", "Pages must already use workflow publishing; no settings are changed")
     url = page.get("html_url", "")
     require(url.startswith("https://") and "\n" not in url and "\r" not in url, "invalid configured Pages URL")
+    return url
+
+
+def live(api, sha):
+    # The status endpoint also takes the commit a deployment was built from, and every
+    # deployment here is built from its source commit (`pages_build_version`). Read
+    # 2026-12-06: `succeed` for the commit Pages serves, an empty status for any other.
+    status = api.get(route("pages/deployments/" + sha))
+    return isinstance(status, dict) and status.get("status") == "succeed"
+
+
+def notification(run):
+    """What a workflow_run notification states about a run, read from the runs API."""
+    notice = {key: run.get(key) for key in IDENTITY + ("status", "conclusion")}
+    for key in ("repository", "head_repository"):
+        owner = run.get(key)
+        notice[key] = {field: owner.get(field) for field in ("id", "full_name")} if isinstance(owner, dict) else None
+    return notice
+
+
+def select(api, repository):
+    """Find a verified source for current main when Pages does not serve that commit.
+
+    Read-only. GitHub starts no workflow_run consumer for a run that GITHUB_TOKEN
+    created (the Dependabot recovery dispatch of CI), and a notification can be late
+    or lost, so the schedule asks the runs API what a notification would have said.
+    Returns that notification, or None when nothing can be published, and its log.
+    """
+    head = api.get(route("git/ref/heads/main"))["object"]
+    require(head.get("type") == "commit" and SHA.fullmatch(head.get("sha", "")), "invalid main ref")
+    sha = head["sha"]
+    if live(api, sha):
+        return None, [f"::notice::Nothing to publish: current main {sha} is the live Pages deployment"]
+    runs = []
+    for path in WORKFLOWS:
+        listing = f"actions/workflows/{path.rsplit('/', 1)[1]}/runs?head_sha={sha}&status=success"
+        runs.extend(api.pages(route(listing), "workflow_runs"))
+    # The listing is only a hint. `proof` decides each run, as it does for a notification.
+    candidates = sorted((run for run in runs if isinstance(run, dict) and positive(run.get("id")) and
+                         run.get("event") in {"push", "workflow_dispatch"}),
+                        key=lambda run: run["id"], reverse=True)
+    log = []
+    for run in candidates[:CANDIDATES]:
+        notice = notification(run)
+        try:
+            proof(api, {"repository": repository, "workflow_run": notice})
+        except (Rejected, KeyError, TypeError) as error:
+            log.append(f"Run {run['id']} cannot be published: " + " ".join(str(error).split()))
+            continue
+        return notice, log + [f"::notice::Selected run {notice['id']} attempt {notice['run_attempt']} of "
+                              f"{notice['path']} for unpublished current main {sha}"]
+    if len(candidates) > CANDIDATES:
+        log.append(f"{len(candidates) - CANDIDATES} older successful source runs were not examined")
+    if not candidates:
+        return None, [f"::notice::Nothing to publish yet: current main {sha} has no successful push or dispatch source run"]
+    # Not a failure: nothing here can heal it, and the next verified main run publishes.
+    return None, log + [f"::warning::Current main {sha} is not published and none of its successful source runs "
+                        "can be verified. Run the Documentation workflow on main to publish it"]
+
+
+def publish(api, event, sleep=time.sleep):
+    verified = proof(api, event)
+    run, artifact = verified["run"], verified["artifact"]
+    url = site(api)
     token = api.id_token()
     # Revalidate all origin/check/artifact evidence after waiting for the shared
     # Pages queue and obtaining OIDC. Never deploy a replaced attempt or moved ref.
@@ -273,18 +349,44 @@ def publish(api, event, sleep=time.sleep):
     raise Rejected("Pages deployment timed out and cancellation was requested")
 
 
-def main():
-    environment(os.environ)
-    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
-    url = publish(GitHub(), event)
-    with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+def reconcile(api, event, sleep=time.sleep):
+    """Publish a selected source unless its commit went live while this job was queued."""
+    sha = event["workflow_run"].get("head_sha")
+    require(isinstance(sha, str) and SHA.fullmatch(sha) is not None, "invalid selected source")
+    if live(api, sha):
+        return site(api), False
+    return publish(api, event, sleep), True
+
+
+def main(arguments):
+    env = os.environ
+    environment(env)
+    scheduled = env["GITHUB_EVENT_NAME"] == "schedule"
+    api = GitHub()
+    if arguments == ["select"]:
+        require(scheduled, "source selection belongs to the scheduled reconcile")
+        source, log = select(api, trigger(env))
+        with open(env["GITHUB_OUTPUT"], "a") as output:
+            output.write("source=" + (json.dumps(source, separators=(",", ":")) if source else "") + "\n")
+        print("\n".join(log))
+        return
+    require(not arguments, "unsupported publisher arguments")
+    if scheduled:
+        # The select job's reading stands in for the notification and is proven again here.
+        source = json.loads(env.get("SELECTED_SOURCE") or "null")
+        require(isinstance(source, dict), "missing selected source")
+        url, deployed = reconcile(api, {"repository": trigger(env), "workflow_run": source})
+    else:
+        url, deployed = publish(api, json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text())), True
+    with open(env["GITHUB_OUTPUT"], "a") as output:
         output.write("page_url=" + url + "\n")
-    print("Published verified current-main documentation: " + url)
+    print(("Published verified current-main documentation: " if deployed else
+           "The selected commit is already the live Pages deployment; nothing was deployed: ") + url)
 
 
 if __name__ == "__main__":
     try:
-        main()
+        main(sys.argv[1:])
     except (Rejected, KeyError, TypeError, ValueError, urllib.error.URLError) as error:
         # HTTPError string contains status, not the authenticated request headers.
         print("::error::Documentation publication rejected: " + str(error), file=sys.stderr)

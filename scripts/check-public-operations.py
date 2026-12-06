@@ -35,6 +35,25 @@ REBASE_TRIGGERS = """on:
   workflow_dispatch:
 """
 REBASE_SECRET = '          DEPENDABOT_REBASE_TOKEN: ${{ secrets.DEPENDABOT_REBASE_TOKEN }}\n'
+# The Pages publisher starts on source notifications and on one reconcile schedule,
+# never on an event a person or a pull request controls. Only its deploy job writes,
+# and a scheduled run reaches that job only with the source its select job proved.
+PUBLISHER_TRIGGERS = """on:
+  workflow_run:
+    workflows: [CI, Documentation]
+    types: [completed]
+  schedule:
+    - cron: '37 */3 * * *'
+"""
+PUBLISHER_PERMISSIONS = {
+    'select-source': {'contents': 'read', 'actions': 'read', 'checks': 'read', 'pull-requests': 'read', 'pages': 'read'},
+    'deploy-docs': {'contents': 'read', 'actions': 'read', 'checks': 'read', 'pull-requests': 'read',
+                    'pages': 'write', 'id-token': 'write'},
+}
+PUBLISHER_GUARD = ("github.repository == 'InnoSquadCorp/InnoFlow' && github.ref == 'refs/heads/main' && "
+                   "github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/docs-publish.yml@refs/heads/main'")
+PUBLISHER_SCHEDULED = ("(github.event_name == 'schedule' && needs.select-source.result == 'success' && "
+                       "needs.select-source.outputs.source != '')")
 
 
 def require(value, reason):
@@ -99,19 +118,71 @@ def coherence(root):
     require('--disable-automatic-resolution' in generator and 'cp "$DOCC_LOCKFILE" "$DOCS_PACKAGE_DIR/Package.resolved"' in generator, 'frozen DocC resolution required')
 
 
+def job_blocks(source):
+    jobs_text = source.split('\njobs:\n', 1)[1]
+    return {m[1]: m[2] for m in re.finditer(r'^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)', jobs_text, re.M | re.S)}
+
+
+def declared_permissions(job):
+    block = re.search(r'^    permissions:\n((?:^      [\w-]+: (?:read|write|none)\n)+)', job, re.M)
+    return None if block is None else dict(re.findall(r'^      ([\w-]+): (read|write|none)$', block[1], re.M))
+
+
+def publisher_boundaries(root):
+    source = (root / '.github/workflows/docs-publish.yml').read_text()
+    triggers = re.search(r'^on:\n.*?(?=^\S)', source, re.M | re.S)[0].splitlines()
+    require(''.join(line + '\n' for line in triggers if line.strip() and not line.lstrip().startswith('#')) == PUBLISHER_TRIGGERS,
+            'publisher: only source notifications and the reconcile schedule may start it')
+    jobs = job_blocks(source)
+    require(list(jobs) == list(PUBLISHER_PERMISSIONS), 'publisher: unexpected job')
+    conditions = {}
+    for name, expected in PUBLISHER_PERMISSIONS.items():
+        job = jobs[name]
+        require(declared_permissions(job) == expected, 'publisher ' + name + ': permissions expanded or missing')
+        require(job.count('uses: ') == 1 and job.count('ref: ${{ github.workflow_sha }}') == 1 and
+                job.count('persist-credentials: false') == 1 and job.count('sparse-checkout: scripts/publish-docs.py') == 1,
+                'publisher ' + name + ': trusted checkout contract missing')
+        folded = re.search(r'^    if: >-\n((?:      .*\n)+)', job, re.M)
+        conditions[name] = ' '.join(folded[1].split()) if folded else ''
+        require(PUBLISHER_GUARD in conditions[name], 'publisher ' + name + ': trusted execution guard missing')
+    select, deploy = jobs['select-source'], jobs['deploy-docs']
+    require(conditions['select-source'] == "github.event_name == 'schedule' && " + PUBLISHER_GUARD and
+            not re.search(r'^    (?:environment|concurrency|needs):', select, re.M) and 'SELECTED_SOURCE' not in select and
+            '      source: ${{ steps.select.outputs.source }}\n' in select and '        id: select\n' in select and
+            select.rstrip().endswith('        run: python3 -B scripts/publish-docs.py select'),
+            'publisher: the select job stays read-only, outside the Pages queue and environment')
+    admission = conditions['deploy-docs']
+    # `always()` would also start a deployment for a cancelled run; `!cancelled()` only
+    # lets the job be evaluated when a notification run skipped the select job.
+    require('    needs: select-source\n' in deploy and admission.startswith('!cancelled() && ' + PUBLISHER_GUARD + ' && ((') and
+            admission.endswith(') || ' + PUBLISHER_SCHEDULED + ')') and
+            admission.count('github.event_name') == 2 and "((github.event_name == 'workflow_run' && " in admission and
+            admission.count('needs.') == 2 and 'always()' not in source,
+            'publisher: a scheduled run may deploy only the source its select job proved')
+    require(deploy.count('SELECTED_SOURCE') == 1 and
+            '          SELECTED_SOURCE: ${{ needs.select-source.outputs.source }}\n' in deploy and
+            deploy.rstrip().endswith('        run: python3 -B scripts/publish-docs.py'),
+            'publisher: the deploy job must receive exactly the selected source')
+    require('    concurrency:\n      group: pages\n      cancel-in-progress: false\n' in deploy and
+            '    environment:\n      name: github-pages\n' in deploy and
+            not re.search(r'^(?:concurrency|env):', source, re.M),
+            'publisher: only the deploy job enters the Pages queue and environment')
+    for unsafe in ['workflow_dispatch:', 'pull_request', 'secrets.', 'download-artifact', 'cache@', 'pip install',
+                   'npm install', 'continue-on-error', 'workflow_run.head_sha }}', 'github.event.schedule']:
+        require(unsafe not in source, 'unsafe publisher input: ' + unsafe)
+
+
 def workflow_boundaries(root):
     source = (root / '.github/workflows/dependabot-auto-merge.yml').read_text()
-    jobs_text = source.split('\njobs:\n', 1)[1]
-    jobs = {m[1]: m[2] for m in re.finditer(r'^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)', jobs_text, re.M | re.S)}
+    jobs = job_blocks(source)
     require(set(jobs) == set(PERMISSIONS), 'unexpected coordinator job')
     for name, expected in PERMISSIONS.items():
         job = jobs[name]
         if name in {'ready-refresh', 'bot-ready'}:
             require(re.search(r'^    strategy:\n      fail-fast: false\n      matrix:', job, re.M),
                     name + ': independent PR matrix must not fail fast')
-        block = re.search(r'^    permissions:\n((?:^      [\w-]+: (?:read|write|none)\n)+)', job, re.M)
-        require(block is not None, name + ': missing explicit dedicated permissions')
-        found = dict(re.findall(r'^      ([\w-]+): (read|write|none)$', block[1], re.M))
+        found = declared_permissions(job)
+        require(found is not None, name + ': missing explicit dedicated permissions')
         require(found == expected, name + ': permissions expanded or missing')
         if name in {'ready-refresh', 'bot-ready', 'post-merge', 'metadata-rerun', 'capacity-rerun'}:
             require('      cancel-in-progress: false' in job and '      queue: max' in job,
@@ -198,6 +269,7 @@ def validate(root):
     dependabot(root)
     coherence(root)
     workflow_boundaries(root)
+    publisher_boundaries(root)
 
 
 if __name__ == '__main__':
