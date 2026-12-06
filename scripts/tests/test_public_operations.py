@@ -18,7 +18,7 @@ class PublicOperationsTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         files = p.LOCKS + ['Package.swift', p.SAMPLE + '/Package.swift', 'Tools/generate-docc.sh', '.github/dependabot.yml']
-        files += ['.github/workflows/' + n for n in ['ci.yml', 'coverage.yml', 'docs.yml', 'asan.yml', 'dependabot-auto-merge.yml', 'dependabot-review-notice.yml', 'dependabot-ready.yml', 'dependabot-rebase.yml']]
+        files += ['.github/workflows/' + n for n in ['ci.yml', 'coverage.yml', 'docs.yml', 'docs-publish.yml', 'asan.yml', 'dependabot-auto-merge.yml', 'dependabot-review-notice.yml', 'dependabot-ready.yml', 'dependabot-rebase.yml']]
         for f in files:
             target = self.root / f
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -217,6 +217,22 @@ class PublicOperationsTests(unittest.TestCase):
             secret = '          DEPENDABOT_REBASE_TOKEN: ${{ secrets.DEPENDABOT_REBASE_TOKEN }}\n'
             return text.replace(secret, '').replace('    timeout-minutes: 5\n', '    timeout-minutes: 5\n    env:\n  ' + secret)
         self.reject(path, hoist)
+        p.validate(self.root)
+
+    def test_workflow_run_sources_are_never_selected_by_run_name(self):
+        publisher, coordinator = '.github/workflows/docs-publish.yml', '.github/workflows/dependabot-auto-merge.yml'
+        for path, before, after in [
+                (publisher, "github.event.workflow_run.path == '.github/workflows/ci.yml'", "github.event.workflow_run.name == 'CI'"),
+                (publisher, "github.event.workflow_run.path == '.github/workflows/docs.yml'", "github.event.workflow_run.name == 'Documentation'"),
+                (publisher, "github.event.workflow_run.path == '.github/workflows/ci.yml'", "startsWith(github.event.workflow_run.display_title, 'CI ')"),
+                (coordinator, "github.event.workflow_run.path != '.github/workflows/ci.yml'", "github.event.workflow_run.name != 'CI'")]:
+            with self.subTest(path=path, after=after):
+                original = (self.root / path).read_text()
+                self.assertEqual(original.count(before), 1)
+                self.edit(path, lambda text, a=before, b=after: text.replace(a, b))
+                with self.assertRaisesRegex(ValueError, Path(path).name + ': select a workflow_run source by its workflow file'):
+                    p.validate(self.root)
+                (self.root / path).write_text(original)
         p.validate(self.root)
 
     def test_permissions_and_trusted_execution_cannot_expand(self):

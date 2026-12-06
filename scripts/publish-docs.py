@@ -20,7 +20,14 @@ BOT = {"login": "dependabot[bot]", "id": 49699333, "type": "Bot"}
 SHA = re.compile(r"[0-9a-f]{40}")
 TAG = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 RECOVERY = re.compile(r"CI / Dependabot merge #([1-9][0-9]*)")
-WORKFLOWS = {"CI": ".github/workflows/ci.yml", "Documentation": ".github/workflows/docs.yml"}
+# A run's `name` is its run-name whenever the workflow sets one (ci.yml does, per
+# event), so it never identifies the source workflow. The workflow file path and
+# workflow ID do, checked against the workflow the Actions API returns for that file.
+CI_PATH, DOCS_PATH = ".github/workflows/ci.yml", ".github/workflows/docs.yml"
+WORKFLOWS = {CI_PATH: "CI", DOCS_PATH: "Documentation"}
+# CI Required runs this step for pull_request metadata events only, so every push
+# and dispatch run reports it skipped next to the required, successful proof step.
+METADATA_STEP = "Verify prior validation for metadata"
 
 
 class Rejected(ValueError):
@@ -141,7 +148,7 @@ def verify_recovery(api, run, repository):
 def verify_ref(api, run):
     branch = run["head_branch"]
     if branch != "main":
-        require(run["name"] == "Documentation" and TAG.fullmatch(branch), "unsupported documentation ref")
+        require(run["path"] == DOCS_PATH and TAG.fullmatch(branch), "unsupported documentation ref")
         target = api.get(route("git/ref/tags/" + branch))["object"]
         # Both lightweight and annotated release tags are supported; no tag code runs here.
         for _ in range(8):
@@ -169,15 +176,16 @@ def proof(api, event):
             same_repo(run.get("repository"), repository) and same_repo(run.get("head_repository"), repository) and
             same_repo(notice.get("repository"), repository) and same_repo(notice.get("head_repository"), repository) and
             SHA.fullmatch(run.get("head_sha", "")) and positive(run.get("check_suite_id")), "unsuccessful or foreign source run")
-    name = run.get("name")
-    require(name in WORKFLOWS and run.get("path") == WORKFLOWS[name] and
+    path = run.get("path")
+    require(isinstance(path, str) and path in WORKFLOWS and
             run.get("event") in {"push", "workflow_dispatch"}, "unsupported source workflow/event")
-    workflow = api.get(route("actions/workflows/" + WORKFLOWS[name].rsplit("/", 1)[1]))
-    require(workflow.get("id") == run.get("workflow_id") and workflow.get("path") == WORKFLOWS[name] and
-            workflow.get("name") == name and workflow.get("state") == "active", "wrong source workflow identity")
+    workflow = api.get(route("actions/workflows/" + path.rsplit("/", 1)[1]))
+    require(positive(workflow.get("id")) and workflow.get("id") == run.get("workflow_id") and
+            workflow.get("path") == path and workflow.get("name") == WORKFLOWS[path] and
+            workflow.get("state") == "active", "wrong source workflow identity")
     jobs = api.pages(route(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs"), "jobs")
     require(len({job.get("id") for job in jobs}) == len(jobs), "duplicate source jobs")
-    if name == "CI":
+    if path == CI_PATH:
         require(run.get("head_branch") == "main", "CI source is not main")
         plan_steps = ["Plan exact changed paths"]
         skips = ["Verify actual post-merge main origin"]
@@ -186,7 +194,7 @@ def proof(api, event):
             plan_steps.append("Verify actual post-merge main origin")
             skips = []
         check_job(api, run, jobs, "CI Plan", plan_steps, skips)
-        check_job(api, run, jobs, "CI Required", ["Require every planned CI result"])
+        check_job(api, run, jobs, "CI Required", ["Require every planned CI result"], [METADATA_STEP])
         docs_job = "Documentation / Build Documentation"
     else:
         require(run["event"] == "workflow_dispatch" or TAG.fullmatch(run.get("head_branch", "")),

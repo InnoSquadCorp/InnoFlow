@@ -101,6 +101,23 @@ with a write token. Ordinary branch/manual CI and PRs cannot publish docs.
 Standalone numeric-tag/manual Docs runs also must resolve to current main for
 publication; an old tag cannot roll back the single live documentation root.
 
+The publisher identifies its source by the run's workflow file path and workflow
+ID, checked against the workflow the Actions API returns for that file. A run's
+`name` and `display_title` are its `run-name`, which `ci.yml` sets per event, so
+neither selects a source: no workflow may compare `workflow_run.name` or
+`workflow_run.display_title` (`scripts/check-public-operations.py`), and
+`scripts/publish-docs.py` reads the title only as the recovery marker it then
+verifies against the merged PR. `scripts/tests/test_publish_docs.py` derives its
+transcript from `ci.yml` and `docs.yml` — the evaluated `run-name` and every proof
+job's steps with the conclusion the event gives each `if:` — so a workflow change
+the publisher does not follow fails that suite. From 2026-10-03 until this rule the
+deploy job matched the literal name `CI`, so every main CI notification was skipped,
+and the script would have refused the same runs for the metadata step that
+`CI Required` skips on every push. As of 2026-12-06 no publisher run exists for any
+of the six bot-dispatched recovery runs completed since 2026-10-15: GitHub started
+none when they finished, so recovery publication remains unobserved in production
+and the site follows the next push-triggered main CI run.
+
 The Pages publisher accepts only `succeed` as completion and preserves its bounded
 polling, API-error budget and cancellation behavior. The official REST response
 schema additionally defines `syncing_files`, `finished_file_sync`, `updating_pages`

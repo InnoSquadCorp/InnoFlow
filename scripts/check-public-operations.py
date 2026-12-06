@@ -183,6 +183,11 @@ def workflow_boundaries(root):
     for unsafe in ['pull_request', 'github.event.', ': write', 'secrets: inherit', 'download-artifact', 'cache@',
                    'pip install', 'npm install', 'continue-on-error']:
         require(unsafe not in rebase, 'unsafe rebase workflow input: ' + unsafe)
+    # A source run's name and title are its run-name, which ci.yml sets per event:
+    # a consumer that matched them would skip every run named otherwise.
+    for consumer in sorted((root / '.github/workflows').glob('*.y*ml')):
+        require(not re.search(r'workflow_run\.(?:name|display_title)\b', consumer.read_text()),
+                consumer.name + ': select a workflow_run source by its workflow file, never by run name')
     for path in ['ci.yml', 'coverage.yml', 'docs.yml', 'asan.yml']:
         workflow = (root / '.github/workflows' / path).read_text()
         require(not re.search(r'^\s+(?:contents|actions|checks|pull-requests|pages|id-token):\s*write', workflow, re.M), path + ': validation token must remain read-only')
