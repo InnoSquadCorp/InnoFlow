@@ -34,6 +34,14 @@ begin
     abort "[release-evidence-policy] requirement changed for #{check.fetch('id')}" unless
       check["requirement"] == requirement
   end
+  # A receipt reads test output as bytes and transcodes it, which replaces
+  # every character outside ASCII. A required suite or test name with such a
+  # character could never be found in the output.
+  policy.fetch("checks").each do |entry|
+    names = Array(entry["expectedResultSuites"]) + Array(entry["expectedTestNames"])
+    abort "[release-evidence-policy] #{entry.fetch('id')} requires a name outside ASCII, which a receipt cannot match" unless
+      names.all? { |name| name.is_a?(String) && name.ascii_only? }
+  end
   abort "[release-evidence-policy] framework-only policy must not contain product matrices" unless policy.fetch("matrices", []).empty?
   abort "[release-evidence-policy] retired product dependency remains" if File.read(policy_path).match?(/mulbyul/i)
   migration = policy.fetch("checks").find { |entry| entry["id"] == "migration-consumer" }

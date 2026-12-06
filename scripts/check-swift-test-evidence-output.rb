@@ -99,6 +99,10 @@ end
 
 log_path = options.fetch("log")
 begin
+  # Read bytes and let the parser transcode them, as release-evidence-tool.rb
+  # does for a receipt. Decoding the log as UTF-8 here would accept a name
+  # outside ASCII that a receipt cannot match; the policy check keeps required
+  # names ASCII for that reason.
   output = File.read(log_path, mode: "rb")
 rescue SystemCallError => error
   stop("Captured test output cannot be read: #{error.message}", 66)

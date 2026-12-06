@@ -248,6 +248,14 @@ expect_mutation_diagnostic sanitizer-missing-suite-name \
 expect_mutation_diagnostic sanitizer-skip-allowed \
   "$(sanitizer_policy_mutation '%w[tsan-focused]' 'c.fetch("commandContract").fetch("forbiddenArgumentPrefixes").delete("--skip")')" \
   'tsan-focused command contract changed'
+# A receipt transcodes the output from bytes, so a required name outside
+# ASCII could never be matched.
+expect_mutation_diagnostic non-ascii-required-suite \
+  'p=ARGV.fetch(0); j=JSON.parse(File.read(p)); j.fetch("checks").find { |x| x.fetch("id")=="swift-6.3-toolchain" }.fetch("expectedResultSuites") << "Dispatch diagnostics \u2713"; File.write(p,JSON.generate(j)+"\n")' \
+  'swift-6.3-toolchain requires a name outside ASCII'
+expect_mutation_diagnostic non-ascii-required-test \
+  'p=ARGV.fetch(0); j=JSON.parse(File.read(p)); j.fetch("checks").find { |x| x.fetch("id")=="external-macro-consumer" }.fetch("expectedTestNames")[0] = "\uD14C\uC2A4\uD2B8"; File.write(p,JSON.generate(j)+"\n")' \
+  'external-macro-consumer requires a name outside ASCII'
 cp "$root_dir/docs/contracts/release-evidence-policy.json" "$fixture_root/docs/contracts/"
 
 # The cataloged command must run the filter the selection was resolved from.

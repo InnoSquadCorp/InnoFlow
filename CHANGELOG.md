@@ -272,12 +272,15 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   numbers, so a suite or a test target that joins them fails the static gate
   before a release preflight.
 - The release evidence output parser counts the started cases of each
-  parameterized test on its own, and reads a `Test case … started.` event
-  whose argument holds a line break as one event. Before, a test that shares
-  its display name with a parameterized test in the same run, and a
-  parameterized test with a newline in an argument, failed the release
-  preflight although they passed; carried-over cases could also hide a real
-  difference. A case start that another event interrupts is rejected.
+  parameterized test on its own and requires them to equal the count its
+  terminal event reports, and it reads a `Test case … started.` event whose
+  argument holds a line break as one event. Before, a test that shares its
+  display name with a parameterized test in the same run, and a parameterized
+  test with a newline in an argument, failed the release preflight although
+  they passed; carried-over cases could also hide a real difference. A case
+  start that an event, a signal diagnostic or an event-like line interrupts
+  is rejected. Required suite and test names in the evidence policy must be
+  ASCII, because a receipt reads the output as bytes.
 - The Debug CI job applies that parser and the `swift-6.3-toolchain` policy
   entry to the output of the host suite it has just run
   (`scripts/check-swift-test-evidence-output.rb`). A suite the release

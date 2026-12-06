@@ -383,6 +383,15 @@ assert_failure("rejoined case start for a test that is not running",
   multiline_arguments.sub(multiline_closing,
     "\", expected → 2.5 seconds to \"A test that never started\" started.\n"),
   includes: 'test case without active test run=1 test="A test that never started"', check: multiline_check)
+# A line that only looks like an event is rejected by the lifecycle fallback.
+# It must interrupt an open case start too, instead of becoming argument text.
+assert_failure("unrecognized lifecycle line inside an open case start is not absorbed",
+  multiline_arguments.sub(multiline_opening, multiline_opening + "✘ Test \"Ghost\" skipped unexpectedly.\n"),
+  includes: "unrecognized test lifecycle event at line=7", check: multiline_check)
+assert_failure("XCTest event inside an open case start interrupts it",
+  multiline_arguments.sub(multiline_opening,
+    multiline_opening + "Test Case '-[LegacyTests testExample]' passed (0.001 seconds).\n"),
+  includes: "unterminated test case start at line=6", check: multiline_check)
 # Argument text that merely contains event words stays argument text.
 assert_result("argument line break followed by plain text",
   multiline_arguments.sub(multiline_closing, "passed after 0.001 seconds and failed twice\n" + multiline_closing),
@@ -436,5 +445,12 @@ assert_failure("second same-named test starts cases its terminal does not report
 assert_failure("first same-named test still needs its own case count",
   same_display_cases.sub("with 2 test cases passed after 0.066", "with 3 test cases passed after 0.066"),
   includes: "test case count mismatch run=1 test=#{same_display_name.inspect} started=2 terminal=3",
+  check: same_display_check)
+# The terminal event's case count must be matched by started cases, also when
+# none started: a parameterized result without its cases is not a complete log.
+no_case_starts = same_display_cases.lines.reject { |line| line.include?("Test case passing") }.join
+abort "case-start fixture did not change" unless no_case_starts.lines.length == same_display_cases.lines.length - 2
+assert_failure("terminal reports cases that never started", no_case_starts,
+  includes: "test case count mismatch run=1 test=#{same_display_name.inspect} started=0 terminal=2",
   check: same_display_check)
 puts "[release-evidence-output-parser-selftest] All checks passed"
