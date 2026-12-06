@@ -247,11 +247,15 @@ def publish(api, event, sleep=time.sleep):
         # Additional intermediate states come from the Pages deployment schema:
         # https://docs.github.com/en/rest/pages/pages#get-the-status-of-a-github-pages-deployment
         # Transient status failures never create a new deployment.
+        # `deployment_queued` is in neither source: the live API returned it as the
+        # first status after a create (publish run 36887168389, 2026-10-01), and that
+        # action keeps polling a status it does not list. It waits inside the same bounds.
         state = status.get("status")
         require(not isinstance(state, str) or state not in {
                     "deployment_failed", "deployment_content_failed", "deployment_cancelled", "deployment_lost"},
                 "Pages deployment failed: " + str(state))
         if not isinstance(state, str) or state not in {
+                "deployment_queued",
                 "deployment_in_progress", "syncing_files", "finished_file_sync", "updating_pages", "purging_cdn",
                 "queued", "pending", "unknown_status", "not_found", "deployment_attempt_error"}:
             diagnostic = f"Unknown Pages status {state!r}"
