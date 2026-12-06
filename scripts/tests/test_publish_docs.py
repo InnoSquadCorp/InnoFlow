@@ -569,6 +569,25 @@ class PublisherProofTests(unittest.TestCase):
                 self.assertEqual(api.reads.count(p.route('pages/deployments/' + HEAD)), 3)
                 self.assertEqual(len(api.mutations), 1)
 
+    def test_observed_deployment_queued_waits_without_cancelling(self):
+        # Outside the official schema, but the first status the live API returned after
+        # a create: publish run 36887168389 (2026-10-01) cancelled its own deployment on it.
+        api = Transcript()
+        api.statuses = ['deployment_queued', 'deployment_queued', 'deployment_in_progress', 'succeed', 'deployment_failed']
+        sleep = mock.Mock()
+        self.assertEqual(p.publish(api, api.notice, sleep=sleep), api.page['html_url'])
+        self.assertEqual(sleep.call_args_list, [mock.call(5)] * 3)
+        self.assertEqual(api.reads.count(p.route('pages/deployments/' + HEAD)), 4)
+        self.assertEqual([path for path, _ in api.mutations], [p.route('pages/deployments')])
+        # Waiting is not success: the terminal state that follows still decides.
+        for state in ['deployment_failed', 'deployment_content_failed', 'deployment_cancelled', 'deployment_lost']:
+            with self.subTest(state=state):
+                api = Transcript()
+                api.statuses = ['deployment_queued', state, 'succeed']
+                with self.assertRaisesRegex(p.Rejected, '^Pages deployment failed: ' + state + '$'):
+                    p.publish(api, api.notice, sleep=lambda _: None)
+                self.assertEqual([path for path, _ in api.mutations], [p.route('pages/deployments')])
+
     def test_official_lifecycle_and_existing_temporary_statuses_recover(self):
         api = Transcript()
         api.statuses = ['queued', 'pending', 'unknown_status', 'not_found',
@@ -595,9 +614,10 @@ class PublisherProofTests(unittest.TestCase):
                 self.assertEqual(len(api.mutations), 1)
 
     def test_unknown_status_reports_exact_value_and_cancels_once(self):
-        # deployment_queued is not in the official schema; do not guess that a
+        # Only the exact observed deployment_queued waits; do not guess that a
         # similar-looking or undocumented value is success or safe to poll.
-        for state in ['deployment_queued', 'success', 'SUCCEED', 'succeed ',
+        for state in ['deployment_queue', 'DEPLOYMENT_QUEUED', 'deployment_queued ', 'deployment_pending',
+                      'success', 'SUCCEED', 'succeed ',
                       'new_status', '', None, False, 1, ['succeed'], {'state': 'succeed'},
                       'new\n::warning::status\r\t']:
             with self.subTest(state=state):
@@ -625,7 +645,8 @@ class PublisherProofTests(unittest.TestCase):
         self.assertEqual(api.reads.count(p.route('pages/deployments/' + HEAD)), 1)
 
     def test_every_new_intermediate_state_remains_bounded_by_poll_limit(self):
-        for state in ['syncing_files', 'finished_file_sync', 'updating_pages', 'purging_cdn']:
+        # A deployment that never leaves the queue is cancelled once, like any stalled state.
+        for state in ['deployment_queued', 'syncing_files', 'finished_file_sync', 'updating_pages', 'purging_cdn']:
             with self.subTest(state=state), mock.patch.object(p.time, 'monotonic', return_value=0):
                 api = Transcript()
                 api.statuses = [state] * 120 + ['succeed']

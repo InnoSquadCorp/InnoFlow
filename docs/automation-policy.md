@@ -137,12 +137,17 @@ production before this workflow runs from main.
 The Pages publisher accepts only `succeed` as completion and preserves its bounded
 polling, API-error budget and cancellation behavior. The official REST response
 schema additionally defines `syncing_files`, `finished_file_sync`, `updating_pages`
-and `purging_cdn` as intermediate states; these continue polling. Unrecognized
-values are diagnosed exactly with escaped representation and cancellation of the
-known deployment is requested once, without creating another one. `deployment_queued` is not added by
-inference. The historical failed publication did not log its actual response
-status, so its exact value remains unknown; local state-machine tests do not prove
-a subsequent live deployment succeeded.
+and `purging_cdn` as intermediate states; these continue polling. So does
+`deployment_queued`, which that schema does not list: the live API returned it as
+the first status after a create, when publish run `36887168389` (2026-10-01) logged
+`Unknown Pages status 'deployment_queued'` and cancelled its own deployment. It was
+observed, not inferred, and `actions/deploy-pages` at the commit the publisher cites
+also keeps polling a status it does not list. Every other unrecognized value is
+still diagnosed exactly with escaped representation, and cancellation of the known
+deployment is requested once, without creating another one. The failed publication
+before it (run `36854902983`) did not log its response status, so that value remains
+unknown; local state-machine tests do not prove that a live deployment leaves
+`deployment_queued` or succeeds.
 
 
 SPI configuration uses the existing external DocC site rather than promising that
