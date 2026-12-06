@@ -380,7 +380,17 @@ Its discovery and result validators select the exact active set using the captur
 Swift compiler version. Receipt recording and verification also compare the full
 compiler identity in the execution log with the receipt toolchain. Swift 6.3 and
 6.4 host counts are distinct when declarations require `compiler(>=6.4)`;
-`full-principle` uses `2 * Swift-6.4-declarations + 1` with its unchanged five runs.
+`full-principle` uses `2 * Swift-6.4-declarations + 1`. Swift 6.3 reports the
+host suite as one run. Swift 6.4 reports one run for each test target that has
+a selected test, so the policy's run counts follow the declared test targets:
+that number for the Swift 6.4 host check, and twice that number plus the
+baseline gate for `full-principle`. The focused sanitizer checks select with
+`swift test --filter`, which searches the whole Swift Testing ID. That ID ends
+in the source file name, so a suite declared in a file the filter names is
+selected even when its type name is not.
+`scripts/check-release-evidence-policy.rb` resolves that selection from the
+source inventory and requires the policy's test count, run count and suite
+list to match it; a suite that joins the selection must be reviewed there.
 Unknown conditions or compiler identities fail closed. Runtime OS versions cannot
 substitute for compiler identity, and regenerated inventories are never execution
 receipts or permission to change focused suites, diagnostic outcomes or run counts.

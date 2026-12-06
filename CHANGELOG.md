@@ -263,6 +263,14 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
 - README parity requires every `from:` and `exact:` pin in the seven READMEs
   to name the release target, and the documented install manifest check
   compares the dependency's lower bound exactly.
+- The release preflight's focused sanitizer checks (`tsan-focused`,
+  `asan-focused`) expect 63 tests in five suites. `swift test --filter` also
+  selects by source file name, so `EffectRunAdmissionCancellationTests`,
+  declared in `EffectRunSchedulerTests.swift`, runs under both sanitizers.
+  `scripts/check-release-evidence-policy.rb` resolves that selection and the
+  Swift 6.4 run counts from the source test inventory instead of pinning
+  numbers, so a suite or a test target that joins them fails the static gate
+  before a release preflight.
 
 ### Fixed
 

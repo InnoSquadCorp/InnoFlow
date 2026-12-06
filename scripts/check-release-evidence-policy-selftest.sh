@@ -200,9 +200,113 @@ for sanitizer in tsan-focused asan-focused; do
   expect_mutation_failure "$sanitizer-incomplete-runs" \
     'p=ARGV.fetch(0); j=JSON.parse(File.read(p)); c=j.fetch("checks").find { |x| x.fetch("id")==ENV.fetch("SANITIZER_MUTATION_ID") }; c["expectedTestRunCount"]=1; File.write(p,JSON.generate(j)+"\n")'
   expect_mutation_failure "$sanitizer-missing-test" \
-    'p=ARGV.fetch(0); j=JSON.parse(File.read(p)); c=j.fetch("checks").find { |x| x.fetch("id")==ENV.fetch("SANITIZER_MUTATION_ID") }; c["minimumTestCount"]=52; c["maximumTestCount"]=52; File.write(p,JSON.generate(j)+"\n")'
+    'p=ARGV.fetch(0); j=JSON.parse(File.read(p)); c=j.fetch("checks").find { |x| x.fetch("id")==ENV.fetch("SANITIZER_MUTATION_ID") }; c["minimumTestCount"]-=1; c["maximumTestCount"]-=1; File.write(p,JSON.generate(j)+"\n")'
 done
 unset SANITIZER_MUTATION_ID
+
+# The sanitizer selection is what `swift test --filter` selects: the filter
+# searches type names and the source file name. Each control below must stop
+# at the named diagnostic, not at an earlier unrelated check.
+expect_mutation_diagnostic() {
+  local name="$1" expression="$2" diagnostic="$3" output
+  cp "$root_dir/docs/contracts/release-evidence-policy.json" "$fixture_root/docs/contracts/release-evidence-policy.json"
+  ruby -rjson -e "$expression" "$fixture_root/docs/contracts/release-evidence-policy.json"
+  if output="$(ruby "$script_dir/check-release-evidence-policy.rb" "$fixture_root" 2>&1)"; then
+    echo "Policy mutation passed: $name" >&2
+    exit 1
+  fi
+  if ! grep -Fq -- "$diagnostic" <<<"$output"; then
+    echo "Policy mutation $name stopped at another check: $output" >&2
+    exit 1
+  fi
+}
+sanitizer_policy_mutation() {
+  printf '%s' 'p=ARGV.fetch(0); j=JSON.parse(File.read(p)); j.fetch("checks").each { |c| next unless '"$1"'.include?(c.fetch("id")); '"$2"' }; File.write(p,JSON.generate(j)+"\n")'
+}
+both_sanitizers='%w[tsan-focused asan-focused]'
+sanitizer_filter='c.fetch("commandContract").fetch("exclusiveOptionValues")["--filter"]'
+# 53 declarations match by type name; the ten that match only through
+# EffectRunSchedulerTests.swift are selected as well.
+expect_mutation_diagnostic sanitizer-type-name-only-count \
+  "$(sanitizer_policy_mutation "$both_sanitizers" 'c["minimumTestCount"]=53; c["maximumTestCount"]=53')" \
+  'tests its filter selects across'
+expect_mutation_diagnostic sanitizer-widened-filter \
+  "$(sanitizer_policy_mutation "$both_sanitizers" "$sanitizer_filter"' += "|ManualTestClockTests"')" \
+  'sanitizer filter selects unreviewed suites'
+expect_mutation_diagnostic sanitizer-pattern-filter \
+  "$(sanitizer_policy_mutation "$both_sanitizers" "$sanitizer_filter"' = "EffectRunScheduler.*|FlowScopeTests|DispatchDiagnosticsTests|OutputCasePathTests"')" \
+  'alternation of distinct identifiers'
+expect_mutation_diagnostic sanitizer-dead-alternative \
+  "$(sanitizer_policy_mutation "$both_sanitizers" "$sanitizer_filter"' += "|PhantomSanitizerSuite"')" \
+  'selects no declaration'
+expect_mutation_diagnostic sanitizer-divergent-filter \
+  "$(sanitizer_policy_mutation '%w[asan-focused]' "$sanitizer_filter"' = "FlowScopeTests"')" \
+  'sanitizer checks must share one reviewed filter'
+expect_mutation_diagnostic sanitizer-missing-suite-name \
+  "$(sanitizer_policy_mutation "$both_sanitizers" 'c.fetch("expectedResultSuites").delete("Effect run admission after cancellation")')" \
+  'suite contract differs from the reviewed selection'
+expect_mutation_diagnostic sanitizer-skip-allowed \
+  "$(sanitizer_policy_mutation '%w[tsan-focused]' 'c.fetch("commandContract").fetch("forbiddenArgumentPrefixes").delete("--skip")')" \
+  'tsan-focused command contract changed'
+cp "$root_dir/docs/contracts/release-evidence-policy.json" "$fixture_root/docs/contracts/"
+
+# The cataloged command must run the filter the selection was resolved from.
+ruby -e 'path = ARGV.fetch(0); source = File.read(path)
+  changed = source.sub("EffectRunSchedulerTests|FlowScopeTests|", "FlowScopeTests|")
+  abort "sanitizer catalog fixture did not change" if changed == source
+  File.write(path, changed)' "$fixture_root/scripts/run-release-preflight.rb"
+if catalog_output="$(ruby "$script_dir/check-release-evidence-policy.rb" "$fixture_root" 2>&1)"; then
+  echo "Sanitizer catalog with another filter passed" >&2
+  exit 1
+fi
+if ! grep -Fq -- 'catalog command does not run the reviewed filter' <<<"$catalog_output"; then
+  echo "Sanitizer catalog mutation stopped at another check: $catalog_output" >&2
+  exit 1
+fi
+cp "$root_dir/scripts/run-release-preflight.rb" "$fixture_root/scripts/"
+
+# A suite added to a file the filter names joins the sanitizer selection even
+# though its type name does not match. Re-pinning the inventory and the host
+# counts cannot hide it. The same suite in a file the filter does not name
+# leaves the selection alone, so the checker still passes.
+add_reviewed_host_suite() {
+  python3 - "$fixture_root" "$1" <<'PY_SANITIZER'
+import hashlib
+import json
+from pathlib import Path
+import sys
+root, relative = Path(sys.argv[1]), sys.argv[2]
+full_path = root / "docs/contracts/swift-test-inventory.json"
+policy_path = root / "docs/contracts/release-evidence-policy.json"
+full = json.loads(full_path.read_text())
+policy = json.loads(policy_path.read_text())
+full["tests"].append({"target": "InnoFlowTestingTests", "file": relative, "line": 1,
+    "identifier": "SanitizerSelectionFixtureTests/joinsThroughItsFileName()",
+    "displayName": "joinsThroughItsFileName()", "attribute": "@Test", "conditionalContexts": []})
+full["tests"].sort(key=lambda test: (test["target"], test["identifier"]))
+full_path.write_text(json.dumps(full) + "\n")
+for check in policy["checks"]:
+    increment = {"swift-6.3-toolchain": 1, "swift-6.4-toolchain": 1, "full-principle": 2}.get(check["id"])
+    if increment:
+        for field in ("minimumTestCount", "maximumTestCount"):
+            check[field] += increment
+        check["swiftTestInventorySha256"] = hashlib.sha256(full_path.read_bytes()).hexdigest()
+policy_path.write_text(json.dumps(policy) + "\n")
+PY_SANITIZER
+}
+add_reviewed_host_suite Tests/InnoFlowTestingTests/EffectRunSchedulerTests.swift
+if selection_output="$(ruby "$script_dir/check-release-evidence-policy.rb" "$fixture_root" 2>&1)"; then
+  echo "Suite added to a sanitizer-filtered file passed" >&2
+  exit 1
+fi
+if ! grep -Fq -- 'sanitizer filter selects unreviewed suites unexpected=["InnoFlowTestingTests.SanitizerSelectionFixtureTests"]' <<<"$selection_output"; then
+  echo "Suite added to a sanitizer-filtered file stopped at another check: $selection_output" >&2
+  exit 1
+fi
+cp "$root_dir/docs/contracts/"{release-evidence-policy,swift-test-inventory}.json "$fixture_root/docs/contracts/"
+add_reviewed_host_suite Tests/InnoFlowTestingTests/ManualTestClockTests.swift
+ruby "$script_dir/check-release-evidence-policy.rb" "$fixture_root" >/dev/null
+cp "$root_dir/docs/contracts/"{release-evidence-policy,swift-test-inventory}.json "$fixture_root/docs/contracts/"
 expect_mutation_failure sdk-direct-build \
   'p=ARGV.fetch(0); j=JSON.parse(File.read(p)); c=j.fetch("checks").find { |x| x.fetch("id")=="sdk-macos" }; c.fetch("commandContract")["executable"]="xcodebuild"; File.write(p,JSON.generate(j)+"\n")'
 expect_mutation_failure sdk-unstructured-result \
