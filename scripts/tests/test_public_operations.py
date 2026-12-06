@@ -225,6 +225,12 @@ class PublicOperationsTests(unittest.TestCase):
                 (publisher, "github.event.workflow_run.path == '.github/workflows/ci.yml'", "github.event.workflow_run.name == 'CI'"),
                 (publisher, "github.event.workflow_run.path == '.github/workflows/docs.yml'", "github.event.workflow_run.name == 'Documentation'"),
                 (publisher, "github.event.workflow_run.path == '.github/workflows/ci.yml'", "startsWith(github.event.workflow_run.display_title, 'CI ')"),
+                # Index access reads the same field as the dotted property.
+                (publisher, "github.event.workflow_run.path == '.github/workflows/ci.yml'", "github.event.workflow_run['name'] == 'CI'"),
+                (publisher, "github.event.workflow_run.path == '.github/workflows/docs.yml'", 'github.event.workflow_run["display_title"] == \'Documentation\''),
+                (publisher, "github.event.workflow_run.path == '.github/workflows/ci.yml'", "github.event['workflow_run'].name == 'CI'"),
+                (publisher, "github.event.workflow_run.path == '.github/workflows/ci.yml'", "github.event['workflow_run'][ 'display_title' ] == 'CI'"),
+                (coordinator, "github.event.workflow_run.path != '.github/workflows/ci.yml'", "github.event.workflow_run['name'] != 'CI'"),
                 (coordinator, "github.event.workflow_run.path != '.github/workflows/ci.yml'", "github.event.workflow_run.name != 'CI'")]:
             with self.subTest(path=path, after=after):
                 original = (self.root / path).read_text()
@@ -241,6 +247,8 @@ class PublicOperationsTests(unittest.TestCase):
         select = 'the select job stays read-only, outside the Pages queue and environment'
         scheduled = 'a scheduled run may deploy only the source its select job proved'
         queue = 'only the deploy job enters the Pages queue and environment'
+        notified = 'a notification admits main push CI and standalone Documentation runs only'
+        pushed = "          github.event.workflow_run.event == 'push') ||\n"
         checkout, guard = ': trusted checkout contract missing', ': trusted execution guard missing'
         trusted = "github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/docs-publish.yml@refs/heads/main'"
         selection = "needs.select-source.result == 'success' && needs.select-source.outputs.source != ''"
@@ -287,6 +295,14 @@ class PublicOperationsTests(unittest.TestCase):
             (scheduled, '      !cancelled() &&\n', '      always() &&\n', 0),
             (scheduled, '      !cancelled() &&\n', '', 0),
             (scheduled, '    needs: select-source\n', '', 0),
+            # A dispatched CI run, recovery or manual, is not admitted by its notification.
+            (notified, pushed, "          (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')) ||\n", 0),
+            (notified, pushed, "          github.event.workflow_run.event != 'pull_request') ||\n", 0),
+            (notified, " && github.event.workflow_run.head_branch == 'main' &&\n", ' &&\n', 0),
+            (notified, "         (github.event.workflow_run.path == '.github/workflows/docs.yml' &&\n", "         (github.event.workflow_run.path != '.github/workflows/ci.yml' &&\n", 0),
+            (notified, "         (github.event.workflow_run.path == '.github/workflows/docs.yml' &&\n",
+             "         (github.event.workflow_run.path == '.github/workflows/coverage.yml' && github.event.workflow_run.event == 'push') ||\n"
+             "         (github.event.workflow_run.path == '.github/workflows/docs.yml' &&\n", 0),
             ('the deploy job must receive exactly the selected source',
              'SELECTED_SOURCE: ${{ needs.select-source.outputs.source }}', 'SELECTED_SOURCE: ${{ toJSON(github.event) }}', 0),
             ('the deploy job must receive exactly the selected source',

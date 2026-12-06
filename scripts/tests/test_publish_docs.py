@@ -302,7 +302,9 @@ class PublisherProofTests(unittest.TestCase):
                 api = Transcript(**source)
                 # ci.yml declares a run-name, so that is what GitHub calls the run.
                 self.assertEqual(api.run['name'], api.run['display_title'])
-                self.assertTrue(self.admitted(api))
+                # A push run is admitted by its notification. A dispatched one is proven the
+                # same way, but reaches the deploy job only through the scheduled selection.
+                self.assertEqual(self.admitted(api), source == MAIN_PUSH)
                 self.assert_published_once(api)
                 self.assertEqual(api.reads.count(p.route('git/ref/heads/main')), 3)
                 self.assertEqual(api.proof_run_reads, 2)
@@ -331,9 +333,19 @@ class PublisherProofTests(unittest.TestCase):
         self.reject('standalone branch pushes must be built by CI', lambda a: a.report(name='CI'), name='Documentation')
 
     def test_publisher_admits_sources_by_workflow_file_and_trusted_context(self):
-        for source in [MAIN_PUSH, RECOVERY, TAG_PUSH, *MANUAL_DOCS]:
+        for source in [MAIN_PUSH, TAG_PUSH, *MANUAL_DOCS]:
             with self.subTest(source=source):
                 self.assertTrue(self.admitted(Transcript(**source)))
+        # A dispatched CI run never enters the Pages queue on its notification. Only its title
+        # tells a recovery run from a manual one, which the publisher always refuses and which
+        # would displace a pending deployment; the schedule proves and publishes the recovery run.
+        for source in [RECOVERY, dict(event='workflow_dispatch')]:
+            with self.subTest(source=source):
+                api = Transcript(**source)
+                self.assertFalse(self.admitted(api))
+                for title in ['CI', f'CI / Dependabot merge #{PR}', api.run['display_title']]:
+                    self.assertFalse(self.admitted(api, **{'github.event.workflow_run.display_title': title,
+                                                           'github.event.workflow_run.name': title}))
         expression = routing.condition((WORKFLOW_FILES / 'docs-publish.yml').read_text(), 'deploy-docs')
         for derived_from_run_name in ['workflow_run.name', 'workflow_run.display_title']:
             self.assertNotIn(derived_from_run_name, expression)
@@ -349,12 +361,12 @@ class PublisherProofTests(unittest.TestCase):
                    # Another workflow cannot be admitted by calling its runs "CI" or "Documentation".
                    {run + 'path': '.github/workflows/coverage.yml', run + 'name': 'CI', run + 'display_title': 'CI'},
                    {run + 'path': '.github/workflows/dependabot-auto-merge.yml', run + 'name': 'Documentation'}]
-        for source in [MAIN_PUSH, RECOVERY, TAG_PUSH]:
+        for source in [MAIN_PUSH, TAG_PUSH, MANUAL_DOCS[0]]:
             for change in refused:
                 with self.subTest(source=source, change=change):
                     self.assertFalse(self.admitted(Transcript(**source), **change))
-        for source in [MAIN_PUSH, RECOVERY]:
-            self.assertFalse(self.admitted(Transcript(**source), **{run + 'head_branch': 'develop'}))
+        for change in [{run + 'head_branch': 'develop'}, {run + 'event': 'workflow_dispatch'}]:
+            self.assertFalse(self.admitted(Transcript(**MAIN_PUSH), **change))
         self.assertFalse(self.admitted(Transcript(ref='refs/heads/develop')))
 
     def test_transcript_skips_exactly_what_real_main_runs_skip(self):

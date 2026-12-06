@@ -54,6 +54,14 @@ PUBLISHER_GUARD = ("github.repository == 'InnoSquadCorp/InnoFlow' && github.ref 
                    "github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/docs-publish.yml@refs/heads/main'")
 PUBLISHER_SCHEDULED = ("(github.event_name == 'schedule' && needs.select-source.result == 'success' && "
                        "needs.select-source.outputs.source != '')")
+# A dispatched CI run is never admitted by its notification: only its title would tell
+# a recovery run from a manual one, and a manual one must not enter the Pages queue.
+PUBLISHER_NOTIFIED = ("((github.event.workflow_run.path == '.github/workflows/ci.yml' && "
+                      "github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push') || "
+                      "(github.event.workflow_run.path == '.github/workflows/docs.yml' && "
+                      "(github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))")
+# `workflow_run.name`, `workflow_run['name']` and `['workflow_run'].name` read one field.
+RUN_NAME = re.compile(r"""workflow_run['"]?\s*\]?\s*(?:\.\s*|\[\s*['"])(?:name|display_title)\b""")
 
 
 def require(value, reason):
@@ -159,6 +167,9 @@ def publisher_boundaries(root):
             admission.count('github.event_name') == 2 and "((github.event_name == 'workflow_run' && " in admission and
             admission.count('needs.') == 2 and 'always()' not in source,
             'publisher: a scheduled run may deploy only the source its select job proved')
+    require(' && ' + PUBLISHER_NOTIFIED + ') || ' in admission and admission.count('workflow_run.event') == 3 and
+            admission.count('workflow_run.path') == 2,
+            'publisher: a notification admits main push CI and standalone Documentation runs only')
     require(deploy.count('SELECTED_SOURCE') == 1 and
             '          SELECTED_SOURCE: ${{ needs.select-source.outputs.source }}\n' in deploy and
             deploy.rstrip().endswith('        run: python3 -B scripts/publish-docs.py'),
@@ -257,7 +268,7 @@ def workflow_boundaries(root):
     # A source run's name and title are its run-name, which ci.yml sets per event:
     # a consumer that matched them would skip every run named otherwise.
     for consumer in sorted((root / '.github/workflows').glob('*.y*ml')):
-        require(not re.search(r'workflow_run\.(?:name|display_title)\b', consumer.read_text()),
+        require(not RUN_NAME.search(consumer.read_text()),
                 consumer.name + ': select a workflow_run source by its workflow file, never by run name')
     for path in ['ci.yml', 'coverage.yml', 'docs.yml', 'asan.yml']:
         workflow = (root / '.github/workflows' / path).read_text()

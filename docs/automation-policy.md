@@ -126,12 +126,16 @@ commit. Otherwise it lists the successful push and dispatch runs of `ci.yml` and
 `scripts/publish-docs.py`, with the proof a notification gets. Only a proven run
 reaches the deploy job, as the notification GitHub would have sent; that job proves it
 again and creates nothing when the commit went live while it waited in the Pages
+queue. A notification admits main push CI runs and standalone `Documentation` runs
+only: a dispatched CI run, a recovery run included, reaches the deploy job through the
+reconcile alone, because only its title tells it from a manual dispatch, which the
+publisher always refuses and which must not displace a deployment waiting in the Pages
 queue. An unprovable source is logged with a warning and does not fail the run: no
 schedule can restore an artifact after its three-day retention, and the next verified
 main run or a manual `Documentation` run on main publishes. A green scheduled run
 therefore means that nothing verifiable was left to publish, not that the site shows
 current main. `scripts/check-public-operations.py` pins the triggers, both jobs'
-permissions and the scheduled admission; no scheduled publication has been observed in
+permissions and both admissions; no scheduled publication has been observed in
 production before this workflow runs from main.
 
 The Pages publisher accepts only `succeed` as completion and preserves its bounded
