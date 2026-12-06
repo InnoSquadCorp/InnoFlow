@@ -364,10 +364,12 @@ class PublicOperationsTests(unittest.TestCase):
             ('        id: deployment\n', '        id: published\n', 0),
             ('          GH_TOKEN: ${{ github.token }}\n', '          GH_TOKEN: ${{ secrets.PAGES_TOKEN }}\n', 1),
             ('          GH_TOKEN: ${{ github.token }}\n', '          GH_TOKEN: ${{ github.token }}\n          PYTHONPATH: .\n', 1),
-            # Only the deploy job enters the Pages queue and environment.
+            # Only the deploy job enters the Pages queue and environment. One runs at a time, and
+            # one that waits is not cancelled for a later arrival.
             ('      cancel-in-progress: false\n', '      cancel-in-progress: true\n', 0),
             ('      group: pages\n', '      group: pages-${{ github.run_id }}\n', 0),
-            ('      cancel-in-progress: false\n', '      cancel-in-progress: false\n      queue: max\n', 0),
+            ('      queue: max\n', '', 0),
+            ('      queue: max\n', '      queue: single\n', 0),
             ('      name: github-pages\n', '      name: preview\n', 0),
             ('      url: ${{ steps.deployment.outputs.page_url }}\n', '', 0),
         ]

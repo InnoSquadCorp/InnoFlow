@@ -129,8 +129,8 @@ again and creates nothing when the commit went live while it waited in the Pages
 queue. A notification admits main push CI runs and standalone `Documentation` runs
 only: a dispatched CI run, a recovery run included, reaches the deploy job through the
 reconcile alone, because only its title tells it from a manual dispatch, which the
-publisher always refuses and which must not displace a deployment waiting in the Pages
-queue. An unprovable source is logged with a warning and does not fail the run: no
+publisher always refuses and which therefore has no place in the Pages queue. An
+unprovable source is logged with a warning and does not fail the run: no
 schedule can restore an artifact after its three-day retention, and the next verified
 main run or a manual `Documentation` run on main publishes. A green scheduled run is
 therefore no statement about the site. It speaks for the commit that was main when its
@@ -148,6 +148,31 @@ compares every line outside comments with it, the checkout pin aside, so a trigg
 permission, condition, step or runner changes only together with that copy; no
 scheduled publication has been observed in production before this workflow runs from
 main.
+
+Deploy jobs share the `pages` concurrency group and run one at a time, and with
+`queue: max` a job that waits there keeps its place. GitHub's default queue holds one
+waiting job and cancels it for the next arrival, but here an arrival supersedes
+nothing: every deploy job proves its own source against current main immediately
+before its one create, so a job for a commit that is no longer main is refused
+whenever it runs, and the job for current main publishes whatever arrived around it.
+Under the default, with one deployment running and the deployment of current main
+waiting, a third job that the publisher then refuses (a late source of an older
+commit, a manual `Documentation` run of another ref) would cancel that publication and
+leave it to the next reconcile, up to three hours away. The cost is that such a job
+now runs to its refusal, a failed run instead of a cancelled one, and that every
+waiting notification for one commit deploys it again; a scheduled job still creates
+nothing for a commit that is live. GitHub documents the queue as holding up to 100
+waiting jobs, cancelling arrivals beyond them, and as first in, first out by the time
+each job began to wait, without guaranteeing that order; the publisher relies on no
+order. The same documentation calls concurrency and environments unconnected and says
+nothing more about a queued job that names an environment: `github-pages` has only its
+branch policy (read 2026-12-06), and every deploy job runs from `main`. No two deploy
+jobs are known to have waited together: the 27 main push CI runs that succeeded since
+the publisher existed finished at least four hours apart, and each of the four
+successful deployments took under half a minute (measured 2026-12-06). The queue has
+therefore not been observed in production. The reviewed publisher copy holds the queue
+line like every other, and `QUEUE_LOCATIONS` exempts exactly that key from actionlint
+1.7.12, which predates `concurrency.queue`.
 
 The Pages publisher accepts only `succeed` as completion and preserves its bounded
 polling, API-error budget and cancellation behavior. The official REST response

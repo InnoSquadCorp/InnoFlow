@@ -344,8 +344,8 @@ class PublisherProofTests(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertTrue(self.admitted(Transcript(**source)))
         # A dispatched CI run never enters the Pages queue on its notification. Only its title
-        # tells a recovery run from a manual one, which the publisher always refuses and which
-        # would displace a pending deployment; the schedule proves and publishes the recovery run.
+        # tells a recovery run from a manual one, which the publisher always refuses; the
+        # schedule proves and publishes the recovery run.
         for source in [RECOVERY, dict(event='workflow_dispatch')]:
             with self.subTest(source=source):
                 api = Transcript(**source)
@@ -846,6 +846,9 @@ class PublisherProofTests(unittest.TestCase):
         self.assertIn('          SELECTED_SOURCE: ${{ needs.select-source.outputs.source }}\n', deploy)
         self.assertTrue(deploy.endswith('        run: python3 -B scripts/publish-docs.py\n'))
         self.assertEqual(re.findall(r'(?m)^ +(?:environment|concurrency|needs):|: write$|id-token|SELECTED_SOURCE', select), [])
+        # Deploy jobs run one at a time and a waiting one keeps its place: each proves its own
+        # source, so a later arrival, which may be one the publisher refuses, replaces nothing.
+        self.assertIn('    concurrency:\n      group: pages\n      cancel-in-progress: false\n      queue: max\n', deploy)
 
 
 class ScheduledReconcileTests(unittest.TestCase):

@@ -49,10 +49,11 @@ class WorkflowLintTests(unittest.TestCase):
 
     def test_queue_lint_exception_cannot_hide_invalid_or_new_queue_values(self):
         original = (ROOT / '.github/workflows/dependabot-auto-merge.yml').read_text()
+        others = [ROOT / '.github/workflows' / name for name in ('ci.yml', 'dependabot-ready.yml', 'docs-publish.yml')]
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'dependabot-auto-merge.yml'
             path.write_text(original)
-            p.check_queue_compatibility([ROOT / '.github/workflows/ci.yml', ROOT / '.github/workflows/dependabot-ready.yml', path])
+            p.check_queue_compatibility(others + [path])
             for changed in (
                     original.replace('      queue: max', '      queue: invalid', 1),
                     original.replace('      queue: max\n', '', 1),
@@ -61,7 +62,7 @@ class WorkflowLintTests(unittest.TestCase):
                     original + '\n  unreviewed:\n    concurrency:\n      "queue": max\n'):
                 path.write_text(changed)
                 with self.assertRaises(ValueError):
-                    p.check_queue_compatibility([ROOT / '.github/workflows/ci.yml', ROOT / '.github/workflows/dependabot-ready.yml', path])
+                    p.check_queue_compatibility(others + [path])
 
     def test_diagnostics_exempt_only_exact_reviewed_queue_locations(self):
         paths = list((ROOT / '.github/workflows').glob('*.yml'))
@@ -106,6 +107,26 @@ class WorkflowLintTests(unittest.TestCase):
             for changed in [original.replace('  queue: max', '  queue: single'),
                             original.replace('  queue: max\n', ''),
                             original.replace('  queue: max', '    queue: max')]:
+                path.write_text(changed)
+                with self.assertRaises(ValueError): p.check_queue_compatibility(others + [path])
+
+    def test_publisher_queue_exception_rejects_value_or_location_drift(self):
+        original = (ROOT / '.github/workflows/docs-publish.yml').read_text()
+        others = [workflow for workflow in (ROOT / '.github/workflows').glob('*.yml') if workflow.name != 'docs-publish.yml']
+        self.assertEqual(original.count('      queue: max\n'), 1)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'docs-publish.yml'
+            path.write_text(original)
+            # The one exempted diagnostic is the deploy job's key, at its line and column.
+            line = original.split('\n').index('      queue: max') + 1
+            self.assertIn((str(path.resolve()), line, 7), p.check_queue_compatibility(others + [path]))
+            for changed in [original.replace('      queue: max\n', '      queue: single\n'),
+                            original.replace('      queue: max\n', ''),
+                            original.replace('      queue: max\n', '      queue: max\n      queue: max\n'),
+                            # The select job stays outside the Pages queue, and the workflow has none of its own.
+                            original.replace('    outputs:\n', '    concurrency:\n      group: pages\n      queue: max\n    outputs:\n'),
+                            original.replace('\njobs:\n', '\nconcurrency:\n  group: pages\n  queue: max\n\njobs:\n')]:
+                self.assertNotEqual(changed, original)
                 path.write_text(changed)
                 with self.assertRaises(ValueError): p.check_queue_compatibility(others + [path])
 
