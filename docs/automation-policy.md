@@ -157,8 +157,10 @@ run with its own per-run concurrency key. Every validation job is skipped, so it
 cannot cancel real validation. Its **CI Required** / **Build Documentation** gates
 keep those names but skip their own aggregation: the `Verify prior validation for
 metadata` step only mirrors the latest real validation of the exact head, live base,
-workflow and label set. It waits a bounded time for that validation and retries
-transient GitHub API failures within the same bound, but never synthesizes a pass.
+workflow and label set. It waits a bounded time for that validation, at pauses
+growing from 30 seconds to five minutes, and retries transient GitHub API
+failures and rate-limit replies within the same bound, but never synthesizes a
+pass. A 403 that GitHub does not mark as a rate limit still rejects at once.
 Base edits and missing label identity select real validation. No-op recognition
 binds the immutable workflow blob, merge parents, run/attempt, complete skipped
 job inventory and native check provenance. Titles alone are never proof. Pending
@@ -167,8 +169,13 @@ back to full validation. Verified completion wakes reconciliation of the latest
 real CI and native Ready, including when Ready was already green.
 
 The coordinator skips non-PR CI notifications before allocating an inspector and
-skips the Ready planner when its authoritative target list is empty. Main push,
-schedule and manual post-merge recovery retain their separate admission path.
+skips the Ready planner when its authoritative target list is empty. It starts a
+job for a `workflow_run` notification only when that notification can change
+the job's decision: one inspector per review notice, the Ready planner only for
+a verified bot and a terminal reporter, and the CI rerun writers only for a
+completed CI run. See [the shared request budget](dependabot-auto-merge.md#the-shared-request-budget).
+Main push, schedule and manual post-merge recovery retain their separate
+admission path.
 
 The existing required policy job runs `scripts/check-ci-workflows.py`, pinning
 **actionlint 1.7.12** and the platform archive SHA-256. It bounds downloads, extracts

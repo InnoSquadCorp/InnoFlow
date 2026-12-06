@@ -788,6 +788,90 @@ class DependabotPolicyTests(unittest.TestCase):
                 api.get(p.route('pulls/45'))
             self.assertIsInstance(caught.exception.__cause__, http.client.HTTPException)
 
+    def test_http_error_replies_stay_rejections_and_name_the_rate_limit_marks(self):
+        # 2026-12-06 13:42Z: every coordinator job printed only "HTTP Error 403: Forbidden",
+        # which cannot tell the exhausted request budget from a denied permission.
+        class Socket:
+            def __init__(self, raw): self.raw = raw
+            def makefile(self, *args, **kwargs): return io.BytesIO(self.raw)
+        def refuse(status, headers, message):
+            body = json.dumps(dict(message=message)).encode()
+            raw = (b'HTTP/1.1 ' + status + b'\r\n' + headers + b'Content-Length: %d\r\n\r\n' % len(body)) + body
+            def urlopen(*args, **kwargs):
+                response = http.client.HTTPResponse(Socket(raw))
+                response.begin()
+                raise p.urllib.error.HTTPError(args[0].full_url, response.status, response.reason, response.headers, response)
+            return urlopen
+        api = p.GitHub('test-token')
+        limited = refuse(b'403 Forbidden', b'X-RateLimit-Limit: 1000\r\nX-RateLimit-Remaining: 0\r\n'
+                         b'X-RateLimit-Used: 1000\r\nX-RateLimit-Reset: 1796564547\r\nX-RateLimit-Resource: core\r\n',
+                         'API rate limit exceeded for installation ID 1.')
+        marks = ('[x-ratelimit-limit=1000, x-ratelimit-remaining=0, x-ratelimit-used=1000, x-ratelimit-reset=1796564547, '
+                 'x-ratelimit-resource=core; GitHub: API rate limit exceeded for installation ID 1.]')
+        for call in [lambda: api.get(p.route('pulls/45')), lambda: api.pages(p.route('pulls?state=open')),
+                     lambda: api.mutate('POST', p.route('actions/runs/1/rerun'), {}), lambda: api.graphql('query {}', {})]:
+            with mock.patch.object(p.urllib.request, 'urlopen', side_effect=limited) as opened, \
+                    self.assertRaises(p.urllib.error.HTTPError) as caught:
+                call()
+            # The same rejection as before for every caller, once: no wait and no second request.
+            self.assertEqual((opened.call_count, caught.exception.code), (1, 403))
+            self.assertIsInstance(caught.exception, OSError)
+            self.assertEqual(str(caught.exception), 'HTTP Error 403: Forbidden ' + marks)
+        secondary = refuse(b'403 Forbidden', b'Retry-After: 60\r\nX-RateLimit-Remaining: 4000\r\n',
+                           'You have exceeded a secondary rate limit.')
+        denied = refuse(b'403 Forbidden', b'X-RateLimit-Remaining: 431\r\nX-GitHub-Request-Id: ABCD\r\n',
+                        'Resource not accessible by integration\n::error::x')
+        missing = refuse(b'404 Not Found', b'', 'Not Found')
+        for urlopen, expected in [
+                (secondary, 'HTTP Error 403: Forbidden [retry-after=60, x-ratelimit-remaining=4000; '
+                            'GitHub: You have exceeded a secondary rate limit.]'),
+                (denied, 'HTTP Error 403: Forbidden [x-ratelimit-remaining=431; '
+                         'GitHub: Resource not accessible by integration ::error::x]'),
+                (missing, 'HTTP Error 404: Not Found [GitHub: Not Found]')]:
+            with mock.patch.object(p.urllib.request, 'urlopen', side_effect=urlopen), \
+                    self.assertRaises(p.urllib.error.HTTPError) as caught:
+                api.get(p.route('pulls/45'))
+            self.assertEqual(str(caught.exception), expected)
+        # A reply without marks or a readable body keeps exactly the text it had.
+        bare = p.urllib.error.HTTPError('https://api.github.com/', 403, 'Forbidden', {}, io.BytesIO(b'<html>'))
+        with mock.patch.object(p.urllib.request, 'urlopen', side_effect=bare), \
+                self.assertRaises(p.urllib.error.HTTPError) as caught:
+            api.get(p.route('pulls/45'))
+        self.assertEqual(str(caught.exception), 'HTTP Error 403: Forbidden')
+        # The entry point still fails closed and now prints the cause; nothing is published.
+        with tempfile.TemporaryDirectory() as directory:
+            event, output = Path(directory) / 'event.json', Path(directory) / 'output'
+            event.write_text('{}')
+            with mock.patch.dict(os.environ, GITHUB_EVENT_NAME='schedule', GITHUB_EVENT_PATH=str(event),
+                                 GITHUB_OUTPUT=str(output), GH_TOKEN='test-token'), \
+                    mock.patch.object(p.urllib.request, 'urlopen', side_effect=limited), \
+                    mock.patch.object(p.sys, 'argv', ['dependabot-merge-policy.py', 'targets']), \
+                    mock.patch('sys.stderr', new_callable=io.StringIO) as stderr:
+                self.assertEqual(p.main(), 1)
+            self.assertEqual(stderr.getvalue(), 'Dependabot policy rejected: HTTP Error 403: Forbidden ' + marks + '\n')
+            self.assertFalse(output.exists())
+
+    def test_rate_limit_marks_read_the_same_in_the_coordinator_and_the_metadata_gate(self):
+        spec = importlib.util.spec_from_file_location('metadata_gate', ROOT / 'scripts/verify-ci-metadata.py')
+        gate = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gate)
+        self.assertEqual(tuple(gate.LIMIT_HEADERS), tuple(p.LIMIT_HEADERS))
+        replies = [({'x-ratelimit-limit': '1000', 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1796564547'},
+                    dict(message='API rate limit exceeded for installation ID 1.')),
+                   ({'retry-after': '60'}, dict(message='You have exceeded a secondary rate limit.')),
+                   ({'x-ratelimit-remaining': '431\n::error::x', 'x-ratelimit-resource': ' core '},
+                    dict(message='Resource not accessible\r\nby integration ' + chr(27) + 'y' * 400)),
+                   ({}, dict(message=['not text'])), ({}, ['not an object']), ({'x-ratelimit-used': '7'}, None)]
+        for headers, body in replies:
+            def error():
+                return p.urllib.error.HTTPError('https://api.github.com/', 403, 'Forbidden', dict(headers),
+                                                None if body is None else io.BytesIO(json.dumps(body).encode()))
+            evidence = p.reply_evidence(error())
+            with self.subTest(headers=headers):
+                self.assertEqual(gate.describe(error()), 'HTTP Error 403: Forbidden' + (f' [{evidence}]' if evidence else ''))
+                self.assertLessEqual(len(evidence), 500)
+                self.assertNotRegex(evidence, r'[^ -~]')
+
     def test_graphql_thread_page_two_blocker_and_invalid_cursor(self):
         first = self.api.graphql('', {})
         second = copy.deepcopy(first)

@@ -5,13 +5,16 @@ and validation-label set is accepted. All transport is read-only and bounded.
 """
 import argparse
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 import http.client
 import json
+import math
 import os
 from pathlib import Path
 import re
 import ssl
 import sys
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, build_opener, HTTPRedirectHandler
@@ -32,6 +35,7 @@ class PendingValidation(ValueError):
 
 # GitHub answered nothing about validation on these: a dropped connection,
 # timeout or server-side failure. API answers and proof failures stay fatal.
+# limit_wait() below reads a 429 first, for the time GitHub asks the caller to wait.
 RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 
 
@@ -41,6 +45,90 @@ def transient(error):
     if isinstance(error, URLError) and isinstance(error.reason, ssl.SSLCertVerificationError):
         return False  # An untrusted certificate stays untrusted; waiting cannot fix it.
     return isinstance(error, (URLError, ConnectionError, TimeoutError, http.client.IncompleteRead))
+
+
+# Every job token of the repository draws on one request budget. GitHub answers
+# an exhausted primary or secondary rate limit with 403 or 429, marked by
+# retry-after, an x-ratelimit-remaining of 0 or its own rate-limit message. That
+# reply says nothing about validation, so it joins the bounded wait. A 403
+# carrying none of those marks is a denied permission and stays fatal.
+LIMIT_STATUS = {403, 429}
+LIMIT_HEADERS = ('retry-after', 'x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-used',
+                 'x-ratelimit-reset', 'x-ratelimit-resource')
+# GitHub's rule for a rate-limit reply that names no time: wait at least a minute.
+MINIMUM_LIMIT_WAIT = 60
+# The waiting wrapper names a file here; the verifier leaves only a number of seconds in it.
+WAIT_HINT = 'INNO_METADATA_WAIT_HINT'
+
+
+def reply_headers(error):
+    return error.headers if error.headers is not None else {}
+
+
+def whole(value, default=None):
+    return int(value) if isinstance(value, str) and re.fullmatch(r'\s*[0-9]{1,12}\s*', value) else default
+
+
+def reply_text(error):
+    """GitHub's own message in an HTTP error reply, read once and bounded."""
+    # vars(): an HTTPError built without a body raises on unknown attribute lookups.
+    cache = vars(error)
+    if 'reply_text' not in cache:
+        text = None
+        try:
+            body = error.fp.read(65537) if error.fp is not None else b''
+            if 0 < len(body) <= 65536:
+                parsed = json.loads(body)
+                text = parsed.get('message') if isinstance(parsed, dict) else None
+        except Exception:  # An unreadable body only removes evidence; the marks above still decide.
+            pass
+        text = ' '.join(text.split()) if isinstance(text, str) else ''
+        cache['reply_text'] = ''.join(c if ' ' <= c <= '~' else '?' for c in text)[:200]
+    return cache['reply_text']
+
+
+def limit_wait(error, clock=time.time):
+    """Seconds GitHub tells a rate-limited caller to stay away, or None for every other reply."""
+    if not isinstance(error, HTTPError) or error.code not in LIMIT_STATUS:
+        return None
+    headers = reply_headers(error)
+    waits = []
+    if headers.get('retry-after') is not None:
+        waits.append(whole(headers.get('retry-after'), MINIMUM_LIMIT_WAIT))
+    if whole(headers.get('x-ratelimit-remaining')) == 0:
+        reset = whole(headers.get('x-ratelimit-reset'))
+        try:
+            # The reply's own clock, so a skewed runner clock cannot shorten the wait.
+            now = parsedate_to_datetime(headers.get('date')).timestamp()
+        except (TypeError, ValueError):
+            now = clock()
+        waits.append(MINIMUM_LIMIT_WAIT if reset is None else max(reset - now, 0) + 1)
+    if not waits and (error.code == 429 or 'rate limit' in reply_text(error).lower()):
+        waits.append(MINIMUM_LIMIT_WAIT)
+    return math.ceil(max(waits)) if waits else None
+
+
+def describe(error):
+    """The error with the rate-limit marks GitHub sent, so a logged 403 names its cause."""
+    if not isinstance(error, HTTPError):
+        return str(error)
+    headers = reply_headers(error)
+    marks = [f'{name}={value.strip()}' for name in LIMIT_HEADERS for value in [headers.get(name)]
+             if isinstance(value, str) and re.fullmatch(r'\s*[\w .:,-]{1,40}\s*', value)]
+    text = reply_text(error)
+    detail = '; '.join(part for part in (', '.join(marks), 'GitHub: ' + text if text else '') if part)
+    return str(error) + (f' [{detail}]' if detail else '')
+
+
+def advise(seconds, env=None):
+    """Tell the waiting wrapper how long GitHub asked us to stay away; never a verdict."""
+    path = (os.environ if env is None else env).get(WAIT_HINT)
+    if path:
+        try:
+            # The wrapper reads at most nine digits; a longer request is still longer than any wait.
+            Path(path).write_text(str(min(seconds, 999_999_999)))
+        except OSError:
+            pass  # Without the hint the wrapper retries on its own schedule; the wait stays bounded.
 
 
 def require(value, message):
@@ -239,12 +327,19 @@ def main():
         print('CI metadata waiting: ' + str(error), file=sys.stderr)
         return 75
     except Exception as error:
-        if transient(error):
-            # Retry the unchanged verifier inside the same bounded wait.
-            print(f'CI metadata waiting: transient GitHub API failure: {type(error).__name__}: {error}',
+        wait = limit_wait(error)
+        if wait is not None:
+            # GitHub asks a rate-limited caller not to retry before this; the wrapper honors it.
+            advise(wait)
+            print(f'CI metadata waiting: GitHub API rate limit, no retry for {wait}s: {describe(error)}',
                   file=sys.stderr)
             return 75
-        print('CI metadata gate rejected: ' + str(error), file=sys.stderr)
+        if transient(error):
+            # Retry the unchanged verifier inside the same bounded wait.
+            print(f'CI metadata waiting: transient GitHub API failure: {type(error).__name__}: {describe(error)}',
+                  file=sys.stderr)
+            return 75
+        print('CI metadata gate rejected: ' + describe(error), file=sys.stderr)
         return 1
 
 

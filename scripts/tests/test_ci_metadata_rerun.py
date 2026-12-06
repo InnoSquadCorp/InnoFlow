@@ -140,7 +140,8 @@ class MetadataRerunTests(unittest.TestCase):
             values = {'needs.inspect.result': 'success', 'github.repository': p.REPOSITORY,
                       'github.ref': 'refs/heads/main', 'github.event_name': 'workflow_run',
                       'github.workflow_ref': p.REPOSITORY + '/.github/workflows/dependabot-auto-merge.yml@refs/heads/main',
-                      'needs.inspect.outputs.prs': '[73]'}
+                      'needs.inspect.outputs.prs': '[73]',
+                      'github.event.workflow_run.path': p.CI_PATH, 'github.event.action': 'completed'}
             values.update(overrides)
             evaluated = expression
             for name, value in values.items():
@@ -148,6 +149,15 @@ class MetadataRerunTests(unittest.TestCase):
             return eval(evaluated.replace('&&', 'and').replace('||', 'or'), {'__builtins__': {}})
         for event in ('workflow_run', 'schedule', 'push', 'workflow_dispatch'):
             self.assertTrue(allowed(**{'github.event_name': event}))
+        # The writer reads CI runs only, so among notifications only a completed CI run
+        # can give it work; periodic and main reconciliation never depend on one.
+        stale = ({'github.event.action': 'requested'}, {'github.event.action': 'in_progress'},
+                 {'github.event.workflow_run.path': p.NOTICE_PATH},
+                 {'github.event.workflow_run.path': '.github/workflows/dependabot-ready.yml'})
+        for change in stale:
+            self.assertFalse(allowed(**change))
+            for event in ('schedule', 'push', 'workflow_dispatch'):
+                self.assertTrue(allowed(**dict(change, **{'github.event_name': event})))
         for change in ({'github.event_name': 'pull_request_target'}, {'github.ref': 'refs/heads/unmerged'},
                        {'github.workflow_ref': 'branch workflow'}, {'needs.inspect.result': 'failure'},
                        {'needs.inspect.outputs.prs': '[]'}, {'needs.inspect.outputs.prs': ''}):

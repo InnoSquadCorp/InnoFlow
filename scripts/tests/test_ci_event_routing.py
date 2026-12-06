@@ -98,21 +98,30 @@ class PRMetadataAdmissionTests(unittest.TestCase):
         self.assertEqual(jobs['docs-required']['name'], 'Build Documentation')
 
 
+CI = '.github/workflows/ci.yml'
+READY = '.github/workflows/dependabot-ready.yml'
+NOTICE = '.github/workflows/dependabot-review-notice.yml'
+ACTIONS = ['requested', 'in_progress', 'completed']
+COORDINATOR = {'github.repository': 'InnoSquadCorp/InnoFlow', 'github.ref': 'refs/heads/main',
+               'github.workflow_ref': 'InnoSquadCorp/InnoFlow/.github/workflows/dependabot-auto-merge.yml@refs/heads/main'}
+
+
 class CoordinatorAdmissionTests(unittest.TestCase):
     def test_main_ci_notifications_are_filtered_without_losing_pr_invalidations(self):
         source = (ROOT / '.github/workflows/dependabot-auto-merge.yml').read_text()
         expr = condition(source, 'inspect')
-        trusted = {'github.repository': 'InnoSquadCorp/InnoFlow', 'github.ref': 'refs/heads/main',
-                   'github.workflow_ref': 'InnoSquadCorp/InnoFlow/.github/workflows/dependabot-auto-merge.yml@refs/heads/main'}
+        trusted = COORDINATOR
         for event in ['push', 'schedule', 'workflow_dispatch', 'pull_request_target', 'workflow_run']:
-            for path in ['.github/workflows/ci.yml', '.github/workflows/dependabot-ready.yml', '.github/workflows/dependabot-review-notice.yml']:
+            for path in [CI, READY, NOTICE]:
                 for original in ['pull_request', 'push', 'workflow_dispatch', 'merge_group', 'pull_request_target']:
-                    values = {**trusted, 'github.event_name': event, 'github.event.workflow_run.path': path,
-                              'github.event.workflow_run.event': original}
-                    expected = not (event == 'workflow_run' and path.endswith('/ci.yml') and original != 'pull_request')
-                    self.assertEqual(evaluate(expr, values), expected)
-                    for key in trusted:
-                        self.assertFalse(evaluate(expr, {**values, key: 'untrusted'}))
+                    for action in ACTIONS:
+                        values = {**trusted, 'github.event_name': event, 'github.event.workflow_run.path': path,
+                                  'github.event.workflow_run.event': original, 'github.event.action': action}
+                        expected = not (event == 'workflow_run' and (
+                            (path == CI and original != 'pull_request') or (path == NOTICE and action != 'completed')))
+                        self.assertEqual(evaluate(expr, values), expected)
+                        for key in trusted:
+                            self.assertFalse(evaluate(expr, {**values, key: 'untrusted'}))
 
     def test_empty_ready_targets_do_not_suppress_post_merge_recovery(self):
         source = (ROOT / '.github/workflows/dependabot-auto-merge.yml').read_text()
@@ -121,13 +130,72 @@ class CoordinatorAdmissionTests(unittest.TestCase):
             for bot_result in ['success', 'skipped', 'failure', 'cancelled']:
                 for event in ['pull_request_target', 'workflow_run', 'push', 'schedule', 'workflow_dispatch']:
                     for targets in ['', '[]', '[45]']:
-                        actual = evaluate(expr, {'needs.inspect.result': result, 'needs.bot-ready.result': bot_result,
-                            'github.event_name': event, 'needs.inspect.outputs.prs': targets,
-                            'github.repository': 'InnoSquadCorp/InnoFlow', 'github.ref': 'refs/heads/main',
-                            'github.workflow_ref': 'InnoSquadCorp/InnoFlow/.github/workflows/dependabot-auto-merge.yml@refs/heads/main'})
-                        self.assertEqual(actual, result == 'success' and bot_result in {'success', 'skipped'} and
-                                         event != 'pull_request_target' and targets == '[45]')
+                        for bots in ['', '[]', '[45]']:
+                            for path in [CI, READY, NOTICE]:
+                                for action in ACTIONS:
+                                    actual = evaluate(expr, {
+                                        **COORDINATOR, 'needs.inspect.result': result,
+                                        'needs.bot-ready.result': bot_result, 'github.event_name': event,
+                                        'needs.inspect.outputs.prs': targets, 'needs.inspect.outputs.bot_prs': bots,
+                                        'github.event.workflow_run.path': path, 'github.event.action': action})
+                                    # A notification can only change the plan of a verified bot,
+                                    # and only once the reporter it names is terminal.
+                                    woken = event != 'workflow_run' or (
+                                        bots == '[45]' and (path != READY or action == 'completed'))
+                                    self.assertEqual(actual, result == 'success' and bot_result in {'success', 'skipped'} and
+                                                     event != 'pull_request_target' and targets == '[45]' and woken)
         recovery = condition(source, 'post-merge-plan')
         self.assertNotIn('needs.inspect.outputs.prs', recovery)
         for event in ['push', 'schedule', 'workflow_dispatch']:
             self.assertIn("github.event_name == '" + event + "'", recovery)
+
+    def test_each_notification_runs_only_the_jobs_it_can_change(self):
+        # Written out by hand, not derived from the expressions: for every notification,
+        # the API-calling jobs admitted when it targets a verified Dependabot PR and when
+        # it targets human PRs only. bot-ready keeps every CI and Ready notification.
+        every = {'inspect', 'bot-ready', 'ready-plan', 'metadata-rerun', 'capacity-rerun'}
+        table = {
+            (CI, 'requested'): ({'inspect', 'bot-ready', 'ready-plan'}, {'inspect'}),
+            (CI, 'in_progress'): ({'inspect', 'bot-ready', 'ready-plan'}, {'inspect'}),
+            (CI, 'completed'): (every, {'inspect', 'metadata-rerun', 'capacity-rerun'}),
+            (READY, 'requested'): ({'inspect', 'bot-ready'}, {'inspect'}),
+            (READY, 'in_progress'): ({'inspect', 'bot-ready'}, {'inspect'}),
+            (READY, 'completed'): ({'inspect', 'bot-ready', 'ready-plan'}, {'inspect'}),
+            (NOTICE, 'requested'): (set(), set()),
+            (NOTICE, 'in_progress'): (set(), set()),
+            (NOTICE, 'completed'): ({'inspect', 'bot-ready', 'ready-plan'}, {'inspect'}),
+        }
+        source = (ROOT / '.github/workflows/dependabot-auto-merge.yml').read_text()
+        trigger = source.split('\non:\n', 1)[1].split('\npermissions:\n', 1)[0]
+        self.assertIn('  workflow_run:\n    workflows: [CI, Dependabot Review Notice, Dependabot Ready]\n'
+                      '    types: [requested, in_progress, completed]\n', trigger)
+
+        def admitted(event, path, action, bots, original='pull_request'):
+            values = {**COORDINATOR, 'github.event_name': event, 'github.event.workflow_run.path': path,
+                      'github.event.workflow_run.event': original, 'github.event.action': action,
+                      'needs.inspect.outputs.prs': '[45]', 'needs.inspect.outputs.bot_prs': '[45]' if bots else '[]'}
+            jobs = set()
+            if evaluate(condition(source, 'inspect'), values):
+                jobs.add('inspect')
+            values['needs.inspect.result'] = 'success' if jobs else 'skipped'
+            if evaluate(condition(source, 'bot-ready'), values):
+                jobs.add('bot-ready')
+            values['needs.bot-ready.result'] = 'success' if 'bot-ready' in jobs else 'skipped'
+            return jobs | {job for job in ('ready-plan', 'metadata-rerun', 'capacity-rerun')
+                           if evaluate(condition(source, job), values)}
+
+        for (path, action), (bot, human) in table.items():
+            with self.subTest(path=path, action=action):
+                self.assertEqual(admitted('workflow_run', path, action, True), bot)
+                self.assertEqual(admitted('workflow_run', path, action, False), human)
+        # Unchanged: periodic and main reconciliation run every job for every PR, a PR
+        # lifecycle event runs no background writer, and non-PR CI wakes nothing.
+        for path in [CI, READY, NOTICE]:
+            for action in ACTIONS:
+                for event in ['schedule', 'push', 'workflow_dispatch']:
+                    self.assertEqual(admitted(event, path, action, True), every)
+                    self.assertEqual(admitted(event, path, action, False), every - {'bot-ready'})
+                self.assertEqual(admitted('pull_request_target', path, action, True), {'inspect', 'bot-ready'})
+                self.assertEqual(admitted('pull_request_target', path, action, False), {'inspect'})
+                for original in ['push', 'workflow_dispatch', 'merge_group']:
+                    self.assertEqual(admitted('workflow_run', CI, action, True, original), set())
