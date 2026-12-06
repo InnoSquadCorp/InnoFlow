@@ -140,6 +140,10 @@
         "conclusion": "success"
       },
       {
+        "name": "Check host suite output with the release evidence parser (CI diagnostic, not release evidence)",
+        "conclusion": "success"
+      },
+      {
         "name": "Require complete package suite for main reuse",
         "conclusion": "success"
       },

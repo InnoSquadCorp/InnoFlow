@@ -266,15 +266,31 @@ jobs:
           # Keep the full suite: captured-output cancellation, Never promotion,
           # and non-equatable output matching are required release contracts.
           # Include cancellation between emission, reduction, and observation.
+          # The next step reads this copy of the output, merged the way a
+          # release receipt captures it. It stays in the runner's temporary
+          # directory and is never a release evidence artifact.
+          host_suite_output="$RUNNER_TEMP/ci-host-suite-output.log"
           if [[ '${{ steps.test-selection.outputs.mode }}' == 'full' ]]; then
             swift test \
               --package-path "$GITHUB_WORKSPACE" \
               --jobs 1 \
               --no-parallel \
-              -Xswiftc -warnings-as-errors
+              -Xswiftc -warnings-as-errors 2>&1 | tee "$host_suite_output"
           else
-            python3 -B scripts/ci-test-targets.py run
+            python3 -B scripts/ci-test-targets.py run 2>&1 | tee "$host_suite_output"
           fi
+
+      - name: Check host suite output with the release evidence parser (CI diagnostic, not release evidence)
+        run: |
+          set -euo pipefail
+          # Release Preflight accepts this suite only through the same parser
+          # and policy entry. A selected subset is checked for its events only
+          # and is reported as not evaluated. Nothing is recorded.
+          ruby scripts/check-swift-test-evidence-output.rb \
+            --check-id swift-6.3-toolchain \
+            --selection '${{ steps.test-selection.outputs.mode }}' \
+            --compiler-identity "$(swift --version 2>&1)" \
+            --log "$RUNNER_TEMP/ci-host-suite-output.log"
 
       - name: Require complete package suite for main reuse
         if: steps.test-selection.outputs.mode == 'full'

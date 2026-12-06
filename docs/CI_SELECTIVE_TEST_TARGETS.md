@@ -64,6 +64,15 @@ compatibility 및 다른 기존 필수 job의 전체 범위와 옵션은 유지�
 증거가 된다. selected 실행에서 이 step은 skip되므로 selected 결과를 전체 증거로
 재사용할 수 없다. missing/skipped/failed marker를 거부하는 회귀 검사를 추가한다.
 
+Debug job은 테스트 출력 한 벌을 runner 임시 디렉터리에 남기고
+`scripts/check-swift-test-evidence-output.rb`로 release evidence 출력 검증기를 적용한다.
+full 실행에는 정책의 `swift-6.3-toolchain` 항목 전체(정확한 테스트 수, 실행 수,
+필수 suite)를 적용한다. selected 실행에는 run·suite·test·case 이벤트의 짝과
+실패·skip·취소 여부만 검사하고, 정책 항목을 평가하지 않았다고 로그에 남긴다.
+테스트 수·실행 수·필수 suite는 전체 suite의 값이므로 selected 결과에 적용하지 않고,
+selected 결과를 정책 통과로 보고하지 않는다. 이 단계는 receipt나 artifact를 쓰지 않는
+CI 진단이며 release 증거가 아니다. 이 단계의 성공도 main/Dependabot 재사용 증거에 고정한다.
+
 ## 선언 및 릴리스 증거 계약
 
 SwiftSyntax inventory는 실행 target 7개와 support target 4개를 모두 검증한다.

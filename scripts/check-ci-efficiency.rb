@@ -136,6 +136,51 @@ check(compatibility_steps.any? { |step|
 }, "SwiftSyntax compatibility must exercise the AST migration consumer on its exact matrix line")
 check(jobs.fetch("release-tests").fetch("steps").any? { |step| step["run"] == '"$GITHUB_WORKSPACE/scripts/check-release-configuration.sh"' },
   "Release tests must execute the Release-only configuration gate")
+
+# Release Preflight accepts the host suite only through the release evidence
+# output parser and the swift-6.3-toolchain policy entry. The Debug job applies
+# both to the output of the suite it just ran, so a suite the policy or the
+# parser does not fit fails in the pull request. Comments may change; the
+# capture, the entry, the mode and the order may not.
+commands = ->(step) { step["run"].to_s.lines.reject { |line| line.strip.start_with?("#") }.join }
+host_suite_capture = <<~'BASH'
+  set -eo pipefail
+  host_suite_output="$RUNNER_TEMP/ci-host-suite-output.log"
+  if [[ '${{ steps.test-selection.outputs.mode }}' == 'full' ]]; then
+    swift test \
+      --package-path "$GITHUB_WORKSPACE" \
+      --jobs 1 \
+      --no-parallel \
+      -Xswiftc -warnings-as-errors 2>&1 | tee "$host_suite_output"
+  else
+    python3 -B scripts/ci-test-targets.py run 2>&1 | tee "$host_suite_output"
+  fi
+BASH
+host_suite_evidence = <<~'BASH'
+  set -euo pipefail
+  ruby scripts/check-swift-test-evidence-output.rb \
+    --check-id swift-6.3-toolchain \
+    --selection '${{ steps.test-selection.outputs.mode }}' \
+    --compiler-identity "$(swift --version 2>&1)" \
+    --log "$RUNNER_TEMP/ci-host-suite-output.log"
+BASH
+test_steps = jobs.fetch("tests").fetch("steps")
+test_step_names = test_steps.map { |step| step["name"] }
+host_suite_order = [
+  "Select dependency-complete package tests",
+  "Run package tests including output lifetime and composition contracts",
+  "Check host suite output with the release evidence parser (CI diagnostic, not release evidence)",
+  "Require complete package suite for main reuse",
+]
+check(host_suite_order.all? { |name| test_step_names.count(name) == 1 } &&
+  host_suite_order.map { |name| test_step_names.index(name) }.each_cons(2).all? { |first, second| first < second },
+  "Debug tests must select, run, check the captured output and only then admit main reuse")
+host_suite_run, host_suite_check = host_suite_order[1, 2].map { |name| test_steps.find { |step| step["name"] == name } }
+check(commands.call(host_suite_run) == host_suite_capture && (host_suite_run.keys - %w[name env run]).empty? &&
+  host_suite_run["env"] == {"CI_PLAN" => '${{ needs.ci-plan.outputs.plan }}'},
+  "Debug tests must capture the merged output of the complete or selected host suite")
+check(commands.call(host_suite_check) == host_suite_evidence && (host_suite_check.keys - %w[name run]).empty?,
+  "Debug tests must apply the release evidence parser to the captured host suite output unconditionally")
 {
   "package-builds" => %w[macOS iOS tvOS watchOS visionOS],
   "focused-runtime-tests" => %w[iOS tvOS watchOS visionOS],
