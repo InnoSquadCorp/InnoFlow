@@ -273,6 +273,23 @@ class AdmissionTests(unittest.TestCase):
             with self.subTest(mode=mode), self.assertRaises(p.Rejected):
                 proven(t)
 
+    def test_host_suite_without_the_release_evidence_parser_check_cannot_replace_main(self):
+        # The Debug job applies the release evidence output parser to the suite it
+        # ran. Main may skip that job only for a source run where the step passed.
+        name = "Check host suite output with the release evidence parser (CI diagnostic, not release evidence)"
+        self.assertIn(name, p.CORE["Package Tests (Core)"])
+        self.assertNotIn(("Package Tests (Core)", name), p.STEP_SKIPS)
+        for mode in ("missing", "skipped", "failure"):
+            t = Transcript()
+            job = next(job for job in t.jobs if job["name"] == "Package Tests (Core)")
+            step = next(step for step in job["steps"] if step["name"] == name)
+            if mode == "missing":
+                job["steps"].remove(step)
+            else:
+                step["conclusion"] = mode
+            with self.subTest(mode=mode), self.assertRaises(p.Rejected):
+                proven(t)
+
     def test_each_compiler_requires_successful_selective_package_validation(self):
         for name in ("SwiftSyntax Compatibility (Swift 6.3, 603.0.0)",
                      "SwiftSyntax Compatibility (Swift 6.4, 604.0.0)"):

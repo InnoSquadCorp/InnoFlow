@@ -366,10 +366,29 @@ Swift Testing checks use `swift-test-output`, not process exit alone. The
 verifier requires every run, test, and suite start to have one terminal event,
 each run summary to match its own leaves and suites, the exact policy count
 range, every required suite and test name, and no failed, skipped, cancelled,
-or signal-terminated run anywhere in the log. XCTest commands must write exactly
+or signal-terminated run anywhere in the log. Required suite and test names
+are ASCII: a receipt reads the output as bytes, so a name outside ASCII could
+not be matched. A parameterized test must start exactly as many cases as its
+terminal event reports, also when none started; the cases are counted for each
+test on its own, because two suites in one run may use the same display name.
+Swift Testing prints argument values verbatim, so a case whose argument holds a
+line break spans several lines: the verifier reads it as one event and rejects
+a case start that an event, a signal diagnostic or a line that only looks like
+an event interrupts. XCTest commands must write exactly
 one previously nonexistent result bundle through `-resultBundlePath` (or the
 accessibility runner's `--result-bundle-path`) matching `--raw-artifact`; an old
 xcresult cannot be attached to a new successful command.
+
+Main CI rehearses this acceptance for the Swift 6.3 host suite. After
+`Package Tests (Core)` runs the suite, `scripts/check-swift-test-evidence-output.rb`
+applies the same parser and the `swift-6.3-toolchain` policy entry to the
+captured output and fails the job on every reason the verifier would report,
+so a test that the policy or the parser does not fit is found in its pull
+request. That result is a CI diagnostic. It writes no receipt and is never
+accepted as release evidence; a run of selected test targets is checked for
+its events only and reported as not evaluated. The Swift 6.4 host checks,
+`full-principle` and the focused sanitizer checks have no such rehearsal:
+their real output is first read by the preflight.
 
 Source test inventories retain every declaration and its AST `conditionalContexts`,
 including compiler-inactive declarations; parameterized tests count once. Regenerate
@@ -380,7 +399,17 @@ Its discovery and result validators select the exact active set using the captur
 Swift compiler version. Receipt recording and verification also compare the full
 compiler identity in the execution log with the receipt toolchain. Swift 6.3 and
 6.4 host counts are distinct when declarations require `compiler(>=6.4)`;
-`full-principle` uses `2 * Swift-6.4-declarations + 1` with its unchanged five runs.
+`full-principle` uses `2 * Swift-6.4-declarations + 1`. Swift 6.3 reports the
+host suite as one run. Swift 6.4 reports one run for each test target that has
+a selected test, so the policy's run counts follow the declared test targets:
+that number for the Swift 6.4 host check, and twice that number plus the
+baseline gate for `full-principle`. The focused sanitizer checks select with
+`swift test --filter`, which searches the whole Swift Testing ID. That ID ends
+in the source file name, so a suite declared in a file the filter names is
+selected even when its type name is not.
+`scripts/check-release-evidence-policy.rb` resolves that selection from the
+source inventory and requires the policy's test count, run count and suite
+list to match it; a suite that joins the selection must be reviewed there.
 Unknown conditions or compiler identities fail closed. Runtime OS versions cannot
 substitute for compiler identity, and regenerated inventories are never execution
 receipts or permission to change focused suites, diagnostic outcomes or run counts.

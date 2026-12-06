@@ -58,7 +58,9 @@ CORE = {'CI Plan': ['Plan exact changed paths'],
                           'Show Xcode version',
                           'Verify macro source fallback',
                           'Run package tests including output lifetime and '
-                          'composition contracts'],
+                          'composition contracts',
+                          'Check host suite output with the release evidence '
+                          'parser (CI diagnostic, not release evidence)'],
  'Package Build (visionOS)': ['Show Xcode version',
                               'Build package scheme for visionOS'],
  'Package Build (iOS)': ['Show Xcode version', 'Build package scheme for iOS'],

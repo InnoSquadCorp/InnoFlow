@@ -705,6 +705,7 @@ assert_success python3 -B -m unittest discover -s "$SCRIPT_DIR/tests" -p 'test_t
 assert_success "$SCRIPT_DIR/check-migration-consumer-selftest.sh"
 assert_success ruby "$SCRIPT_DIR/release-evidence-artifact-selftest.rb"
 assert_success ruby "$SCRIPT_DIR/release-evidence-output-parser-selftest.rb"
+assert_success ruby "$SCRIPT_DIR/check-swift-test-evidence-output-selftest.rb"
 assert_success bash "$SCRIPT_DIR/check-release-evidence-policy-selftest.sh"
 assert_success bash "$SCRIPT_DIR/check-required-ci-results-selftest.sh"
 assert_success "$SCRIPT_DIR/check-release-evidence-workflow-selftest.sh"
