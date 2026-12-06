@@ -238,7 +238,9 @@ including failures; failed-run retries require operator review.
 The input alone grants no publication permission. CI Plan independently verifies
 the actual bot merge and `GITHUB_SHA == current main`. Only that successful proof
 can authorize recovery's DocC artifact. Pages deployment verifies the run and SHA
-again. Main moving during dispatch fails closed; the next main push/reconciliation
+again. GitHub announces no completed run that `GITHUB_TOKEN` dispatched, so the
+publisher's scheduled reconcile selects the recovery run instead of a notification
+(`docs/automation-policy.md`). Main moving during dispatch fails closed; the next main push/reconciliation
 covers the new tip. Recovery uses a separate CI concurrency group, and reusable
 build groups include run ID, so an obsolete recovery cannot cancel a newer native
 main push or its DocC/coverage jobs. Hourly schedules are best-effort, not an execution-time SLA.
