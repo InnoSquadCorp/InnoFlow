@@ -34,7 +34,8 @@ WORKFLOWS = {CI_PATH: "CI", DOCS_PATH: "Documentation"}
 METADATA_STEP = "Verify prior validation for metadata"
 # What a workflow_run notification and the runs API must agree on about one run.
 IDENTITY = ("id", "run_attempt", "workflow_id", "path", "name", "head_sha", "head_branch", "event", "check_suite_id")
-# Newest successful source runs of one commit that a scheduled selection proves.
+# Newest successful source runs of one commit that a scheduled selection proves. It
+# counts the older ones in its warning and never reads them.
 CANDIDATES = 10
 
 
@@ -164,7 +165,13 @@ def verify_ref(api, run):
     branch = run["head_branch"]
     if branch != "main":
         require(run["path"] == DOCS_PATH and TAG.fullmatch(branch), "unsupported documentation ref")
-        target = api.get(route("git/ref/tags/" + branch))["object"]
+        try:
+            target = api.get(route("git/ref/tags/" + branch))["object"]
+        except urllib.error.HTTPError as error:
+            # A tag that is gone refuses this source like a tag that moved, so a scheduled
+            # selection goes on to its next candidate. Any other failure is not an answer.
+            require(error.code != 404, "source tag no longer exists")
+            raise
         # Both lightweight and annotated release tags are supported; no tag code runs here.
         for _ in range(8):
             require(SHA.fullmatch(target.get("sha", "")), "invalid tag object")
@@ -261,7 +268,8 @@ def select(api, repository):
     Read-only. GitHub starts no workflow_run consumer for a run that GITHUB_TOKEN
     created (the Dependabot recovery dispatch of CI), and a notification can be late
     or lost, so the schedule asks the runs API what a notification would have said.
-    Returns that notification, or None when nothing can be published, and its log.
+    Returns that notification, or None when it could prove none of the runs it read, and
+    its log.
     """
     head = api.get(route("git/ref/heads/main"))["object"]
     require(head.get("type") == "commit" and SHA.fullmatch(head.get("sha", "")), "invalid main ref")
@@ -286,12 +294,14 @@ def select(api, repository):
             continue
         return notice, log + [f"::notice::Selected run {notice['id']} attempt {notice['run_attempt']} of "
                               f"{notice['path']} for unpublished current main {sha}"]
-    if len(candidates) > CANDIDATES:
-        log.append(f"{len(candidates) - CANDIDATES} older successful source runs were not examined")
     if not candidates:
         return None, [f"::notice::Nothing to publish yet: current main {sha} has no successful push or dispatch source run"]
+    examined = "successful source runs"
+    if len(candidates) > CANDIDATES:
+        # The older ones were never read, so one of them may still be publishable.
+        examined = f"{CANDIDATES} newest successful source runs ({len(candidates) - CANDIDATES} older not examined)"
     # Not a failure: nothing here can heal it, and the next verified main run publishes.
-    return None, log + [f"::warning::Current main {sha} is not published and none of its successful source runs "
+    return None, log + [f"::warning::Current main {sha} is not published and none of its {examined} "
                         "can be verified. Run the Documentation workflow on main to publish it"]
 
 

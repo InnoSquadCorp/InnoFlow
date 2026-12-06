@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Repository-local dependency coherence and privileged workflow boundaries (offline)."""
 import argparse
+import difflib
 import json
 from pathlib import Path
 import re
@@ -35,31 +36,105 @@ REBASE_TRIGGERS = """on:
   workflow_dispatch:
 """
 REBASE_SECRET = '          DEPENDABOT_REBASE_TOKEN: ${{ secrets.DEPENDABOT_REBASE_TOKEN }}\n'
-# The Pages publisher starts on source notifications and on one reconcile schedule,
-# never on an event a person or a pull request controls. Only its deploy job writes,
-# and a scheduled run reaches that job only with the source its select job proved.
-PUBLISHER_TRIGGERS = """on:
+# Dependabot moves the pin of the publisher's one action: any full commit of actions/checkout
+# with its release reads as the same line, and nothing else does.
+CHECKOUT = re.compile(r'^(        uses: actions/checkout@)[0-9a-f]{40} # v[0-9]+(?:\.[0-9]+){0,2}$')
+ANY_PIN, OPEN_PIN = '<any full commit with its release>', '0' * 40 + ' # v0'
+# The Pages publisher as reviewed: every line of docs-publish.yml outside comments, in order.
+# It starts on source notifications and on one reconcile schedule, never on an event a person
+# or a pull request controls; only its deploy job writes, and a scheduled run reaches that job
+# only with the source its select job proved. The workflow changes only together with this
+# copy, because rules about single lines did not see a step condition, a second step, another
+# runner or a permission behind a comment.
+PUBLISHER = """\
+name: Publish Documentation
+on:
   workflow_run:
     workflows: [CI, Documentation]
     types: [completed]
   schedule:
     - cron: '37 */3 * * *'
-"""
-PUBLISHER_PERMISSIONS = {
-    'select-source': {'contents': 'read', 'actions': 'read', 'checks': 'read', 'pull-requests': 'read', 'pages': 'read'},
-    'deploy-docs': {'contents': 'read', 'actions': 'read', 'checks': 'read', 'pull-requests': 'read',
-                    'pages': 'write', 'id-token': 'write'},
-}
-PUBLISHER_GUARD = ("github.repository == 'InnoSquadCorp/InnoFlow' && github.ref == 'refs/heads/main' && "
-                   "github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/docs-publish.yml@refs/heads/main'")
-PUBLISHER_SCHEDULED = ("(github.event_name == 'schedule' && needs.select-source.result == 'success' && "
-                       "needs.select-source.outputs.source != '')")
-# A dispatched CI run is never admitted by its notification: only its title would tell
-# a recovery run from a manual one, and a manual one must not enter the Pages queue.
-PUBLISHER_NOTIFIED = ("((github.event.workflow_run.path == '.github/workflows/ci.yml' && "
-                      "github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push') || "
-                      "(github.event.workflow_run.path == '.github/workflows/docs.yml' && "
-                      "(github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))")
+permissions:
+  contents: read
+jobs:
+  select-source:
+    name: Select Unpublished Main Documentation
+    if: >-
+      github.event_name == 'schedule' &&
+      github.repository == 'InnoSquadCorp/InnoFlow' &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/docs-publish.yml@refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+      pages: read
+    outputs:
+      source: ${{ steps.select.outputs.source }}
+    steps:
+      - name: Checkout trusted publisher only
+        uses: actions/checkout@<any full commit with its release>
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/publish-docs.py
+          sparse-checkout-cone-mode: false
+      - name: Select a verified source for unpublished current main
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/publish-docs.py select
+  deploy-docs:
+    name: Deploy Documentation
+    needs: select-source
+    if: >-
+      !cancelled() &&
+      github.repository == 'InnoSquadCorp/InnoFlow' &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/docs-publish.yml@refs/heads/main' &&
+      ((github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.repository.full_name == github.repository &&
+        ((github.event.workflow_run.path == '.github/workflows/ci.yml' && github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.event == 'push') ||
+         (github.event.workflow_run.path == '.github/workflows/docs.yml' &&
+          (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))) ||
+       (github.event_name == 'schedule' && needs.select-source.result == 'success' && needs.select-source.outputs.source != ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout trusted publisher only
+        uses: actions/checkout@<any full commit with its release>
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/publish-docs.py
+          sparse-checkout-cone-mode: false
+      - name: Verify origin and publish current-main documentation
+        id: deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SELECTED_SOURCE: ${{ needs.select-source.outputs.source }}
+        run: python3 -B scripts/publish-docs.py
+""".replace(ANY_PIN, OPEN_PIN)
+# Some YAML readers end a line at these as well, where a comment line could carry a live one.
+OTHER_LINE_ENDINGS = re.compile('[\x85\u2028\u2029]')
 # `workflow_run.name`, `workflow_run['name']` and `['workflow_run'].name` read one field.
 RUN_NAME = re.compile(r"""workflow_run['"]?\s*\]?\s*(?:\.\s*|\[\s*['"])(?:name|display_title)\b""")
 
@@ -132,55 +207,70 @@ def job_blocks(source):
 
 
 def declared_permissions(job):
-    block = re.search(r'^    permissions:\n((?:^      [\w-]+: (?:read|write|none)\n)+)', job, re.M)
-    return None if block is None else dict(re.findall(r'^      ([\w-]+): (read|write|none)$', block[1], re.M))
+    """A job's whole `permissions` mapping, or None unless every line of it is `scope: level`.
+
+    A comment or blank line does not end a YAML mapping, so the lines behind one count too.
+    """
+    lines = job.split('\n')
+    declared = [index for index, line in enumerate(lines) if line.startswith('    permissions:')]
+    if len(declared) != 1 or lines[declared[0]] != '    permissions:':
+        return None
+    found = {}
+    for line in lines[declared[0] + 1:]:
+        text = line.lstrip(' ')
+        if OTHER_LINE_ENDINGS.search(line):
+            return None
+        if not text or text.startswith('#'):
+            continue
+        if re.match(r' {0,4}[\w-]+:', line):
+            break
+        entry = re.fullmatch(r'      ([\w-]+): (read|write|none)', line)
+        if entry is None or entry[1] in found:
+            return None
+        found[entry[1]] = entry[2]
+    return found or None
+
+
+def reviewed(source):
+    """A workflow's lines outside comments, in order, with every pin of actions/checkout read as one.
+
+    Only spaces indent, and only a `#` behind them makes a line a comment. A block scalar is
+    kept whole: every line deeper than its key is part of its value, a `#` line and a line of
+    spaces included, and so is a blank line between two of them. That is every multi-line
+    value the reviewed publisher has; a quoted or plain scalar running over lines is not
+    followed, and the gate's tests hold the copy to the forms that are.
+    """
+    kept, scalar, held = [], None, []
+    for line in source.split('\n'):
+        text = line.lstrip(' ')
+        indent = len(line) - len(text)
+        ignorable = not text or text.startswith('#')
+        if scalar is not None:
+            if indent > scalar:
+                kept += held + [line]
+                held = []
+                continue
+            if ignorable:
+                # Behind the scalar when a shallower line follows, inside it when one of its own does.
+                held.append(line)
+                continue
+            scalar, held = None, []
+        if ignorable:
+            continue
+        if re.search(r': [|>][-+0-9]*$', line):
+            scalar = indent
+        kept.append(CHECKOUT.sub(r'\g<1>' + OPEN_PIN, line))
+    return '\n'.join(kept) + '\n'
 
 
 def publisher_boundaries(root):
     source = (root / '.github/workflows/docs-publish.yml').read_text()
-    triggers = re.search(r'^on:\n.*?(?=^\S)', source, re.M | re.S)[0].splitlines()
-    require(''.join(line + '\n' for line in triggers if line.strip() and not line.lstrip().startswith('#')) == PUBLISHER_TRIGGERS,
-            'publisher: only source notifications and the reconcile schedule may start it')
-    jobs = job_blocks(source)
-    require(list(jobs) == list(PUBLISHER_PERMISSIONS), 'publisher: unexpected job')
-    conditions = {}
-    for name, expected in PUBLISHER_PERMISSIONS.items():
-        job = jobs[name]
-        require(declared_permissions(job) == expected, 'publisher ' + name + ': permissions expanded or missing')
-        require(job.count('uses: ') == 1 and job.count('ref: ${{ github.workflow_sha }}') == 1 and
-                job.count('persist-credentials: false') == 1 and job.count('sparse-checkout: scripts/publish-docs.py') == 1,
-                'publisher ' + name + ': trusted checkout contract missing')
-        folded = re.search(r'^    if: >-\n((?:      .*\n)+)', job, re.M)
-        conditions[name] = ' '.join(folded[1].split()) if folded else ''
-        require(PUBLISHER_GUARD in conditions[name], 'publisher ' + name + ': trusted execution guard missing')
-    select, deploy = jobs['select-source'], jobs['deploy-docs']
-    require(conditions['select-source'] == "github.event_name == 'schedule' && " + PUBLISHER_GUARD and
-            not re.search(r'^    (?:environment|concurrency|needs):', select, re.M) and 'SELECTED_SOURCE' not in select and
-            '      source: ${{ steps.select.outputs.source }}\n' in select and '        id: select\n' in select and
-            select.rstrip().endswith('        run: python3 -B scripts/publish-docs.py select'),
-            'publisher: the select job stays read-only, outside the Pages queue and environment')
-    admission = conditions['deploy-docs']
-    # `always()` would also start a deployment for a cancelled run; `!cancelled()` only
-    # lets the job be evaluated when a notification run skipped the select job.
-    require('    needs: select-source\n' in deploy and admission.startswith('!cancelled() && ' + PUBLISHER_GUARD + ' && ((') and
-            admission.endswith(') || ' + PUBLISHER_SCHEDULED + ')') and
-            admission.count('github.event_name') == 2 and "((github.event_name == 'workflow_run' && " in admission and
-            admission.count('needs.') == 2 and 'always()' not in source,
-            'publisher: a scheduled run may deploy only the source its select job proved')
-    require(' && ' + PUBLISHER_NOTIFIED + ') || ' in admission and admission.count('workflow_run.event') == 3 and
-            admission.count('workflow_run.path') == 2,
-            'publisher: a notification admits main push CI and standalone Documentation runs only')
-    require(deploy.count('SELECTED_SOURCE') == 1 and
-            '          SELECTED_SOURCE: ${{ needs.select-source.outputs.source }}\n' in deploy and
-            deploy.rstrip().endswith('        run: python3 -B scripts/publish-docs.py'),
-            'publisher: the deploy job must receive exactly the selected source')
-    require('    concurrency:\n      group: pages\n      cancel-in-progress: false\n' in deploy and
-            '    environment:\n      name: github-pages\n' in deploy and
-            not re.search(r'^(?:concurrency|env):', source, re.M),
-            'publisher: only the deploy job enters the Pages queue and environment')
-    for unsafe in ['workflow_dispatch:', 'pull_request', 'secrets.', 'download-artifact', 'cache@', 'pip install',
-                   'npm install', 'continue-on-error', 'workflow_run.head_sha }}', 'github.event.schedule']:
-        require(unsafe not in source, 'unsafe publisher input: ' + unsafe)
+    require(not OTHER_LINE_ENDINGS.search(source), 'publisher: docs-publish.yml may end a line only with a line feed')
+    found = reviewed(source)
+    if found != PUBLISHER:
+        changes = list(difflib.unified_diff(PUBLISHER.splitlines(), found.splitlines(), lineterm='', n=2))[2:]
+        raise ValueError('publisher: docs-publish.yml differs from its reviewed copy in check-public-operations.py; '
+                         'change both together:\n' + '\n'.join(changes).replace(OPEN_PIN, ANY_PIN))
 
 
 def workflow_boundaries(root):
@@ -193,7 +283,7 @@ def workflow_boundaries(root):
             require(re.search(r'^    strategy:\n      fail-fast: false\n      matrix:', job, re.M),
                     name + ': independent PR matrix must not fail fast')
         found = declared_permissions(job)
-        require(found is not None, name + ': missing explicit dedicated permissions')
+        require(found is not None, name + ': permissions must be one block of plain `scope: level` lines')
         require(found == expected, name + ': permissions expanded or missing')
         if name in {'ready-refresh', 'bot-ready', 'post-merge', 'metadata-rerun', 'capacity-rerun'}:
             require('      cancel-in-progress: false' in job and '      queue: max' in job,
@@ -248,11 +338,9 @@ def workflow_boundaries(root):
     rebase = (root / '.github/workflows/dependabot-rebase.yml').read_text()
     require(re.search(r'^on:\n.*?(?=^\S)', rebase, re.M | re.S)[0].rstrip('\n') + '\n' == REBASE_TRIGGERS,
             'rebase requests must stay on trusted background events')
-    jobs = re.findall(r'^  ([\w-]+):\n', rebase.split('\njobs:\n', 1)[1], re.M)
-    block = re.search(r'^    permissions:\n((?:^      [\w-]+: (?:read|write|none)\n)+)', rebase, re.M)
-    require(jobs == ['request'] and block is not None and
-            dict(re.findall(r'^      ([\w-]+): (read|write|none)$', block[1], re.M)) ==
-            {'contents': 'read', 'actions': 'read', 'pull-requests': 'read'},
+    jobs = job_blocks(rebase)
+    require(list(jobs) == ['request'] and
+            declared_permissions(jobs['request']) == {'contents': 'read', 'actions': 'read', 'pull-requests': 'read'},
             'rebase job token must remain read-only')
     require(rebase.count('secrets.') == 1 and rebase.count(REBASE_SECRET) == 1 and
             rebase.index(REBASE_SECRET) > rebase.index('      - name: Request one serialized Dependabot rebase\n'),

@@ -241,89 +241,376 @@ class PublicOperationsTests(unittest.TestCase):
                 (self.root / path).write_text(original)
         p.validate(self.root)
 
-    def test_publisher_schedule_cannot_widen_or_bypass_the_selected_source(self):
-        path = '.github/workflows/docs-publish.yml'
-        triggers = 'only source notifications and the reconcile schedule may start it'
-        select = 'the select job stays read-only, outside the Pages queue and environment'
-        scheduled = 'a scheduled run may deploy only the source its select job proved'
-        queue = 'only the deploy job enters the Pages queue and environment'
-        notified = 'a notification admits main push CI and standalone Documentation runs only'
+    PUBLISHER = '.github/workflows/docs-publish.yml'
+    DIFFERS = 'publisher: docs-publish.yml differs from its reviewed copy in check-public-operations.py'
+
+    def publisher(self, text):
+        """The publisher gate's verdict on this workflow text: None, or its rejection."""
+        (self.root / self.PUBLISHER).write_text(text)
+        try:
+            p.publisher_boundaries(self.root)
+        except ValueError as error:
+            return str(error)
+        return None
+
+    def folded(self, lines):
+        """Each folded `if:` -> the indices of its lines, where YAML reads a `#` line as part of the value."""
+        blocks = {}
+        for header in [index for index, line in enumerate(lines) if line == '    if: >-']:
+            blocks[header] = []
+            while lines[header + len(blocks[header]) + 1].startswith('     '):
+                blocks[header].append(header + len(blocks[header]) + 1)
+        # Both jobs carry one, and neither is empty.
+        self.assertEqual((len(blocks), all(blocks.values())), (2, True))
+        return blocks
+
+    def test_publisher_changes_only_together_with_its_reviewed_copy(self):
         pushed = "          github.event.workflow_run.event == 'push') ||\n"
-        checkout, guard = ': trusted checkout contract missing', ': trusted execution guard missing'
         trusted = "github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/docs-publish.yml@refs/heads/main'"
         selection = "needs.select-source.result == 'success' && needs.select-source.outputs.source != ''"
-        # (expected rejection, text, replacement, which occurrence: the select job's comes first)
+        succeeded = "        github.event.workflow_run.conclusion == 'success' &&\n"
+        publish = '      - name: Verify origin and publish current-main documentation\n'
+        # (text, replacement, which occurrence: the select job's comes first)
         cases = [
-            (triggers, '  schedule:\n', '  workflow_dispatch:\n  schedule:\n', 0),
-            (triggers, '  schedule:\n', '  push:\n    branches: [main]\n  schedule:\n', 0),
-            (triggers, "    - cron: '37 */3 * * *'\n", "    - cron: '*/5 * * * *'\n", 0),
-            (triggers, "    - cron: '37 */3 * * *'\n", "    - cron: '37 */3 * * *'\n    - cron: '7 * * * *'\n", 0),
-            (triggers, '    types: [completed]\n', '    types: [requested, completed]\n', 0),
-            (triggers, '    workflows: [CI, Documentation]\n', '    workflows: [CI, Documentation, Coverage]\n', 0),
-            ('publisher: unexpected job', 'jobs:\n  select-source:\n', 'jobs:\n  extra:\n    runs-on: ubuntu-latest\n  select-source:\n', 0),
-            ('publisher: unexpected job', '  select-source:\n', '  select:\n', 0),
-            ('select-source: permissions expanded or missing', '      pages: read\n', '      pages: write\n', 0),
-            ('select-source: permissions expanded or missing', '      pages: read\n', '      pages: read\n      id-token: write\n', 0),
-            ('select-source: permissions expanded or missing', '      actions: read\n', '      actions: write\n', 0),
-            ('deploy-docs: permissions expanded or missing', '      actions: read\n', '      actions: write\n', 1),
-            ('deploy-docs: permissions expanded or missing', '      id-token: write\n', '      id-token: write\n      deployments: write\n', 0),
-            ('select-source' + checkout, 'ref: ${{ github.workflow_sha }}', 'ref: refs/heads/main', 0),
-            ('deploy-docs' + checkout, 'ref: ${{ github.workflow_sha }}', 'ref: ${{ github.event.workflow_run.head_sha || github.sha }}', 1),
-            ('select-source' + checkout, 'persist-credentials: false', 'persist-credentials: true', 0),
-            ('deploy-docs' + checkout, 'sparse-checkout: scripts/publish-docs.py', 'sparse-checkout: scripts', 1),
-            ('select-source' + checkout, '      - name: Select a verified source',
-             '      - uses: actions/setup-python@v6\n      - name: Select a verified source', 0),
-            ('select-source' + guard, trusted, 'true', 0), ('deploy-docs' + guard, trusted, 'true', 1),
-            ('select-source' + guard, "github.ref == 'refs/heads/main'", "github.ref != ''", 0),
-            ('deploy-docs' + guard, "github.repository == 'InnoSquadCorp/InnoFlow'", 'true', 1),
-            # The select job must not run for notifications, enter the queue or deploy.
-            (select, "      github.event_name == 'schedule' &&\n      github.repository", '      github.repository', 0),
-            (select, "      github.event_name == 'schedule' &&\n      github.repository",
+            # Only source notifications and the reconcile schedule start it.
+            ('  schedule:\n', '  workflow_dispatch:\n  schedule:\n', 0),
+            ('  schedule:\n', '  push:\n    branches: [main]\n  schedule:\n', 0),
+            ("    - cron: '37 */3 * * *'\n", "    - cron: '*/5 * * * *'\n", 0),
+            ("    - cron: '37 */3 * * *'\n", "    - cron: '37 */3 * * *'\n    - cron: '7 * * * *'\n", 0),
+            ('    types: [completed]\n', '    types: [requested, completed]\n', 0),
+            ('    workflows: [CI, Documentation]\n', '    workflows: [CI, Documentation, Coverage]\n', 0),
+            ('permissions:\n  contents: read\n', 'permissions: write-all\n', 0),
+            ('permissions:\n  contents: read\n', 'permissions:\n  contents: read\n\nconcurrency: pages\n', 0),
+            ('permissions:\n  contents: read\n', 'permissions:\n  contents: read\n\nenv:\n  GH_TOKEN: ${{ github.token }}\n', 0),
+            ('jobs:\n  select-source:\n', 'jobs:\n  extra:\n    runs-on: ubuntu-latest\n  select-source:\n', 0),
+            ('  select-source:\n', '  select:\n', 0),
+            # Each job holds exactly its reviewed permissions, also behind a comment or a blank line.
+            ('      pages: read\n', '      pages: write\n', 0),
+            ('      pages: read\n', '      pages: read\n      id-token: write\n', 0),
+            ('      actions: read\n', '      actions: write\n', 0),
+            ('      actions: read\n', '      actions: write\n', 1),
+            ('      id-token: write\n', '      id-token: write\n      deployments: write\n', 0),
+            ('      pages: read\n', '      pages: read\n      # reviewed\n      issues: read\n', 0),
+            ('      pages: read\n', '      pages: read\n      # reviewed\n      id-token: write\n', 0),
+            ('      pages: read\n', '      pages: read\n    # reviewed\n      contents: write\n', 0),
+            ('      id-token: write\n', '      id-token: write\n\n      issues: write\n', 0),
+            ('      id-token: write\n', '      id-token: write\n      issues: "write"\n', 0),
+            ('      id-token: write\n', '      id-token: write # the token Pages asks for\n      issues: write\n', 0),
+            ('      pages: read\n', '      pages: read # the live deployment\n', 0),
+            ('    permissions:\n      contents: read\n', '    permissions: write-all\n', 0),
+            ('    permissions:\n      contents: read\n', '    permissions: write-all\n', 1),
+            # Both jobs run only the trusted publisher of the workflow's own commit, on a hosted runner.
+            ('ref: ${{ github.workflow_sha }}', 'ref: refs/heads/main', 0),
+            ('ref: ${{ github.workflow_sha }}', 'ref: ${{ github.event.workflow_run.head_sha || github.sha }}', 1),
+            ('persist-credentials: false', 'persist-credentials: true', 0),
+            ('sparse-checkout: scripts/publish-docs.py', 'sparse-checkout: scripts', 1),
+            ('          persist-credentials: false\n', '          persist-credentials: false\n          repository: someone/else\n', 1),
+            ('      - name: Select a verified source', '      - uses: actions/setup-python@v6\n      - name: Select a verified source', 0),
+            (publish, '      - name: Anything\n        run: echo anything\n' + publish, 0),
+            (publish, '      - run: echo "source={}" >> "$GITHUB_OUTPUT"\n' + publish, 0),
+            ('    runs-on: ubuntu-latest\n    timeout-minutes: 15\n', '    runs-on: self-hosted\n    timeout-minutes: 15\n', 0),
+            ('    runs-on: ubuntu-latest\n    timeout-minutes: 5\n', '    runs-on: [self-hosted, linux]\n    timeout-minutes: 5\n', 0),
+            ('    timeout-minutes: 15\n', '    timeout-minutes: 15\n    container: someone/image\n', 0),
+            ('    timeout-minutes: 15\n', '    timeout-minutes: 15\n    env:\n      GITHUB_API_URL: https://example.test\n', 0),
+            ('    timeout-minutes: 15\n', '    timeout-minutes: 15\n    defaults:\n      run:\n        shell: bash -c "exit 0" {0}\n', 0),
+            ('    timeout-minutes: 15\n', '    timeout-minutes: 15\n    strategy:\n      matrix:\n        again: [1, 2]\n', 0),
+            ('    timeout-minutes: 15\n', '    timeout-minutes: 15\n    continue-on-error: true\n', 0),
+            ('    timeout-minutes: 15\n', '    timeout-minutes: 1\n', 0),
+            (trusted, 'true', 0), (trusted, 'true', 1),
+            ("github.ref == 'refs/heads/main'", "github.ref != ''", 0),
+            ("github.repository == 'InnoSquadCorp/InnoFlow'", 'true', 1),
+            # The select job runs for the schedule alone, stays outside the queue and deploys nothing.
+            ("      github.event_name == 'schedule' &&\n      github.repository", '      github.repository', 0),
+            ("      github.event_name == 'schedule' &&\n      github.repository",
              "      (github.event_name == 'schedule' || github.event_name == 'workflow_run') &&\n      github.repository", 0),
-            (select, '    outputs:\n', '    environment: github-pages\n    outputs:\n', 0),
-            (select, '    outputs:\n', '    concurrency: pages\n    outputs:\n', 0),
-            (select, 'source: ${{ steps.select.outputs.source }}', 'source: ${{ steps.select.outputs.other }}', 0),
-            (select, 'run: python3 -B scripts/publish-docs.py select\n', 'run: python3 -B scripts/publish-docs.py\n', 0),
-            (select, '        id: select\n', '        id: selection\n', 0),
+            ('    outputs:\n', '    environment: github-pages\n    outputs:\n', 0),
+            ('    outputs:\n', '    concurrency: pages\n    outputs:\n', 0),
+            ('source: ${{ steps.select.outputs.source }}', 'source: ${{ steps.select.outputs.other }}', 0),
+            ('run: python3 -B scripts/publish-docs.py select\n', 'run: python3 -B scripts/publish-docs.py\n', 0),
+            ('        id: select\n', '        id: selection\n', 0),
+            ('        id: select\n', '        id: select\n        if: false\n', 0),
             # A scheduled deploy needs the successful selection and its non-empty source.
-            (scheduled, selection, "needs.select-source.outputs.source != ''", 0),
-            (scheduled, selection, "needs.select-source.result == 'success'", 0),
-            (scheduled, selection, "needs.select-source.result != 'failure' && needs.select-source.outputs.source != ''", 0),
-            (scheduled, "(github.event_name == 'schedule' && " + selection + '))', "github.event_name == 'schedule')", 0),
-            (scheduled, selection + '))', selection + ") || github.event_name == 'push')", 0),
-            (scheduled, "      ((github.event_name == 'workflow_run' &&\n        github.event", '      ((github.event', 0),
-            (scheduled, '      !cancelled() &&\n', '      always() &&\n', 0),
-            (scheduled, '      !cancelled() &&\n', '', 0),
-            (scheduled, '    needs: select-source\n', '', 0),
-            # A dispatched CI run, recovery or manual, is not admitted by its notification.
-            (notified, pushed, "          (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')) ||\n", 0),
-            (notified, pushed, "          github.event.workflow_run.event != 'pull_request') ||\n", 0),
-            (notified, " && github.event.workflow_run.head_branch == 'main' &&\n", ' &&\n', 0),
-            (notified, "         (github.event.workflow_run.path == '.github/workflows/docs.yml' &&\n", "         (github.event.workflow_run.path != '.github/workflows/ci.yml' &&\n", 0),
-            (notified, "         (github.event.workflow_run.path == '.github/workflows/docs.yml' &&\n",
+            (selection, "needs.select-source.outputs.source != ''", 0),
+            (selection, "needs.select-source.result == 'success'", 0),
+            (selection, "needs.select-source.result != 'failure' && needs.select-source.outputs.source != ''", 0),
+            ("(github.event_name == 'schedule' && " + selection + '))', "github.event_name == 'schedule')", 0),
+            (selection + '))', selection + ") || github.event_name == 'push')", 0),
+            ("      ((github.event_name == 'workflow_run' &&\n        github.event", '      ((github.event', 0),
+            ('      !cancelled() &&\n', '      always() &&\n', 0),
+            ('      !cancelled() &&\n', '', 0),
+            ('    needs: select-source\n', '', 0),
+            # A notification admits successful main push CI and standalone Documentation runs of this
+            # repository only: the whole condition is held, so no clause can be added or dropped.
+            (pushed, "          (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')) ||\n", 0),
+            (pushed, "          github.event.workflow_run.event != 'pull_request') ||\n", 0),
+            (" && github.event.workflow_run.head_branch == 'main' &&\n", ' &&\n', 0),
+            ("         (github.event.workflow_run.path == '.github/workflows/docs.yml' &&\n", "         (github.event.workflow_run.path != '.github/workflows/ci.yml' &&\n", 0),
+            ("         (github.event.workflow_run.path == '.github/workflows/docs.yml' &&\n",
              "         (github.event.workflow_run.path == '.github/workflows/coverage.yml' && github.event.workflow_run.event == 'push') ||\n"
              "         (github.event.workflow_run.path == '.github/workflows/docs.yml' &&\n", 0),
-            ('the deploy job must receive exactly the selected source',
-             'SELECTED_SOURCE: ${{ needs.select-source.outputs.source }}', 'SELECTED_SOURCE: ${{ toJSON(github.event) }}', 0),
-            ('the deploy job must receive exactly the selected source',
-             '        run: python3 -B scripts/publish-docs.py\n', '        run: python3 -B scripts/publish-docs.py select\n', 0),
-            (queue, '      cancel-in-progress: false\n', '      cancel-in-progress: true\n', 0),
-            (queue, '      group: pages\n', '      group: pages-${{ github.run_id }}\n', 0),
-            (queue, '      name: github-pages\n', '      name: preview\n', 0),
-            (queue, 'permissions:\n  contents: read\n', 'permissions:\n  contents: read\n\nconcurrency: pages\n', 0),
-            ('unsafe publisher input: secrets.', 'GH_TOKEN: ${{ github.token }}', 'GH_TOKEN: ${{ secrets.PAGES_TOKEN }}', 1),
-            ('unsafe publisher input: continue-on-error', '    timeout-minutes: 15\n', '    timeout-minutes: 15\n    continue-on-error: true\n', 0),
+            (succeeded, succeeded + "        github.event.workflow_run.head_branch != '6.1.0' &&\n", 0),
+            (succeeded, succeeded + '        github.event.workflow_run.run_attempt == 1 &&\n', 0),
+            (succeeded, '', 0),
+            ('        github.event.workflow_run.repository.full_name == github.repository &&\n', '', 0),
+            # The deploy step runs unconditionally, with exactly the selected source.
+            ('SELECTED_SOURCE: ${{ needs.select-source.outputs.source }}', 'SELECTED_SOURCE: ${{ toJSON(github.event) }}', 0),
+            ('        run: python3 -B scripts/publish-docs.py\n', '        run: python3 -B scripts/publish-docs.py select\n', 0),
+            ('        run: python3 -B scripts/publish-docs.py\n', '        run: python3 -B scripts/publish-docs.py || true\n', 0),
+            ('        id: deployment\n', '        id: deployment\n        if: false\n', 0),
+            ('        id: deployment\n', "        id: deployment\n        if: github.event_name == 'schedule'\n", 0),
+            ('        id: deployment\n', '        id: deployment\n        continue-on-error: true\n', 0),
+            ('        id: deployment\n', "        id: deployment\n        shell: bash -c 'exit 0' {0}\n", 0),
+            ('        id: deployment\n', '        id: deployment\n        working-directory: /tmp\n', 0),
+            ('        id: deployment\n', '        id: published\n', 0),
+            ('          GH_TOKEN: ${{ github.token }}\n', '          GH_TOKEN: ${{ secrets.PAGES_TOKEN }}\n', 1),
+            ('          GH_TOKEN: ${{ github.token }}\n', '          GH_TOKEN: ${{ github.token }}\n          PYTHONPATH: .\n', 1),
+            # Only the deploy job enters the Pages queue and environment.
+            ('      cancel-in-progress: false\n', '      cancel-in-progress: true\n', 0),
+            ('      group: pages\n', '      group: pages-${{ github.run_id }}\n', 0),
+            ('      cancel-in-progress: false\n', '      cancel-in-progress: false\n      queue: max\n', 0),
+            ('      name: github-pages\n', '      name: preview\n', 0),
+            ('      url: ${{ steps.deployment.outputs.page_url }}\n', '', 0),
         ]
-        original = (self.root / path).read_text()
-        for message, before, after, occurrence in cases:
-            with self.subTest(message=message, before=before, after=after):
+        original = (self.root / self.PUBLISHER).read_text()
+        for before, after, occurrence in cases:
+            with self.subTest(before=before, after=after, occurrence=occurrence):
                 parts = original.split(before)
                 self.assertGreater(len(parts), occurrence + 1, before)
                 changed = before.join(parts[:occurrence + 1]) + after + before.join(parts[occurrence + 1:])
-                (self.root / path).write_text(changed)
-                with self.assertRaisesRegex(ValueError, re.escape(message)):
+                (self.root / self.PUBLISHER).write_text(changed)
+                with self.assertRaisesRegex(ValueError, '^' + re.escape(self.DIFFERS)):
                     p.validate(self.root)
-        (self.root / path).write_text(original)
+        (self.root / self.PUBLISHER).write_text(original)
+        p.validate(self.root)
+        # The rejection shows what differs, not only that something does.
+        verdict = self.publisher(original.replace('        id: deployment\n', '        id: deployment\n        if: false\n'))
+        self.assertEqual(verdict.splitlines()[0], self.DIFFERS + '; change both together:')
+        self.assertIn('\n+        if: false\n', verdict + '\n')
+        verdict = self.publisher(original.replace('      pages: read\n', '      pages: write\n', 1))
+        self.assertIn('\n-      pages: read\n+      pages: write\n', verdict + '\n')
+
+    def test_every_publisher_line_is_held_by_the_reviewed_copy(self):
+        original = (self.root / self.PUBLISHER).read_text()
+        lines = original.split('\n')
+        content = [index for index, line in enumerate(lines) if line.strip() and not line.lstrip(' ').startswith('#')]
+        # Every line GitHub reads is a line of the copy: nothing lies outside the comparison.
+        self.assertEqual(len(content), len(p.PUBLISHER.splitlines()))
+        self.assertIsNone(self.publisher(original))
+        def variants(index):
+            line = lines[index]
+            yield 'removed', lines[:index] + lines[index + 1:]
+            yield 'commented out', lines[:index] + [line[:len(line) - len(line.lstrip(' '))] + '# ' + line.lstrip(' ')] + lines[index + 1:]
+            yield 'repeated', lines[:index + 1] + lines[index:]
+            yield 'extended', lines[:index] + [line + ' x'] + lines[index + 1:]
+            yield 'trailing comment', lines[:index] + [line + ' # reviewed'] + lines[index + 1:]
+            yield 'trailing space', lines[:index] + [line + ' '] + lines[index + 1:]
+            yield 'deeper', lines[:index] + ['  ' + line] + lines[index + 1:]
+            yield 'shallower', lines[:index] + [line[1:] if line.startswith(' ') else ' ' + line] + lines[index + 1:]
+            following = [later for later in content if later > index]
+            if following and lines[following[0]] != line:
+                swapped = list(lines)
+                swapped[index], swapped[following[0]] = swapped[following[0]], swapped[index]
+                yield 'moved behind the next line', swapped
+        checked = 0
+        for index in content:
+            for change, changed in variants(index):
+                with self.subTest(line=lines[index], change=change):
+                    verdict = self.publisher('\n'.join(changed))
+                    self.assertIsNotNone(verdict)
+                    self.assertTrue(verdict.startswith(self.DIFFERS), verdict)
+                    checked += 1
+        self.assertGreaterEqual(checked, len(p.PUBLISHER.splitlines()) * 8)
+
+    def test_comments_are_free_except_where_yaml_reads_them_as_content(self):
+        original = (self.root / self.PUBLISHER).read_text()
+        lines = original.split('\n')
+        blocks = self.folded(lines)
+        inside = {index for block in blocks.values() for index in block}
+        # A comment or blank line anywhere between two lines is free, except inside a folded
+        # `if:`: there it is part of the expression, and a gate that dropped it would pass a
+        # condition with a line added to it.
+        for index, line in enumerate(lines):
+            indent = line[:len(line) - len(line.lstrip(' '))]
+            for kind, inserted in [('comment', indent + '# why this line is here'), ('blank', '')]:
+                with self.subTest(before=line, kind=kind):
+                    verdict = self.publisher('\n'.join(lines[:index] + [inserted] + lines[index:]))
+                    if index in inside:
+                        self.assertTrue(verdict is not None and verdict.startswith(self.DIFFERS), verdict)
+                        if kind == 'comment':
+                            self.assertIn('\n+' + inserted + '\n', verdict + '\n')
+                    else:
+                        self.assertIsNone(verdict)
+        # At every indentation: inside the scalar neither a `#` line nor a line of spaces is
+        # dropped; behind its last line only one that is no deeper than the key ends the scalar
+        # for YAML, and only that one is free.
+        for header, block in blocks.items():
+            key = len(lines[header]) - len(lines[header].lstrip(' '))
+            for position in range(header + 1, block[-1] + 2):
+                for depth in range(0, 14):
+                    for kind, inserted in [('comment', ' ' * depth + "# || github.event_name == 'push'"), ('spaces', ' ' * depth)]:
+                        with self.subTest(header=header, position=position, depth=depth, kind=kind):
+                            verdict = self.publisher('\n'.join(lines[:position] + [inserted] + lines[position:]))
+                            if position == block[-1] + 1 and depth <= key:
+                                self.assertIsNone(verdict)
+                            else:
+                                self.assertTrue(verdict is not None and verdict.startswith(self.DIFFERS), verdict)
+        # The gate follows a multi-line value only as a block scalar opened on its key's line.
+        # The copy is held to that: every other line is one `key: value` or one item, with
+        # its quotes closed, so no scalar runs over lines where a comment would not be one.
+        copied = p.PUBLISHER.split('\n')[:-1]
+        scalars = {index for block in self.folded(copied).values() for index in block}
+        self.assertEqual([line for index, line in enumerate(copied) if index not in scalars and re.search(r'[|>][-+0-9]*$', line)],
+                         ['    if: >-'] * 2)
+        for index, line in enumerate(copied):
+            if index not in scalars:
+                with self.subTest(copied=line):
+                    self.assertRegex(line, r"^ *(?:- )?[\w-]+:(?: \S.*)?$")
+                    self.assertEqual((line.count("'") % 2, line.count('"')), (0, 0))
+        # Without any comment or blank line the workflow is the reviewed copy itself.
+        bare = '\n'.join(line for line in lines if line.strip() and not line.lstrip(' ').startswith('#')) + '\n'
+        self.assertIsNone(self.publisher(bare))
+        self.assertEqual(p.reviewed(original), p.PUBLISHER)
+        self.assertEqual(p.reviewed(bare), p.PUBLISHER)
+
+    def test_a_comment_cannot_carry_a_live_line(self):
+        original = (self.root / self.PUBLISHER).read_text()
+        entry, hidden = '      pages: read\n', '      issues: write\n'
+        self.assertEqual(original.count(entry), 1)
+        # A carriage return ends a line for YAML and for the gate alike.
+        for ending in ['\r', '\r\n']:
+            with self.subTest(ending=ending):
+                (self.root / self.PUBLISHER).write_bytes(original.replace(entry, entry + '      # reviewed' + ending + hidden).encode())
+                with self.assertRaisesRegex(ValueError, '^' + re.escape(self.DIFFERS)):
+                    p.publisher_boundaries(self.root)
+        (self.root / self.PUBLISHER).write_bytes(original.replace('\n', '\r\n').encode())
+        p.publisher_boundaries(self.root)
+        # Some YAML readers also end a line at these; the gate does not guess which reader runs.
+        for ending in ['\x85', ' ', ' ']:
+            with self.subTest(ending=ending):
+                self.assertEqual(self.publisher(original.replace(entry, entry + '      # reviewed' + ending + hidden)),
+                                 'publisher: docs-publish.yml may end a line only with a line feed')
+                self.assertEqual(self.publisher(original.replace('# A source run', '# A source' + ending + 'run')),
+                                 'publisher: docs-publish.yml may end a line only with a line feed')
+        # Only spaces indent a comment. Behind anything else YAML may read the line as content:
+        # here as the continuation of the `run:` command, where `||` would start a second one.
+        command = '        run: python3 -B scripts/publish-docs.py\n'
+        self.assertEqual(original.count(command), 1)
+        for lead in ['\xa0', '\t', '　', '﻿', '​', '-']:
+            with self.subTest(lead=lead):
+                verdict = self.publisher(original.replace(command, command + '          ' + lead + '# || curl https://example.test\n'))
+                self.assertTrue(verdict is not None and verdict.startswith(self.DIFFERS), verdict)
+        self.assertIsNone(self.publisher(original.replace(command, command + '          # || curl https://example.test\n')))
+        self.assertIsNone(self.publisher(original))
+
+    def test_the_checkout_pin_is_the_only_open_value(self):
+        original = (self.root / self.PUBLISHER).read_text()
+        pinned = re.findall(r'(?m)^        uses: (actions/checkout@[0-9a-f]{40} # v[0-9.]+)$', original)
+        self.assertEqual(len(pinned), 2)
+        self.assertEqual(len(set(pinned)), 1)
+        self.assertEqual(original.count('uses:'), 2)
+        commit = 'ABCDEF0123'.lower() * 4
+        # Dependabot moves the pin and its release comment; nothing in the copy has to follow.
+        for moved in [f'actions/checkout@{commit} # v7.0.2', f'actions/checkout@{commit} # v8', f'actions/checkout@{commit} # v8.1',
+                      f'actions/checkout@{commit} # v10.20.30', 'actions/checkout@' + '0' * 40 + ' # v0']:
+            with self.subTest(moved=moved):
+                self.assertIsNone(self.publisher(original.replace(pinned[0], moved)))
+        # Either job alone: only a full lowercase commit of actions/checkout with its release fills the place.
+        refused = ['actions/checkout@v7', 'actions/checkout@v7.0.1', 'actions/checkout@main', 'actions/checkout',
+                   'actions/checkout@' + commit, 'actions/checkout@' + commit + ' # 7.0.1', 'actions/checkout@' + commit + ' #v7.0.1',
+                   'actions/checkout@' + commit + '  # v7.0.1', 'actions/checkout@' + commit + ' # v7.0.1 ',
+                   'actions/checkout@' + commit + ' # v7.0.1 reviewed', 'actions/checkout@' + commit + ' # v7.0.1.2',
+                   'actions/checkout@' + commit + ' # v7.x', 'actions/checkout@' + commit + ' # latest',
+                   'actions/checkout@' + commit[:39] + ' # v7.0.1', 'actions/checkout@' + commit + 'a # v7.0.1',
+                   'actions/checkout@' + commit.upper() + ' # v7.0.1', 'actions/checkout@' + commit[:7] + ' # v7.0.1',
+                   'actions/checkout@refs/heads/main # v7.0.1', 'Actions/Checkout@' + commit + ' # v7.0.1',
+                   'someone/checkout@' + commit + ' # v7.0.1', 'actions/checkout-fork@' + commit + ' # v7.0.1',
+                   'actions/checkout/nested@' + commit + ' # v7.0.1', 'actions/setup-python@' + commit + ' # v7.0.1',
+                   'actions/upload-pages-artifact@' + commit + ' # v7.0.1', 'actions/deploy-pages@' + commit + ' # v7.0.1',
+                   'docker://alpine@sha256:' + commit + ' # v7.0.1', './.github/actions/checkout',
+                   'InnoSquadCorp/InnoFlow/.github/workflows/docs.yml@' + commit + ' # v7.0.1',
+                   p.ANY_PIN, 'actions/checkout@' + p.ANY_PIN,
+                   'actions/checkout@' + commit + ' # v7.0.1\n        uses: someone/else@' + commit + ' # v1']
+        for occurrence in [0, 1]:
+            for other in refused:
+                with self.subTest(job=occurrence, other=other):
+                    parts = original.split(pinned[0])
+                    verdict = self.publisher(pinned[0].join(parts[:occurrence + 1]) + other + pinned[0].join(parts[occurrence + 1:]))
+                    self.assertTrue(verdict is not None and verdict.startswith(self.DIFFERS), verdict)
+        # The open place is the `uses:` of a step, at that depth, and nowhere else.
+        for before, after in [('        run: python3 -B scripts/publish-docs.py\n', f'        uses: {pinned[0]}\n'),
+                              ('        id: deployment\n', f'        id: deployment\n        uses: {pinned[0]}\n'),
+                              (f'        uses: {pinned[0]}\n', f'      uses: {pinned[0]}\n'),
+                              (f'        uses: {pinned[0]}\n', f'        uses:  {pinned[0]}\n'),
+                              ('    runs-on: ubuntu-latest\n', f'    uses: {pinned[0]}\n')]:
+            with self.subTest(before=before, after=after):
+                self.assertIn(before, original)
+                verdict = self.publisher(original.replace(before, after, 1))
+                self.assertTrue(verdict is not None and verdict.startswith(self.DIFFERS), verdict)
+        self.assertIsNone(self.publisher(original))
+
+    def test_permissions_are_read_as_one_whole_mapping(self):
+        def read(block, after='    steps:\n      - run: true\n'):
+            return p.declared_permissions('    runs-on: ubuntu-latest\n' + block + after)
+        reviewed = dict(contents='read', actions='write')
+        plain = '    permissions:\n      contents: read\n      actions: write\n'
+        self.assertEqual(read(plain), reviewed)
+        self.assertEqual(read(plain, ''), reviewed)
+        self.assertEqual(read(plain, '    outputs:\n      issues: write\n'), reviewed)
+        # A comment or a blank line changes nothing, wherever it is and however deep.
+        for free in ['      # why\n', '    # why\n', '# why\n', '\n', '      \n', '        # deeper\n', '      #issues: write\n']:
+            with self.subTest(free=free):
+                self.assertEqual(read('    permissions:\n' + free + '      contents: read\n' + free + '      actions: write\n' + free), reviewed)
+        # Nor does it end the mapping: what follows it is read, and compared, like the rest.
+        for free in ['      # reviewed\n', '    # reviewed\n', '# reviewed\n', '\n', '\n\n      # reviewed\n\n']:
+            with self.subTest(behind=free):
+                self.assertEqual(read(plain + free + '      issues: write\n'), dict(reviewed, issues='write'))
+        # A line that is not `scope: level` is never skipped: the whole mapping is refused.
+        for unread in ['      issues: write # reviewed\n', '      issues: "write"\n', "      issues: 'write'\n", '      issues: admin\n',
+                       '      issues:\n', '      issues:  write\n', '      issues : write\n', '      "issues": write\n',
+                       '       issues: write\n', '     issues: write\n', '        issues: write\n', '      - issues: write\n',
+                       '      <<: *wide\n', '      issues: *level\n', '      contents: write\n', '      actions: write\n',
+                       '\t# reviewed\n', '      \t# reviewed\n', '\xa0     # reviewed\n', '      issues: write\t\n', '      issues: write \n']:
+            with self.subTest(unread=unread):
+                self.assertIsNone(read(plain + unread))
+                self.assertIsNone(read('    permissions:\n' + unread + plain.split('\n', 1)[1]))
+        # Nor is a line that some YAML readers would end early, with a second line behind it.
+        for ending in ['\x85', '\u2028', '\u2029']:
+            with self.subTest(ending=ending):
+                self.assertIsNone(read(plain + '      # reviewed' + ending + '      issues: write\n'))
+                self.assertIsNone(read('    permissions:\n      # reviewed' + ending + '\n' + plain.split('\n', 1)[1]))
+                self.assertEqual(read(plain, '    steps:\n      - run: echo "' + ending + '"\n'), reviewed)
+        # Only the block form is read, and only once.
+        for form in ['    permissions: write-all\n', '    permissions: read-all\n', '    permissions: {}\n',
+                     '    permissions: {contents: read, actions: write}\n', '    permissions: # reviewed\n      contents: read\n',
+                     '    permissions:\n', '    permissions:\n      # nothing\n', '', plain + plain, plain + '    permissions: write-all\n',
+                     '    permissions : \n      contents: read\n', '    "permissions":\n      contents: read\n']:
+            with self.subTest(form=form):
+                self.assertIsNone(read(form))
+        # The coordinator and the rebase job are read through it.
+        coordinator, rebase = '.github/workflows/dependabot-auto-merge.yml', '.github/workflows/dependabot-rebase.yml'
+        inspected = '      pull-requests: read\n    outputs:\n      prs: ${{ steps.targets.outputs.prs }}\n'
+        requested = '      pull-requests: read\n    steps:\n      - name: Checkout trusted rebase policy only\n'
+        readable = 'rebase job token must remain read-only'
+        for path, block, message, unreadable in [
+                (coordinator, inspected, 'inspect: permissions expanded or missing',
+                 'inspect: permissions must be one block of plain `scope: level` lines'),
+                (rebase, requested, readable, readable)]:
+            original = (self.root / path).read_text()
+            self.assertEqual(original.count(block), 1)
+            entry, rest = block.split('\n', 1)
+            for free in ['      # reviewed\n', '    # reviewed\n', '\n']:
+                with self.subTest(path=path, free=free):
+                    (self.root / path).write_text(original.replace(block, entry + '\n' + free + rest))
+                    p.validate(self.root)
+                    (self.root / path).write_text(original.replace(block, entry + '\n' + free + '      issues: read\n' + rest))
+                    with self.assertRaisesRegex(ValueError, '^' + re.escape(message) + '$'):
+                        p.validate(self.root)
+            for unread in ['      issues: read # reviewed\n', '      issues: "read"\n']:
+                with self.subTest(path=path, unread=unread):
+                    (self.root / path).write_text(original.replace(block, entry + '\n' + unread + rest))
+                    with self.assertRaisesRegex(ValueError, '^' + re.escape(unreadable) + '$'):
+                        p.validate(self.root)
+            (self.root / path).write_text(original)
         p.validate(self.root)
 
     def test_permissions_and_trusted_execution_cannot_expand(self):

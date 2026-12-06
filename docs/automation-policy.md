@@ -132,11 +132,22 @@ reconcile alone, because only its title tells it from a manual dispatch, which t
 publisher always refuses and which must not displace a deployment waiting in the Pages
 queue. An unprovable source is logged with a warning and does not fail the run: no
 schedule can restore an artifact after its three-day retention, and the next verified
-main run or a manual `Documentation` run on main publishes. A green scheduled run
-therefore means that nothing verifiable was left to publish, not that the site shows
-current main. `scripts/check-public-operations.py` pins the triggers, both jobs'
-permissions and both admissions; no scheduled publication has been observed in
-production before this workflow runs from main.
+main run or a manual `Documentation` run on main publishes. A green scheduled run is
+therefore no statement about the site. It speaks for the commit that was main when its
+select job read the ref: that commit was already live, had no successful source run
+yet, was published by the run, or went live while the deploy job waited in the queue.
+With the warning it means that none of the newest `CANDIDATES` successful source runs
+of that commit could be proven. When the commit has more such runs, the warning counts
+the older ones the job did not read: a provable run can remain among them, and the
+same selection repeats until a newer source exists. The manual `Documentation` run is
+such a source: its own notification publishes it, and a later selection would prove it
+first. A commit that becomes main after the selection is not that run's to publish:
+its own notification or the next scheduled run does that.
+`scripts/check-public-operations.py` holds the publisher workflow as reviewed and
+compares every line outside comments with it, the checkout pin aside, so a trigger,
+permission, condition, step or runner changes only together with that copy; no
+scheduled publication has been observed in production before this workflow runs from
+main.
 
 The Pages publisher accepts only `succeed` as completion and preserves its bounded
 polling, API-error budget and cancellation behavior. The official REST response

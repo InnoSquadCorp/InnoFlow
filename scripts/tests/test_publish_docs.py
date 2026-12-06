@@ -223,6 +223,8 @@ class Transcript:
             if isinstance(value, Exception): raise value
             if not isinstance(value, dict): value = dict(status=value)
         else: raise AssertionError('Unexpected read ' + route)
+        # A ref set to an error is a read the API refuses.
+        if isinstance(value, Exception): raise value
         return copy.deepcopy(value)
 
     def pages(self, route, key):
@@ -256,6 +258,11 @@ class Transcript:
         if self.fail_create: raise OSError('ambiguous create response')
         assert route == p.route('pages/deployments')
         return copy.deepcopy(self.deployment)
+
+
+def refusal(code, suffix='git/ref/tags/6.0.0'):
+    """The error the real client raises for an API answer with this status."""
+    return p.urllib.error.HTTPError('https://api.github.com/' + p.route(suffix), code, 'refused', {}, None)
 
 
 MAIN_PUSH = dict()
@@ -532,6 +539,19 @@ class PublisherProofTests(unittest.TestCase):
         self.reject(stale, lambda a: a.main['object'].update(sha=OLD))
         self.reject('tag moved or did not resolve to source SHA', lambda a: a.tag['object'].update(sha=OLD), **TAG_PUSH)
         self.reject(stale, lambda a: a.main['object'].update(sha=OLD), **TAG_PUSH)
+        # A deleted tag refuses its run by name. No other failure of that read is an answer
+        # about the tag, and a missing main is never one about the source.
+        self.reject('source tag no longer exists', lambda a: setattr(a, 'tag', refusal(404)), **TAG_PUSH)
+        for code in [401, 403, 409, 429, 500, 503]:
+            with self.subTest(code=code):
+                self.reject(p.urllib.error.HTTPError, lambda a, code=code: setattr(a, 'tag', refusal(code)), **TAG_PUSH)
+        self.reject(p.urllib.error.URLError, lambda a: setattr(a, 'tag', p.urllib.error.URLError('timed out')), **TAG_PUSH)
+        for source in [MAIN_PUSH, TAG_PUSH]:
+            with self.subTest(source=source):
+                self.reject(p.urllib.error.HTTPError, lambda a: setattr(a, 'main', refusal(404, 'git/ref/heads/main')), **source)
+        self.reject(p.urllib.error.HTTPError,
+                    lambda a: (a.tag['object'].update(type='tag', sha=OLD), setattr(a, 'tag_object', refusal(404, 'git/tags/' + OLD))),
+                    **TAG_PUSH)
         self.reject(branch_push, name='Documentation')
         self.reject(branch_push, name='Documentation', ref='refs/tags/v6.0.0')
         # docs.yml uploads nothing for a manual run on another branch, and the publisher
@@ -972,14 +992,88 @@ class ScheduledReconcileTests(unittest.TestCase):
 
     def test_only_the_newest_candidates_are_proven(self):
         manual = [Transcript(event='workflow_dispatch', run=RUN + number) for number in range(1, p.CANDIDATES + 2)]
+        marker = 'unverified main CI dispatch marker'
+        def unread(count):
+            return (f'::warning::Current main {HEAD} is not published and none of its {p.CANDIDATES} newest successful source runs '
+                    f'({count} older not examined) can be verified. Run the Documentation workflow on main to publish it')
+        # A verified run behind the bound is not read, and the warning does not claim it was:
+        # the same selection repeats until a newer source exists.
         api = Transcript().also(*manual)
-        selected, log = self.selected(api)
-        self.assertIsNone(selected)
-        self.assertEqual(log, [self.refused(run.id, 'unverified main CI dispatch marker') for run in reversed(manual[1:])] +
-                         ['2 older successful source runs were not examined', self.UNPROVEN])
-        self.assertNotIn(p.route(f'actions/runs/{RUN}'), api.reads)
+        for _ in range(2):
+            selected, log = self.selected(api)
+            self.assertIsNone(selected)
+            self.assertEqual(log, [self.refused(run.id, marker) for run in reversed(manual[1:])] + [unread(2)])
+            self.assertNotIn(p.route(f'actions/runs/{RUN}'), api.reads)
+            self.assertNotIn(p.route(f'actions/runs/{RUN + 1}'), api.reads)
+        api = Transcript().also(*manual[:p.CANDIDATES])
+        self.assertEqual(self.selected(api), (None, [self.refused(run.id, marker) for run in reversed(manual[:p.CANDIDATES])] + [unread(1)]))
+        # Within the bound every run was read, and the warning says so.
+        api = Transcript(event='workflow_dispatch').also(*manual[:p.CANDIDATES - 1])
+        self.assertEqual(self.selected(api), (None, [self.refused(run.id, marker) for run in reversed(manual[:p.CANDIDATES - 1])] +
+                                              [self.refused(RUN, marker), self.UNPROVEN]))
         api = Transcript().also(*manual[:p.CANDIDATES - 1])
         self.assertEqual(self.selected(api)[0]['id'], RUN)
+        # The manual `Documentation` run the warning asks for is the newest candidate, and is proven first.
+        api = Transcript().also(*manual, Transcript(run=RUN + 40, **MANUAL_DOCS[0]))
+        selected, log = self.selected(api)
+        self.assertEqual((selected['id'], log), (RUN + 40, [self.chosen('docs.yml', RUN + 40)]))
+
+    def test_a_deleted_tag_refuses_its_run_and_the_selection_goes_on(self):
+        # Regression: the tag lookup of the newest candidate answered 404, which ended the whole
+        # selection, and would again at every schedule while that run stayed the newest.
+        def tagged_then_pushed():
+            return [Transcript().also(Transcript(run=RUN + 6, **TAG_PUSH)), Transcript(run=RUN + 6, **TAG_PUSH).also(Transcript())]
+        for api in tagged_then_pushed():
+            self.assertEqual(self.selected(api)[0]['id'], RUN + 6)  # The tag exists: its run is the newest verified source.
+        for api in tagged_then_pushed():
+            api.tag = refusal(404)
+            selected, log = self.selected(api)
+            self.assertEqual((selected['id'], selected['path']), (RUN, p.CI_PATH))
+            self.assertEqual(log, [self.refused(RUN + 6, 'source tag no longer exists'), self.chosen('ci.yml')])
+            self.assertEqual(self.deploy(api, selected), (api.page['html_url'], True))
+            self.assertEqual([data['artifact_id'] for _, data in api.mutations], [api.source(RUN).artifact['id']])
+        api = Transcript(**TAG_PUSH)
+        api.tag = refusal(404)
+        self.assertEqual(self.selected(api), (None, [self.refused(RUN, 'source tag no longer exists'), self.UNPROVEN]))
+        # A refused or failed lookup says nothing about the tag: the selection fails, as before,
+        # and reads no further candidate on a guess.
+        for failure in [refusal(401), refusal(403), refusal(409), refusal(429), refusal(500), refusal(503),
+                        p.urllib.error.URLError('timed out')]:
+            for api in tagged_then_pushed():
+                with self.subTest(failure=failure):
+                    api.tag = failure
+                    with self.assertRaises(p.urllib.error.URLError) as raised:
+                        p.select(api, CONTEXT)
+                    self.assertIs(raised.exception, failure)
+                    self.assertNotIn(p.route(f'actions/runs/{RUN}'), api.reads)
+                    self.assertEqual(api.mutations, [])
+        # Only the tag lookup is read that way: a missing main or run is a failure of the selection.
+        for api in tagged_then_pushed():
+            api.main = refusal(404, 'git/ref/heads/main')
+            with self.assertRaises(p.urllib.error.HTTPError):
+                p.select(api, CONTEXT)
+        # The deploy job reads the tag again: deleted after the selection, it publishes nothing.
+        api = Transcript(**TAG_PUSH)
+        selected, _ = self.selected(api)
+        api.tag = refusal(404)
+        with self.assertRaisesRegex(p.Rejected, '^source tag no longer exists$'):
+            self.deploy(api, selected)
+        self.assertEqual(api.mutations, [])
+
+    def test_the_real_client_reports_a_missing_tag_by_its_status(self):
+        # The transcript raises what urllib raises: an HTTP status reaches the proof as HTTPError.
+        run = dict(head_branch='6.0.0', path=p.DOCS_PATH, head_sha=HEAD)
+        for code, expected in [(404, p.Rejected), (403, p.urllib.error.HTTPError), (500, p.urllib.error.HTTPError)]:
+            with self.subTest(code=code):
+                api = object.__new__(p.GitHub)
+                api.token = 'not-a-real-token'
+                with mock.patch.object(p.urllib.request, 'urlopen', side_effect=refusal(code)) as sent, \
+                        self.assertRaises(expected) as raised:
+                    p.verify_ref(api, run)
+                ((request,), _), = sent.call_args_list
+                self.assertEqual((request.get_method(), request.full_url),
+                                 ('GET', 'https://api.github.com/' + p.route('git/ref/tags/6.0.0')))
+                self.assertEqual(str(raised.exception) == 'source tag no longer exists', code == 404)
 
     def test_the_deploy_job_proves_the_selected_source_again(self):
         stale, forged = 'refusing stale documentation: source is not current main', 'source notification is stale or forged'
