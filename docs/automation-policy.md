@@ -101,15 +101,68 @@ with a write token. Ordinary branch/manual CI and PRs cannot publish docs.
 Standalone numeric-tag/manual Docs runs also must resolve to current main for
 publication; an old tag cannot roll back the single live documentation root.
 
+The publisher identifies its source by the run's workflow file path and workflow
+ID, checked against the workflow the Actions API returns for that file. A run's
+`name` and `display_title` are its `run-name`, which `ci.yml` sets per event, so
+neither selects a source: no workflow may compare `workflow_run.name` or
+`workflow_run.display_title` (`scripts/check-public-operations.py`), and
+`scripts/publish-docs.py` reads the title only as the recovery marker it then
+verifies against the merged PR. `scripts/tests/test_publish_docs.py` derives its
+transcript from `ci.yml` and `docs.yml` — the evaluated `run-name` and every proof
+job's steps with the conclusion the event gives each `if:` — so a workflow change
+the publisher does not follow fails that suite. From 2026-10-03 until this rule the
+deploy job matched the literal name `CI`, so every main CI notification was skipped,
+and the script would have refused the same runs for the metadata step that
+`CI Required` skips on every push.
+
+A source notification is not guaranteed. Of the 254 CI runs completed since the
+publisher existed (measured 2026-12-06), GitHub started no publisher run for any of
+the six recovery runs the coordinator dispatched with `GITHUB_TOKEN`, one for each of
+the sixteen runs that token only re-ran, and none for two of the other 232. The
+publisher therefore also runs every three hours as a reconcile. Its read-only
+`select-source` job reads current main and ends when Pages reports `succeed` for that
+commit. Otherwise it lists the successful push and dispatch runs of `ci.yml` and
+`docs.yml` for that commit and proves the newest of them, up to `CANDIDATES` in
+`scripts/publish-docs.py`, with the proof a notification gets. Only a proven run
+reaches the deploy job, as the notification GitHub would have sent; that job proves it
+again and creates nothing when the commit went live while it waited in the Pages
+queue. A notification admits main push CI runs and standalone `Documentation` runs
+only: a dispatched CI run, a recovery run included, reaches the deploy job through the
+reconcile alone, because only its title tells it from a manual dispatch, which the
+publisher always refuses and which must not displace a deployment waiting in the Pages
+queue. An unprovable source is logged with a warning and does not fail the run: no
+schedule can restore an artifact after its three-day retention, and the next verified
+main run or a manual `Documentation` run on main publishes. A green scheduled run is
+therefore no statement about the site. It speaks for the commit that was main when its
+select job read the ref: that commit was already live, had no successful source run
+yet, was published by the run, or went live while the deploy job waited in the queue.
+With the warning it means that none of the newest `CANDIDATES` successful source runs
+of that commit could be proven. When the commit has more such runs, the warning counts
+the older ones the job did not read: a provable run can remain among them, and the
+same selection repeats until a newer source exists. The manual `Documentation` run is
+such a source: its own notification publishes it, and a later selection would prove it
+first. A commit that becomes main after the selection is not that run's to publish:
+its own notification or the next scheduled run does that.
+`scripts/check-public-operations.py` holds the publisher workflow as reviewed and
+compares every line outside comments with it, the checkout pin aside, so a trigger,
+permission, condition, step or runner changes only together with that copy; no
+scheduled publication has been observed in production before this workflow runs from
+main.
+
 The Pages publisher accepts only `succeed` as completion and preserves its bounded
 polling, API-error budget and cancellation behavior. The official REST response
 schema additionally defines `syncing_files`, `finished_file_sync`, `updating_pages`
-and `purging_cdn` as intermediate states; these continue polling. Unrecognized
-values are diagnosed exactly with escaped representation and cancellation of the
-known deployment is requested once, without creating another one. `deployment_queued` is not added by
-inference. The historical failed publication did not log its actual response
-status, so its exact value remains unknown; local state-machine tests do not prove
-a subsequent live deployment succeeded.
+and `purging_cdn` as intermediate states; these continue polling. So does
+`deployment_queued`, which that schema does not list: the live API returned it as
+the first status after a create, when publish run `36887168389` (2026-10-01) logged
+`Unknown Pages status 'deployment_queued'` and cancelled its own deployment. It was
+observed, not inferred, and `actions/deploy-pages` at the commit the publisher cites
+also keeps polling a status it does not list. Every other unrecognized value is
+still diagnosed exactly with escaped representation, and cancellation of the known
+deployment is requested once, without creating another one. The failed publication
+before it (run `36854902983`) did not log its response status, so that value remains
+unknown; local state-machine tests do not prove that a live deployment leaves
+`deployment_queued` or succeeds.
 
 
 SPI configuration uses the existing external DocC site rather than promising that

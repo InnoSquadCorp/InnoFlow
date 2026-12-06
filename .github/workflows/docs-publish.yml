@@ -4,22 +4,71 @@ on:
   workflow_run:
     workflows: [CI, Documentation]
     types: [completed]
+  # GitHub starts no workflow_run consumer when a run that GITHUB_TOKEN created
+  # completes (the Dependabot recovery dispatch of CI), and a notification can be
+  # late or lost. The schedule reconciles current main instead of relying on one.
+  schedule:
+    - cron: '37 */3 * * *'
 
 permissions:
   contents: read
 
 jobs:
+  select-source:
+    name: Select Unpublished Main Documentation
+    if: >-
+      github.event_name == 'schedule' &&
+      github.repository == 'InnoSquadCorp/InnoFlow' &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/docs-publish.yml@refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Read-only, outside the Pages queue and the Pages environment. Most scheduled
+    # runs find current main already live and end here.
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+      pages: read
+    outputs:
+      source: ${{ steps.select.outputs.source }}
+    steps:
+      - name: Checkout trusted publisher only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/publish-docs.py
+          sparse-checkout-cone-mode: false
+
+      - name: Select a verified source for unpublished current main
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/publish-docs.py select
+
   deploy-docs:
     name: Deploy Documentation
+    needs: select-source
+    # A source run's name is its run-name, which ci.yml sets per event. Admit the
+    # source by its workflow file; publish-docs.py verifies that identity by API.
+    # A dispatched CI run is left to the schedule: only its title tells a recovery
+    # run from a manual one, and a manual one must not enter the Pages queue.
+    # A scheduled run is admitted only with the source its select job proved.
     if: >-
+      !cancelled() &&
       github.repository == 'InnoSquadCorp/InnoFlow' &&
       github.ref == 'refs/heads/main' &&
       github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/docs-publish.yml@refs/heads/main' &&
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.repository.full_name == github.repository &&
-      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
-      ((github.event.workflow_run.name == 'CI' && github.event.workflow_run.head_branch == 'main') ||
-       github.event.workflow_run.name == 'Documentation')
+      ((github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.repository.full_name == github.repository &&
+        ((github.event.workflow_run.path == '.github/workflows/ci.yml' && github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.event == 'push') ||
+         (github.event.workflow_run.path == '.github/workflows/docs.yml' &&
+          (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))) ||
+       (github.event_name == 'schedule' && needs.select-source.result == 'success' && needs.select-source.outputs.source != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Ineligible workflow_run notifications must not enter the Pages queue.
@@ -51,4 +100,5 @@ jobs:
         id: deployment
         env:
           GH_TOKEN: ${{ github.token }}
+          SELECTED_SOURCE: ${{ needs.select-source.outputs.source }}
         run: python3 -B scripts/publish-docs.py
