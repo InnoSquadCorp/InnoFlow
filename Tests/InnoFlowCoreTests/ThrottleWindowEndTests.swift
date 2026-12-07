@@ -12,13 +12,15 @@ import Testing
 // A throttle window ends when its timer fires the newest trailing request
 // that can still proceed. A request that reads the clock after the window's
 // deadline, before the timer has fired, belongs to that window: the window's
-// trailing request is never discarded for a new window. Each request the
-// window holds keeps its dispatch waiting until the window ends; only the
-// fired request's dispatch then waits for the work fired on its behalf. An
-// interpreter frame that awaits the window waits for that work, in the order
-// the window took the requests, unless its task is cancelled.
+// trailing request is never discarded for a new window. Each request's hold
+// on its window ends when the window ends; the fired request's dispatch then
+// owns the timer's walk of its effect. An interpreter frame that awaits the
+// window waits for that work, in the order the window took the requests,
+// unless its task is cancelled — also a frame inside the fired request's
+// walk, whose task the fired request's cancellation cancels.
 
 private let windowID = EffectID<String>("throttle-window-end")
+private let innerWindowID = EffectID<String>("throttle-window-end-inner")
 
 /// A store clock whose time moves only when a test sets it, and whose timers
 /// wake only when the test fires them: moving the time past a deadline wakes
@@ -140,7 +142,14 @@ private struct WindowFeature: Reducer {
     /// A throttled run that parks on the gate, then sends `.ran(tag)`;
     /// followed by `.send(.after(tag))` in a concatenation when `awaited`.
     case run(String, leading: Bool, awaited: Bool)
+    /// A trailing request under `windowID` whose effect is a trailing
+    /// request under `innerWindowID`: the work the outer window fires for it
+    /// awaits the inner window when the outer window walks it awaited.
+    case nested(String)
+    /// A gated run, trailing only, under `innerWindowID`.
+    case innerRun(String)
     case fired(String)
+    case innerFired(String)
     case ran(String)
     case after(String)
   }
@@ -173,8 +182,26 @@ private struct WindowFeature: Reducer {
         leading: leading, trailing: true)
       return awaited ? .concatenate(run, .send(.after(tag))) : run
 
+    case .nested(let tag):
+      return throttled(
+        EffectTask<Action>.send(.innerFired(tag))
+          .throttle(innerWindowID, for: .seconds(1), leading: false, trailing: true),
+        leading: false, trailing: true)
+
+    case .innerRun(let tag):
+      let gate = gate
+      return EffectTask<Action>.run { send in
+        await gate.run(tag)
+        await send(.ran(tag))
+      }
+      .throttle(innerWindowID, for: .seconds(1), leading: false, trailing: true)
+
     case .fired(let tag):
       state.log.append("fired-\(tag)")
+      return .none
+
+    case .innerFired(let tag):
+      state.log.append("innerFired-\(tag)")
       return .none
 
     case .ran(let tag):
@@ -232,8 +259,23 @@ struct ThrottleWindowEndTests {
     await waitUntil {
       clock.reads > reads
         && throttleState(store).latestAdmissionSequence(for: AnyEffectID(windowID)) == nil
+        && throttleState(store).latestAdmissionSequence(for: AnyEffectID(innerWindowID)) == nil
     }
     return task
+  }
+
+  /// Fires the outer window, which fires `.nested`'s request, and waits until
+  /// the timer's walk of that request's effect has opened the inner window.
+  private func fireIntoInnerWindow(
+    _ store: Store<WindowFeature>, clock: LateTimerClock
+  ) async {
+    let reads = clock.reads
+    clock.fireTimers()
+    await waitUntil {
+      clock.reads > reads && clock.sleeperCount == 1
+        && throttleState(store).trailingTask(for: AnyEffectID(innerWindowID)) != nil
+        && throttleState(store).latestAdmissionSequence(for: AnyEffectID(innerWindowID)) == nil
+    }
   }
 
   // MARK: A request past the deadline, before the window's timer fired
@@ -492,5 +534,86 @@ struct ThrottleWindowEndTests {
 
       #expect(store.state.log == ["fired-D"] + tags.map { "after-\($0)" })
     }
+  }
+
+  // MARK: The fired request's walk
+
+  // The outer window fires B, whose effect is a request under an inner
+  // window. A's awaiting frame makes the outer timer walk B's effect awaited,
+  // so the timer's walk waits for the inner window, and A waits for that walk.
+
+  @Test(
+    "Cancelling the fired request stops its walk, and frames awaiting the window continue",
+    arguments: [false, true])
+  func cancelledFiredRequestReleasesAwaitingFrames(innerWindowHoldsAnotherRequest: Bool) async {
+    let clock = LateTimerClock()
+    let gate = RunGate()
+    let store = makeStore(clock: clock, gate: gate)
+    let opener = await sendRequest(
+      .awaitedRequest("A", leading: true, trailing: true), on: store, clock: clock)
+    clock.setTime(.milliseconds(500))
+    let fired = await sendRequest(.nested("B"), on: store, clock: clock)
+    clock.setTime(.milliseconds(1_000))
+    await fireIntoInnerWindow(store, clock: clock)
+    var inner: FlowTask?
+    if innerWindowHoldsAnotherRequest {
+      clock.setTime(.milliseconds(1_200))
+      inner = await sendRequest(.innerRun("C"), on: store, clock: clock)
+    }
+    // A's next step waits for the work the outer window fired for B.
+    #expect(opener.isFinished == false)
+
+    fired.cancel()
+    // That work stops with B's dispatch: neither the inner window's timer nor
+    // C's run, which the outer window never fired, holds A's next step.
+    await waitUntil { opener.isFinished }
+    #expect(opener.isFinished)
+    #expect(store.state.log == ["fired-A", "after-A"])
+    await waitUntil { fired.isFinished }
+
+    clock.setTime(.milliseconds(3_000))
+    clock.fireTimers()
+    if let inner {
+      await waitUntil { gate.hasStarted("C") }
+      gate.release("C")
+      await inner.finish()
+    }
+    let innerLog = innerWindowHoldsAnotherRequest ? ["ran-C"] : []
+    #expect(store.state.log == ["fired-A", "after-A"] + innerLog)
+  }
+
+  @Test(
+    "The fired request's dispatch waits for its inner window's work only when its walk is awaited",
+    arguments: [false, true])
+  func firedRequestWaitsForInnerWindowWhenWalkedAwaited(openerAwaits: Bool) async {
+    let clock = LateTimerClock()
+    let gate = RunGate()
+    let store = makeStore(clock: clock, gate: gate)
+    let opener = await sendRequest(
+      openerAwaits
+        ? .awaitedRequest("A", leading: true, trailing: true)
+        : .request("A", leading: true, trailing: true),
+      on: store, clock: clock)
+    clock.setTime(.milliseconds(500))
+    let fired = await sendRequest(.nested("B"), on: store, clock: clock)
+    clock.setTime(.milliseconds(1_000))
+    await fireIntoInnerWindow(store, clock: clock)
+    clock.setTime(.milliseconds(1_200))
+    let inner = await sendRequest(.innerRun("C"), on: store, clock: clock)
+
+    clock.setTime(.milliseconds(3_000))
+    clock.fireTimers()
+    await waitUntil { gate.hasStarted("C") }
+    // The inner window fired C's run. B's walk awaits it only when the outer
+    // window walks B's effect awaited, because A awaits the outer window.
+    #expect(fired.isFinished == !openerAwaits)
+    #expect(opener.isFinished == !openerAwaits)
+    #expect(inner.isFinished == false)
+
+    gate.release("C")
+    await inner.finish()
+    await fired.finish()
+    await opener.finish()
+    #expect(store.state.log == ["fired-A", "ran-C"] + (openerAwaits ? ["after-A"] : []))
   }
 }

@@ -13,11 +13,13 @@ import Testing
 // A test store ends a throttle window as a `Store` does: when its timer fires
 // the newest trailing request that can still proceed. A request that reads
 // the clock after the deadline, before the timer has fired, joins the window;
-// only the fired request's dispatch waits for the work fired on its behalf;
-// and the frames that await the window continue in the order the window took
-// their requests.
+// each request's hold on the window ends when it fires, and the fired
+// request's dispatch owns the timer's walk of its effect, so cancelling that
+// dispatch stops the walk; and the frames that await the window continue in
+// the order the window took their requests.
 
 private let windowID = EffectID<String>("test-store-throttle-window")
+private let innerWindowID = EffectID<String>("test-store-throttle-window-inner")
 
 /// Parks runs until the test releases them, ignoring cancellation.
 private final class RunGate: Sendable {
@@ -76,7 +78,11 @@ private struct WindowFeature: Reducer {
     /// A throttled run that parks on the gate, then sends `.ran(tag)`;
     /// followed by `.send(.after(tag))` in a concatenation when `awaited`.
     case run(String, leading: Bool, awaited: Bool)
+    /// A trailing request under `windowID` whose effect is a trailing
+    /// request under `innerWindowID`.
+    case nested(String)
     case fired(String)
+    case innerFired(String)
     case ran(String)
     case after(String)
   }
@@ -109,8 +115,18 @@ private struct WindowFeature: Reducer {
         leading: leading, trailing: true)
       return awaited ? .concatenate(run, .send(.after(tag))) : run
 
+    case .nested(let tag):
+      return throttled(
+        EffectTask<Action>.send(.innerFired(tag))
+          .throttle(innerWindowID, for: .seconds(1), leading: false, trailing: true),
+        leading: false, trailing: true)
+
     case .fired(let tag):
       state.log.append("fired-\(tag)")
+      return .none
+
+    case .innerFired(let tag):
+      state.log.append("innerFired-\(tag)")
       return .none
 
     case .ran(let tag):
@@ -280,5 +296,36 @@ struct TestStoreThrottleWindowTests {
       }
       await store.finish()
     }
+  }
+
+  @Test(
+    "Cancelling the fired request stops its walk, and frames awaiting the window continue",
+    arguments: [true, false])
+  func cancelledFiredRequestReleasesAwaitingFrames(cancelsFiredRequest: Bool) async throws {
+    let clock = ManualTestClock()
+    let store = makeStore(clock: clock)
+    await store.send(.awaitedRequest("A", leading: true, trailing: true))
+    await store.receive(.fired("A")) { $0.log = ["fired-A"] }
+    try await clock.waitForSleepers(atLeast: 1)
+    await clock.advance(by: .milliseconds(500))
+    let fired = await store.send(.nested("B"))
+    // The window fires B. A's awaiting frame makes the timer walk B's effect
+    // awaited, so the walk waits for the inner window it opens.
+    let registrations = await clock.sleepRegistrationCount
+    await clock.advance(by: .milliseconds(500))
+    try await clock.waitForSleepRegistrations(toReach: registrations + 1)
+
+    if cancelsFiredRequest {
+      // B's walk stops with its dispatch: A's next step does not wait for
+      // the inner window.
+      fired.cancel()
+      await store.receive(.after("A")) { $0.log = ["fired-A", "after-A"] }
+      await clock.advance(by: .seconds(1))
+    } else {
+      await clock.advance(by: .seconds(1))
+      await store.receive(.innerFired("B")) { $0.log = ["fired-A", "innerFired-B"] }
+      await store.receive(.after("A")) { $0.log = ["fired-A", "innerFired-B", "after-A"] }
+    }
+    await store.finish()
   }
 }

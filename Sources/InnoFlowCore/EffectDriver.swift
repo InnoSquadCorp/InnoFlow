@@ -55,19 +55,23 @@ package func shouldAdmitDelayedScope(
 /// but each request waits through an entry of its own, in the order the
 /// window took the requests:
 ///
-/// - A request's dispatch waits until the window ends: when its timer fires
-///   the newest trailing request that can still proceed (``didFire(_:)``),
-///   or ends the window with nothing to fire (``complete()``), or a later
-///   request replaces the window that expired with nothing to fire
-///   (``expire()``). The dispatch of the request the window fires keeps
-///   waiting while the timer's task walks that request's effect, its own
-///   work, until ``complete()``. No dispatch waits for work the window fired
-///   on behalf of another request.
+/// - A request's hold keeps its dispatch waiting until the window ends: when
+///   its timer fires the newest trailing request that can still proceed
+///   (``didFire(_:walkedBy:owner:)``), or ends the window with nothing to
+///   fire (``complete()``), or a later request replaces the window that
+///   expired with nothing to fire (``expire()``). From the fire on, the
+///   dispatch of the fired request owns the timer's task, which walks that
+///   request's effect, its own work: the dispatch waits for that walk until
+///   ``complete()``, and cancelling the dispatch cancels the task. Until the
+///   fire, no single dispatch owns the shared timer.
 /// - The interpreter frame of an awaited request waits until the window has
 ///   ended and the work it fired has completed (``complete()``), so an
-///   awaited request keeps its order behind the window's trailing work. A
-///   frame whose task is cancelled stops waiting at once: its dispatch was
-///   cancelled, or a cancellation stopped the composite it runs in.
+///   awaited request keeps its order behind the window's trailing work, also
+///   when that work is another request's: the frame keeps its own dispatch
+///   waiting for it. A frame stops waiting at once when its task is
+///   cancelled: the dispatch the task belongs to was cancelled — for a frame
+///   inside the fired request's walk, the fired request's dispatch — or a
+///   cancellation stopped the composite it runs in.
 ///
 /// A request that an ID cancellation removes from the window is released at
 /// once (``release(_:)``), dispatch and frame, while the window keeps its
@@ -100,6 +104,14 @@ package final class ThrottleWindowCompletion: Sendable {
     var releasing: [Waiter] = []
     /// A released frame is resuming and has not handed the release over.
     var isHandingOver = false
+    /// The activity through which the fired request's dispatch owns the
+    /// timer's walk of its effect, until ``complete()``.
+    var firedWalk: FiredWalk?
+  }
+
+  private struct FiredWalk {
+    let owner: FlowTaskTracker
+    let activity: FlowTaskActivityID
   }
 
   private let state = Mutex(State())
@@ -190,38 +202,64 @@ package final class ThrottleWindowCompletion: Sendable {
     finish([entry])
   }
 
-  /// The window fires `fired`: every other request's dispatch stops waiting
-  /// for it, in the order the window took them, while their awaiting frames
-  /// keep waiting for the work it fires. `fired`'s dispatch waits until
-  /// ``complete()``, which the window's timer calls once it has walked that
-  /// request's effect.
-  package func didFire(_ fired: UUID?) {
-    let released = state.withLock { state -> [FlowTaskCompletion] in
+  /// The window fires `fired`, whose effect `timer` walks from now on: every
+  /// request's hold on the window ends, in the order the window took them,
+  /// while awaiting frames keep waiting for the work it fires.
+  ///
+  /// `owner`, the dispatch of `fired`, owns `timer` from now on, never
+  /// before: it waits for the walk until ``complete()``, and cancelling it
+  /// cancels the task, which stops the fired work, also a frame of that work
+  /// that awaits another window, so that the frames waiting on this window
+  /// continue. Without an owner or a timer, `fired`'s hold lasts until
+  /// ``complete()``.
+  package func didFire(
+    _ fired: UUID?, walkedBy timer: Task<Void, Never>?, owner: FlowTaskTracker?
+  ) {
+    // The walk's activity begins before the hold ends, so the dispatch
+    // never runs out of activity in between.
+    let firedWalk = timer.flatMap { timer in
+      owner.map { owner in
+        let activity = owner.beginActivity()
+        owner.attach(timer, to: activity)
+        return FiredWalk(owner: owner, activity: activity)
+      }
+    }
+    let released = state.withLock {
+      state -> (completions: [FlowTaskCompletion], unowned: FiredWalk?) in
+      guard !state.isComplete else { return ([], firedWalk) }
+      state.firedWalk = firedWalk
       var released: [(order: UInt64, completion: FlowTaskCompletion)] = []
-      for request in Array(state.entries.keys) where request != fired {
+      for request in Array(state.entries.keys) where request != fired || firedWalk != nil {
         guard let completion = state.entries[request]?.dispatchCompletion,
           let order = state.entries[request]?.order
         else { continue }
         state.entries[request]?.dispatchCompletion = nil
         released.append((order, completion))
       }
-      return released.sorted { $0.order < $1.order }.map(\.completion)
+      return (released.sorted { $0.order < $1.order }.map(\.completion), nil)
     }
-    for completion in released {
+    for completion in released.completions {
       completion.complete()
+    }
+    if let unowned = released.unowned {
+      unowned.owner.endActivity(unowned.activity)
     }
   }
 
   /// Ends the window and releases every request it still holds, in the
-  /// order the window took them.
+  /// order the window took them, and the fired request's walk.
   package func complete() {
-    let entries = state.withLock { state -> [Entry] in
+    let ended = state.withLock { state -> (entries: [Entry], firedWalk: FiredWalk?) in
       state.isComplete = true
       let entries = state.entries.values.sorted { $0.order < $1.order }
       state.entries.removeAll(keepingCapacity: false)
-      return entries
+      defer { state.firedWalk = nil }
+      return (entries, state.firedWalk)
     }
-    finish(entries)
+    finish(ended.entries)
+    if let firedWalk = ended.firedWalk {
+      firedWalk.owner.endActivity(firedWalk.activity)
+    }
   }
 
   /// Ends a window that a later request replaced after its deadline, with
@@ -378,14 +416,17 @@ package final class ThrottleStateMap<Action: Sendable, Output: Sendable> {
     pendingByID[id]?.last { $0.context?.shouldProceed ?? true }
   }
 
-  /// Ends the window under `id` as its timer fires, in the timer's MainActor
-  /// turn, and returns the trailing request to fire (``pendingToFire(for:)``):
-  /// every other request's dispatch stops waiting for the window, and only
-  /// the fired request's dispatch waits for the work fired on its behalf
-  /// (``ThrottleWindowCompletion/didFire(_:)``).
+  /// Selects the trailing request the window under `id` fires as its timer
+  /// runs (``pendingToFire(for:)``), in the timer's MainActor turn, before
+  /// the timer walks its effect: every request's hold on the window ends,
+  /// and the fired request's dispatch owns the timer's task from now on
+  /// (``ThrottleWindowCompletion/didFire(_:walkedBy:owner:)``). The caller
+  /// ends the window's state (``finishState(for:generation:)``).
   package func fire(for id: AnyEffectID) -> PendingTrailing? {
     let fired = pendingToFire(for: id)
-    trailingCompletionByID[id]?.didFire(fired?.scope?.requestID)
+    trailingCompletionByID[id]?.didFire(
+      fired?.scope?.requestID, walkedBy: trailingTaskByID[id],
+      owner: fired?.context?.flowTaskTracker)
     return fired
   }
 
@@ -752,9 +793,10 @@ package protocol EffectDriver<Action, Output>: AnyObject {
   /// when the task returns. The walker makes each request's dispatch wait on
   /// that window, never on the task itself. The drain selects the request it
   /// fires through ``ThrottleStateMap/fire(for:)``, in the MainActor turn in
-  /// which it fires, before walking its effect, so no other request's
-  /// dispatch waits for the fired work. A drain stopped because a later
-  /// request replaced its expired window
+  /// which it fires, before walking its effect: every request's hold on the
+  /// window ends there, and the fired request's dispatch owns the task from
+  /// then on, so cancelling that dispatch stops the walk. A drain stopped
+  /// because a later request replaced its expired window
   /// (``ThrottleWindowCompletion/isExpired``) dropped nothing.
   @discardableResult
   func scheduleTrailingDrain(

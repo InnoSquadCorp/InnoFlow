@@ -631,16 +631,19 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// window's timer runs the newest trailing request that can still
   /// proceed: when that request's dispatch, or an identifier only it
   /// carries, is cancelled, the window falls back to the request it
-  /// replaced. The window ends when its timer fires, so a request that
-  /// arrives after `interval` but before a late timer has fired still
-  /// belongs to the window; a window with no trailing request left to run
-  /// ends at its deadline.
+  /// replaced. The window ends when its timer fires. A request that arrives
+  /// after `interval` but before a late timer has fired still belongs to
+  /// the window while the window holds a trailing request that can run; a
+  /// window without one ends when its timer fires or when such a request
+  /// replaces it with a new window, whichever comes first.
   ///
-  /// The `FlowTask` of every request in a window waits for the window to
-  /// end. Only the dispatch of the request the window runs then waits for
-  /// that work. Work after an awaited trailing request, such as the next
-  /// step of a `concatenate`, waits until the work the window runs has
-  /// completed, unless it is cancelled first.
+  /// Each request keeps the `FlowTask` of its dispatch open until its window
+  /// ends, and the dispatch of the request the window runs until that work
+  /// has returned; cancelling that dispatch stops the work. Work after an
+  /// awaited trailing request, such as the next step of a `concatenate`,
+  /// waits until the work the window runs has returned, even when that work
+  /// belongs to another request, and keeps its own dispatch open meanwhile;
+  /// cancelling that dispatch ends the wait.
   ///
   /// - Parameters:
   ///   - id: Identifier used to scope throttle windows.
