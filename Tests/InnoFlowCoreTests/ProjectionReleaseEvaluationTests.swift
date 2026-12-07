@@ -15,12 +15,19 @@ import os
 // store must not evaluate it again, wherever the release happens: between
 // actions, inside a reducer, inside an observer callback during a refresh
 // pass, or on another thread, before any cleanup the release leaves for the
-// main actor has run (a selection's deinitializer). Releasing a scope
-// notifies no one. Collection rows the store evicted when their elements were
-// removed are covered the same way. Two controls lock the alternatives the
-// documentation recommends for key paths that must outlive an element:
-// resolving a nested collection by identity, and an identity lookup above an
-// open optional child.
+// main actor has run. Releasing a scope notifies no one. A row deactivated
+// because its element was removed no longer vouches for its collection's key
+// path either, whether the store evicted it or a caller still holds it.
+//
+// The other direction is locked too: a refresh pass compares the state before
+// and after an action only for projections that existed when the pass began.
+// A projection that an observer callback creates during the pass already
+// shows the new state, and its key path may not be valid for the previous one
+// (an element the action appended).
+//
+// Two controls lock the alternatives the documentation recommends for key
+// paths that must outlive an element: resolving a nested collection by
+// identity, and an identity lookup above an open optional child.
 //
 // The key paths read the third element through a computed property that
 // records an evaluation against a state without that element instead of
@@ -75,6 +82,26 @@ private struct ReleaseState: Equatable, Sendable {
     return sections[2].rows
   }
 
+  /// `items[3]`, recording an evaluation against a state without a fourth
+  /// item.
+  var fourthItem: ReleaseRow {
+    guard items.count > 3 else {
+      invalidEvaluations.withLock { $0.append("fourthItem") }
+      return ReleaseRow(id: -1)
+    }
+    return items[3]
+  }
+
+  /// `sections[3].rows`, recording an evaluation against a state without a
+  /// fourth section.
+  var fourthSectionRows: [ReleaseRow] {
+    guard sections.count > 3 else {
+      invalidEvaluations.withLock { $0.append("fourthSectionRows") }
+      return []
+    }
+    return sections[3].rows
+  }
+
   /// The rows of the section with `id`, resolved by identity: no rows once
   /// that section is gone.
   subscript(rowsOfSection id: Int) -> [ReleaseRow] {
@@ -112,6 +139,14 @@ private enum ReleaseAction: Sendable {
   case clearThirdSection
   case removeLastSection
   case touchOther
+  /// Appends a fourth item and changes `other`, which a key-path selection
+  /// observes.
+  case appendItemAndTouch
+  case bumpFourthItem
+  /// Appends a fourth section and changes `other`.
+  case appendSectionAndTouch
+  case bumpFourthSectionFirstRow
+  case removeFourthSectionFirstRow
 }
 
 private typealias ReleaseFeature = Reduce<ReleaseState, ReleaseAction, Never>
@@ -127,7 +162,12 @@ private final class ReductionHook {
 @MainActor
 private final class ScopeHolder {
   var scope: RowScope?
+  var rows: [RowScope] = []
 }
+
+/// A value that changes every time it is read, for a selection without
+/// dependencies: the store refreshes such a selection first in every pass.
+private let passCounter = OSAllocatedUnfairLock(initialState: 0)
 
 private func releaseFeature(_ hook: ReductionHook? = nil) -> ReleaseFeature {
   Reduce { state, action in
@@ -154,6 +194,18 @@ private func releaseFeature(_ hook: ReductionHook? = nil) -> ReleaseFeature {
       state.sections.removeLast()
     case .touchOther:
       state.other += 1
+    case .appendItemAndTouch:
+      state.items.append(ReleaseRow(id: state.items.count))
+      state.other += 1
+    case .bumpFourthItem:
+      state.items[3].value += 1
+    case .appendSectionAndTouch:
+      state.sections.append(ReleaseSection(id: state.sections.count))
+      state.other += 1
+    case .bumpFourthSectionFirstRow:
+      state.sections[3].rows[0].value += 1
+    case .removeFourthSectionFirstRow:
+      state.sections[3].rows.removeFirst()
     }
     return .none
   }
@@ -411,6 +463,114 @@ struct ProjectionReleaseEvaluationTests {
     store.send(.touchOther)
     #expect(invalidEvaluations.withLock { $0 } == [])
     #expect(store.projectionObserverStats.registeredObservers == 0)
+  }
+
+  @Test("Removed rows that a caller still holds do not keep their collection's key path evaluated")
+  func deactivatedHeldRowsAreNotEvaluated() {
+    resetEvaluations()
+    let store = Store(reducer: releaseFeature(), initialState: .init())
+    // As a view still showing them.
+    let rows = store.scope(collection: \.thirdSectionRows, action: rowPath)
+
+    store.send(.clearThirdSection)
+    #expect(rows.map(\.isAlive) == [false, false])
+
+    // A deactivated row never refreshes again, so nothing vouches for the
+    // key path any more.
+    store.send(.removeLastSection)
+    store.send(.touchOther)
+    #expect(invalidEvaluations.withLock { $0 } == [])
+    #expect(store.projectionObserverStats.registeredObservers == 0)
+    withExtendedLifetime(rows) {}
+  }
+
+  /// Where an observer callback runs during a refresh pass.
+  enum PassPhase: CaseIterable, Sendable {
+    /// A selection without dependencies, which every pass refreshes first.
+    case alwaysRefresh
+    /// A key-path selection, refreshed when its dependency changed.
+    case dependency
+  }
+
+  /// A selection whose callback runs in `phase` of the next pass that
+  /// `.appendSectionAndTouch` or `.appendItemAndTouch` starts.
+  private func selection(
+    notifiedIn phase: PassPhase,
+    of store: Store<ReleaseFeature>
+  ) -> SelectedStore<Int> {
+    switch phase {
+    case .alwaysRefresh:
+      store.select { () -> Int in
+        passCounter.withLock { count in
+          count += 1
+          return count
+        }
+      }
+    case .dependency:
+      store.select(\ReleaseState.other)
+    }
+  }
+
+  @Test(
+    "A row family first scoped by a callback of a pass is not compared with the state before it",
+    arguments: PassPhase.allCases
+  )
+  func familyFirstScopedDuringAPassIsNotComparedWithThePreviousState(phase: PassPhase) {
+    resetEvaluations()
+    let store = Store(reducer: releaseFeature(), initialState: .init())
+    let trigger = selection(notifiedIn: phase, of: store)
+    let holder = ScopeHolder()
+    withObservationTracking {
+      _ = trigger.optionalValue
+    } onChange: {
+      MainActor.assumeIsolated {
+        // The store already holds the reduced state, with a fourth section.
+        holder.rows = store.scope(collection: \.fourthSectionRows, action: rowPath)
+      }
+    }
+
+    store.send(.appendSectionAndTouch)
+
+    #expect(invalidEvaluations.withLock { $0 } == [])
+    #expect(holder.rows.map(\.id) == [0, 1])
+    #expect(holder.rows.map(\.isAlive) == [true, true])
+
+    // Later passes compare the family: a value change reaches its row, and a
+    // structural change deactivates exactly the removed row while the other
+    // keeps resolving its own element.
+    store.send(.bumpFourthSectionFirstRow)
+    #expect(holder.rows[0].optionalState?.value == 1)
+    store.send(.removeFourthSectionFirstRow)
+    #expect(holder.rows.map(\.isAlive) == [false, true])
+    #expect(holder.rows[1].optionalState?.id == 1)
+    #expect(invalidEvaluations.withLock { $0 } == [])
+    withExtendedLifetime(trigger) {}
+  }
+
+  @Test(
+    "A scope created by a callback before the pass compares dependencies is not compared with the previous state"
+  )
+  func scopeCreatedDuringAPassIsNotComparedWithThePreviousState() {
+    resetEvaluations()
+    let store = Store(reducer: releaseFeature(), initialState: .init())
+    let trigger = selection(notifiedIn: .alwaysRefresh, of: store)
+    let holder = ScopeHolder()
+    withObservationTracking {
+      _ = trigger.optionalValue
+    } onChange: {
+      MainActor.assumeIsolated {
+        holder.scope = store.scope(state: \.fourthItem, action: itemPath)
+      }
+    }
+
+    store.send(.appendItemAndTouch)
+
+    #expect(invalidEvaluations.withLock { $0 } == [])
+    #expect(holder.scope?.optionalState?.id == 3)
+    store.send(.bumpFourthItem)
+    #expect(holder.scope?.optionalState?.value == 1)
+    #expect(invalidEvaluations.withLock { $0 } == [])
+    withExtendedLifetime(trigger) {}
   }
 
   @Test("Control: rows scoped through an identity lookup outlive their section's removal")
