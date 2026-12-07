@@ -263,6 +263,31 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
 - README parity requires every `from:` and `exact:` pin in the seven READMEs
   to name the release target, and the documented install manifest check
   compares the dependency's lower bound exactly.
+- The release preflight's focused sanitizer checks (`tsan-focused`,
+  `asan-focused`) expect 63 tests in five suites. `swift test --filter` also
+  selects by source file name, so `EffectRunAdmissionCancellationTests`,
+  declared in `EffectRunSchedulerTests.swift`, runs under both sanitizers.
+  `scripts/check-release-evidence-policy.rb` resolves that selection and the
+  Swift 6.4 run counts from the source test inventory instead of pinning
+  numbers, so a suite or a test target that joins them fails the static gate
+  before a release preflight.
+- The release evidence output parser counts the started cases of each
+  parameterized test on its own and requires them to equal the count its
+  terminal event reports, and it reads a `Test case … started.` event whose
+  argument holds a line break as one event. Before, a test that shares its
+  display name with a parameterized test in the same run, and a parameterized
+  test with a newline in an argument, failed the release preflight although
+  they passed; carried-over cases could also hide a real difference. A case
+  start that an event, a signal diagnostic or an event-like line interrupts
+  is rejected. Required suite and test names in the evidence policy must be
+  ASCII, because a receipt reads the output as bytes.
+- The Debug CI job applies that parser and the `swift-6.3-toolchain` policy
+  entry to the output of the host suite it has just run
+  (`scripts/check-swift-test-evidence-output.rb`). A suite the release
+  preflight would reject for its events, test count, run count or required
+  suites now fails in the pull request. A run of selected test targets is
+  checked for its events only and reported as not evaluated. The step records
+  nothing and is not release evidence.
 
 ### Fixed
 

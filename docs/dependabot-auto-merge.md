@@ -82,11 +82,16 @@ proof accepts earlier failed gate attempts only when the latest attempt verified
 validation. A stale test merge is never rerun; it needs a new head or base
 update. Ready refresh then follows on the next coordinator event or the hourly
 schedule. The metadata verifier treats a dropped connection, timeout, a body cut
-short of its declared length or a GitHub 429/5xx reply as "not yet known" and
-retries within the same 5h50m bound; every API answer, an untrusted TLS
+short of its declared length or a GitHub 5xx reply as "not yet known" and
+retries within the same 5h50m bound. A rate-limit reply is "not yet known" too:
+a 429, or a 403 that carries `retry-after`, an `x-ratelimit-remaining` of 0 or
+GitHub's own rate-limit message. The gate then makes no request for as long as
+GitHub asks, and fails at once when that is longer than the bound has left.
+Every other API answer, including a 403 without those marks, an untrusted TLS
 certificate and every proof failure still reject at once. The coordinator scripts
 report a broken API reply as a connection error, so one PR's transport failure
-never stops the others.
+never stops the others. They reject a rate-limit reply without waiting, and
+print the reply's rate-limit headers and message with the rejection.
 
 Hosted macOS arm64 capacity shortages cancel queued validation jobs before any
 step runs, with GitHub's annotation "The job was not acquired by Runner of type
@@ -226,6 +231,50 @@ Reconciliation lists all open PRs, managing main PRs plus verified bots retarget
 away from main so those old native requests are still cancelled. Non-main human
 PRs remain outside that managed surface.
 Uncertain writes are read back and never blindly retried. API denial is a blocker.
+
+## The shared request budget
+
+Every job token of the repository draws on one API request budget. A required
+check that runs out of it fails for a reason unrelated to the change, as the
+metadata gates of two PRs did on 2026-12-06. Two rules keep the automation
+inside the budget.
+
+The metadata wait repeats its verifier after 30 seconds and then at pauses that
+grow by half up to five minutes. One pending attempt reads six API objects, so a
+waiting gate spends at most 96 requests in its first hour and 72 in each later
+one, where a fixed 30-second pause spent about 670.
+
+A `workflow_run` notification is only a wake-up: every job re-reads the API. The
+coordinator therefore starts a job for a notification only when the notification
+can change that job's decision.
+
+| Notification | Jobs that run |
+| --- | --- |
+| CI `requested`, `in_progress` | inspect; for a verified bot also bot-ready and the Ready planner |
+| CI `completed` | the same, plus metadata-rerun and capacity-rerun |
+| Ready `requested`, `in_progress` | inspect; for a verified bot also bot-ready |
+| Ready `completed` | inspect; for a verified bot also bot-ready and the Ready planner |
+| Review Notice `completed` | inspect; for a verified bot also bot-ready and the Ready planner |
+| Review Notice `requested`, `in_progress` | none |
+
+- A review notice is one inert job, and its three notifications say the same
+  thing. Only `completed` starts the inspector.
+- The Ready planner can produce a refresh only for a verified Dependabot PR,
+  because a human PR's Ready verdict is always "manual policy applies", and only
+  once the reporter is terminal. It needs a bot among the notification's targets
+  and skips the reporter's `requested` and `in_progress`. A bot armed in a run
+  without the planner is refreshed by the next run that has it, as after a
+  `pull_request_target` event.
+- The rerun writers read CI runs only, so among notifications only a completed
+  CI run can give them work.
+- `bot-ready` keeps every CI and Ready notification, including the one that
+  cancels a bot's request when its CI is rerun.
+
+The hourly schedule, main pushes and manual dispatch still run every job for
+every open PR. A plan rejection of a human PR (an obsolete reporter definition,
+or a reporter that needs operator recovery) is therefore reported there and no
+longer on each notification. `test_ci_event_routing.py` holds the table above
+against the workflow's own conditions.
 
 ## Actual post-merge recovery
 

@@ -1,6 +1,7 @@
 """Native proof positive controls, stale/failing evidence and race regressions."""
 import copy
 from datetime import datetime, timedelta, timezone
+from email.utils import formatdate
 import http.client
 import importlib.util
 import io
@@ -251,6 +252,184 @@ class EntrypointTransportTests(unittest.TestCase):
             with self.subTest(error=repr(error)):
                 self.assertEqual(status,1);self.assertIn('CI metadata gate rejected',stderr)
         self.assertEqual(self.main(lambda *args:dict(run=10))[0],0)
+
+
+RESET=1796564547
+LIMITED='You have exceeded a secondary rate limit. Please wait a few minutes before you try again.'
+DENIED='Resource not accessible by integration'
+
+
+def reply(code,headers=None,message=None,body=None):
+    """An HTTP error reply as urllib raises it: status, headers and GitHub's JSON error body."""
+    if body is None and message is not None:body=json.dumps(dict(message=message,status=str(code))).encode()
+    return urllib.error.HTTPError('https://api.github.com/repos/'+REPO+'/pulls/45',code,'Forbidden',
+                                  dict(headers or {}),None if body is None else io.BytesIO(body))
+
+
+def at(seconds):return formatdate(seconds,usegmt=True)
+
+
+class RateLimitTests(unittest.TestCase):
+    """An exhausted request budget joins the bounded wait; every other 403 still rejects at once.
+
+    On 2026-12-06 13:42Z every job token of the repository got 403 at once. The gates
+    of PR 92 and PR 94 failed on the first such reply, and their logs kept neither the
+    headers nor the body that tell an exhausted budget from a denied permission.
+    """
+
+    def main(self,outcome,hint=True):
+        with tempfile.TemporaryDirectory() as temp:
+            event=Path(temp)/'event.json';event.write_text(json.dumps(Transcript().event))
+            note=Path(temp)/'seconds'
+            environment=dict(GITHUB_EVENT_PATH=str(event),GH_TOKEN='test')
+            if hint:environment[gate.WAIT_HINT]=str(note)
+            with mock.patch.dict(os.environ,environment,clear=True), \
+                    mock.patch.object(gate,'prove',side_effect=outcome),mock.patch('sys.argv',['verify-ci-metadata.py']), \
+                    mock.patch('sys.stdout',new_callable=io.StringIO), \
+                    mock.patch('sys.stderr',new_callable=io.StringIO) as stderr:
+                status=gate.main()
+            return status,stderr.getvalue(),note.read_text() if note.exists() else None
+
+    def limits(self):
+        exhausted={'x-ratelimit-limit':'1000','x-ratelimit-remaining':'0','x-ratelimit-used':'1000',
+                   'x-ratelimit-reset':str(RESET),'x-ratelimit-resource':'core'}
+        return [  # (reply, seconds GitHub asks the caller to stay away)
+            (lambda:reply(403,{**exhausted,'date':at(RESET-1800)},'API rate limit exceeded for installation ID 1.'),1801),
+            (lambda:reply(429,{**exhausted,'date':at(RESET-1800)}),1801),
+            (lambda:reply(403,{**exhausted,'date':at(RESET+30)}),1),
+            (lambda:reply(403,{'x-ratelimit-remaining':'0'}),60),
+            (lambda:reply(403,{'retry-after':'120'},LIMITED),120),
+            (lambda:reply(403,{'retry-after':'120',**exhausted,'date':at(RESET-30)}),120),
+            (lambda:reply(403,{'retry-after':'5',**exhausted,'date':at(RESET-900)}),901),
+            (lambda:reply(403,{'retry-after':'Wed, 21 Oct 2026 07:28:00 GMT'}),60),
+            (lambda:reply(403,{'x-ratelimit-remaining':'4999'},LIMITED),60),
+            (lambda:reply(403,{},'API rate limit exceeded for installation ID 1.'),60),
+            (lambda:reply(429),60),(lambda:reply(429,{'x-ratelimit-remaining':'12'},'Too Many Requests'),60)]
+
+    def denials(self):
+        marked={'retry-after':'60','x-ratelimit-remaining':'0','x-ratelimit-reset':str(RESET)}
+        return [lambda:reply(403),lambda:reply(403,{},DENIED),
+                lambda:reply(403,{'x-ratelimit-limit':'1000','x-ratelimit-remaining':'431','x-ratelimit-reset':str(RESET)},DENIED),
+                lambda:reply(403,{'x-ratelimit-remaining':'1'}),lambda:reply(403,{'x-ratelimit-remaining':'none'}),
+                lambda:reply(403,{'x-ratelimit-remaining':''}),lambda:reply(403,{'x-ratelimit-reset':str(RESET)}),
+                lambda:reply(403,{},body=b'rate limit'),lambda:reply(403,{},body=b'["rate limit"]'),
+                lambda:reply(403,{},body=json.dumps(dict(message=['rate limit'])).encode()),
+                lambda:reply(403,{},body=b'{"message": "rate limit"'+b' '*70000+b'}'),
+                # Only 403 and 429 are GitHub's rate-limit statuses, whatever else a reply carries.
+                *[lambda code=code:reply(code,marked,LIMITED) for code in (400,401,404,409,422)]]
+
+    def test_rate_limit_replies_wait_exactly_as_long_as_github_asks(self):
+        for make,seconds in self.limits():
+            error=make()
+            with self.subTest(code=error.code,headers=dict(error.headers)):
+                self.assertEqual(gate.limit_wait(error,clock=lambda:RESET+10**6),seconds)
+                status,stderr,note=self.main(make())
+                self.assertEqual((status,note),(75,str(seconds)))
+                self.assertIn(f'CI metadata waiting: GitHub API rate limit, no retry for {seconds}s',stderr)
+                self.assertNotIn('rejected',stderr)
+
+    def test_every_other_403_and_every_other_status_still_rejects_at_once(self):
+        for make in self.denials():
+            error=make()
+            with self.subTest(code=error.code,headers=dict(error.headers)):
+                self.assertIsNone(gate.limit_wait(error))
+                status,stderr,note=self.main(make())
+                self.assertEqual((status,note),(1,None))
+                self.assertIn('CI metadata gate rejected: HTTP Error %d: Forbidden'%error.code,stderr)
+                self.assertNotIn('waiting',stderr)
+        for other in [ValueError('rate limit'),KeyError('x-ratelimit-remaining'),TimeoutError('rate limit'),
+                      urllib.error.URLError('rate limit')]:
+            self.assertIsNone(gate.limit_wait(other))
+
+    def test_reply_without_a_date_measures_the_reset_against_the_local_clock(self):
+        headers={'x-ratelimit-remaining':'0','x-ratelimit-reset':str(RESET)}
+        for date in [None,'yesterday','']:
+            marks=dict(headers) if date is None else {**headers,'date':date}
+            with self.subTest(date=date):
+                self.assertEqual(gate.limit_wait(reply(403,marks),clock=lambda:RESET-10.5),12)
+        self.assertEqual(gate.limit_wait(reply(403,{**headers,'date':at(RESET-300)}),clock=lambda:RESET-10),301)
+
+    def test_rejections_and_waits_name_the_marks_github_sent(self):
+        status,stderr,_=self.main(reply(403,{'x-ratelimit-limit':'1000','x-ratelimit-remaining':'431',
+                                             'x-ratelimit-resource':'core','x-github-request-id':'ABCD'},DENIED))
+        self.assertEqual(status,1)
+        self.assertIn('[x-ratelimit-limit=1000, x-ratelimit-remaining=431, x-ratelimit-resource=core; '
+                      'GitHub: Resource not accessible by integration]',stderr)
+        self.assertNotIn('ABCD',stderr)
+        status,stderr,_=self.main(reply(403,{'x-ratelimit-remaining':'0','x-ratelimit-reset':str(RESET),'date':at(RESET-5)},
+                                        'API rate limit exceeded for installation ID 1.'))
+        self.assertIn(f'[x-ratelimit-remaining=0, x-ratelimit-reset={RESET}; '
+                      'GitHub: API rate limit exceeded for installation ID 1.]',stderr)
+        # GitHub's text is evidence only: one bounded printable line, never a new log line.
+        hostile='::error::x\n::set-output name=ready::true\r'+chr(0x2028)+chr(27)+'[31m'+chr(0xe9)+'y'*500
+        status,stderr,_=self.main(reply(403,{'x-ratelimit-remaining':'7\n::warning::z'},hostile))
+        self.assertEqual((status,stderr.count('\n')),(1,1))
+        self.assertNotIn('x-ratelimit-remaining=',stderr)
+        shown='::error::x ::set-output name=ready::true ?[31m?'
+        self.assertIn('[GitHub: '+shown+'y'*(200-len(shown))+']\n',stderr)
+        self.assertLess(len(stderr),300)
+
+    def test_wait_hint_is_written_only_for_a_rate_limit_and_is_never_required(self):
+        limited=lambda:reply(403,{'retry-after':'90'})
+        self.assertEqual(self.main(limited(),hint=False),(75,mock.ANY,None))
+        with tempfile.TemporaryDirectory() as temp:
+            gate.advise(90,{gate.WAIT_HINT:str(Path(temp)/'missing'/'seconds')})
+            gate.advise(90,{})
+            self.assertEqual(os.listdir(temp),[])
+        # An absurd request still reaches the wrapper in the form it reads, and so still ends the wait.
+        for headers in [{'retry-after':'999999999999'},
+                        {'x-ratelimit-remaining':'0','x-ratelimit-reset':'999999999999','date':at(RESET)}]:
+            status,stderr,note=self.main(reply(403,headers))
+            self.assertEqual((status,note),(75,'999999999'))
+            self.assertRegex(note,'^[0-9]{1,9}$')
+        for outcome in [gate.PendingValidation('latest bound native validation is still running'),
+                        ConnectionResetError(104,'Connection reset by peer'),reply(502),
+                        ValueError('latest real validation has not succeeded'),lambda *args:dict(run=10)]:
+            with self.subTest(outcome=repr(outcome)):
+                self.assertIsNone(self.main(outcome)[2])
+
+    def test_real_reply_parsing_reads_headers_in_any_case_and_the_error_body(self):
+        def get(raw):
+            response=http.client.HTTPResponse(Socket(raw));response.begin()
+            error=urllib.error.HTTPError('https://api.github.com/repos/'+REPO+'/pulls/45',response.status,
+                                         response.reason,response.headers,response)
+            opener=mock.Mock();opener.open.side_effect=error
+            with mock.patch.object(gate,'build_opener',return_value=opener),self.assertRaises(urllib.error.HTTPError) as caught:
+                gate.API(REPO,'test').get(f'repos/{REPO}/pulls/45')
+            return caught.exception
+        body=json.dumps(dict(message='API rate limit exceeded for installation ID 1.')).encode()
+        limited=get(b'HTTP/1.1 403 Forbidden\r\nDate: %s\r\nX-RateLimit-Limit: 1000\r\nX-RateLimit-Remaining: 0\r\n'
+                    b'X-RateLimit-Reset: %d\r\nContent-Length: %d\r\n\r\n%s'%(at(RESET-600).encode(),RESET,len(body),body))
+        self.assertEqual(gate.limit_wait(limited,clock=lambda:0),601)
+        self.assertIn(f'x-ratelimit-limit=1000, x-ratelimit-remaining=0, x-ratelimit-reset={RESET}; GitHub: API rate limit',
+                      gate.describe(limited))
+        body=json.dumps(dict(message=LIMITED)).encode()
+        secondary=get(b'HTTP/1.1 403 Forbidden\r\nRetry-After: 60\r\nX-RateLimit-Remaining: 4000\r\n'
+                      b'Content-Length: %d\r\n\r\n%s'%(len(body),body))
+        self.assertEqual(gate.limit_wait(secondary),60)
+        unmarked=get(b'HTTP/1.1 403 Forbidden\r\nX-RateLimit-Remaining: 4000\r\nContent-Length: %d\r\n\r\n%s'%(len(body),body))
+        self.assertEqual(gate.limit_wait(unmarked),60)
+        body=json.dumps(dict(message=DENIED)).encode()
+        denied=get(b'HTTP/1.1 403 Forbidden\r\nX-RateLimit-Remaining: 4000\r\nContent-Length: %d\r\n\r\n%s'%(len(body),body))
+        self.assertIsNone(gate.limit_wait(denied))
+        self.assertIn('x-ratelimit-remaining=4000; GitHub: '+DENIED,gate.describe(denied))
+        # A body cut short of its length or never sent only removes the message.
+        cut=get(b'HTTP/1.1 403 Forbidden\r\nX-RateLimit-Remaining: 4000\r\nContent-Length: 500\r\n\r\n{"message": "API rate lim')
+        self.assertIsNone(gate.limit_wait(cut))
+        self.assertTrue(gate.describe(cut).endswith('[x-ratelimit-remaining=4000]'))
+
+    def test_one_pending_verification_reads_six_api_objects(self):
+        # The cost the wait repeats: 6 reads an attempt. At the 300s ceiling of
+        # metadata_wait.py that is at most 72 requests an hour for one waiting gate.
+        class Counted(Transcript):
+            calls=0
+            def get(self,path):
+                self.calls+=1;return super().get(path)
+            def pages(self,path,key):
+                self.calls+=1;return super().pages(path,key)
+        t=Counted();t.run.update(status='in_progress',conclusion=None)
+        with self.assertRaises(gate.PendingValidation):t.prove()
+        self.assertEqual(t.calls,6)
 
 
 class Socket:

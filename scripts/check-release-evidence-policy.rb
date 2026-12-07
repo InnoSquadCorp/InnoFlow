@@ -5,6 +5,7 @@ require "json"
 require_relative "swift-test-conditions"
 require "digest"
 require "open3"
+require "shellwords"
 require "tmpdir"
 
 begin
@@ -32,6 +33,14 @@ begin
     requirement = optional_legacy_ids.include?(check.fetch("id")) ? "optional" : "required"
     abort "[release-evidence-policy] requirement changed for #{check.fetch('id')}" unless
       check["requirement"] == requirement
+  end
+  # A receipt reads test output as bytes and transcodes it, which replaces
+  # every character outside ASCII. A required suite or test name with such a
+  # character could never be found in the output.
+  policy.fetch("checks").each do |entry|
+    names = Array(entry["expectedResultSuites"]) + Array(entry["expectedTestNames"])
+    abort "[release-evidence-policy] #{entry.fetch('id')} requires a name outside ASCII, which a receipt cannot match" unless
+      names.all? { |name| name.is_a?(String) && name.ascii_only? }
   end
   abort "[release-evidence-policy] framework-only policy must not contain product matrices" unless policy.fetch("matrices", []).empty?
   abort "[release-evidence-policy] retired product dependency remains" if File.read(policy_path).match?(/mulbyul/i)
@@ -154,25 +163,80 @@ begin
       full_check["swiftTestInventorySha256"] == full_inventory_sha
   end
 
+  # Swift 6.3 aggregates suites into one run. Swift 6.4 reports one run for
+  # each test target that has a selected test; support and fixture targets
+  # contain none. Run counts follow the reviewed declarations, like the test
+  # counts above, so a new test target cannot leave a stale number behind.
+  swift64_runs = SwiftTestConditions.resolve("host-filter-selection", inventory: full_inventory,
+                                             compiler_version: "6.4").fetch("targets").length
+  # The debug and release suites, then the isolated timing baseline gate.
   full_principle = policy.fetch("checks").find { |entry| entry.fetch("id") == "full-principle" }
-  abort "[release-evidence-policy] full-principle run count changed" unless
-    full_principle["expectedTestRunCount"] == 15
+  abort "[release-evidence-policy] full-principle run count differs from the test targets" unless
+    full_principle["expectedTestRunCount"] == swift64_runs * 2 + 1
 
-  # Swift 6.3 aggregates suites into one run. Swift 6.4 emits seven runnable
-  # test-target results after the split; fixture targets contain no tests.
-  # The Swift 6.4 count is verified against the complete local test output.
-  { "swift-6.3-toolchain" => 1, "swift-6.4-toolchain" => 7 }.each do |id, expected_runs|
+  { "swift-6.3-toolchain" => 1, "swift-6.4-toolchain" => swift64_runs }.each do |id, expected_runs|
     toolchain_check = policy.fetch("checks").find { |entry| entry.fetch("id") == id }
     abort "[release-evidence-policy] #{id} is missing" unless toolchain_check
-    abort "[release-evidence-policy] #{id} run count changed" unless
+    abort "[release-evidence-policy] #{id} run count differs from the test targets" unless
       toolchain_check["expectedTestRunCount"] == expected_runs
   end
 
-  %w[tsan-focused asan-focused].each do |id|
-    sanitizer = policy.fetch("checks").find { |entry| entry.fetch("id") == id }
-    abort "[release-evidence-policy] #{id} must retain exactly 53 tests across three runs" unless
-      sanitizer["minimumTestCount"] == 53 && sanitizer["maximumTestCount"] == 53 &&
-      sanitizer["expectedTestRunCount"] == 3
+  # `swift test --filter` searches the whole Swift Testing ID, and that ID
+  # ends in the source file name. A suite declared in a file the filter names
+  # is selected even when its type name is not, so the sanitizer selection is
+  # resolved from the reviewed declarations the way the runner selects it.
+  # A suite that joins the selection must be reviewed here and in the policy.
+  sanitizer_suites = %w[
+    InnoFlowCoreTests.FlowScopeTests
+    InnoFlowTestingTests.DispatchDiagnosticsTests
+    InnoFlowTestingTests.EffectRunAdmissionCancellationTests
+    InnoFlowTestingTests.EffectRunSchedulerTests
+    InnoFlowTests.OutputCasePathTests
+  ]
+  sanitizer_suite_names = [
+    "Dispatch diagnostics", "Effect run admission", "Effect run admission after cancellation",
+    "FlowScope lifetime", "Output case paths",
+  ]
+  sanitizer_options = { "tsan-focused" => "thread", "asan-focused" => "address" }
+  sanitizer_checks = sanitizer_options.keys.to_h do |id|
+    [id, policy.fetch("checks").find { |entry| entry.fetch("id") == id }]
+  end
+  sanitizer_filters = sanitizer_checks.values.map do |sanitizer|
+    sanitizer&.dig("commandContract", "exclusiveOptionValues", "--filter")
+  end.uniq
+  abort "[release-evidence-policy] sanitizer checks must share one reviewed filter" unless
+    sanitizer_filters.length == 1 && sanitizer_filters.first.is_a?(String)
+  # The hosted sanitizer checks run on Swift 6.4.
+  sanitizer_selection = SwiftTestConditions.resolve("host-filter-selection", inventory: full_inventory,
+                                                    filter: sanitizer_filters.first, compiler_version: "6.4")
+  selected_suites = sanitizer_selection.fetch("suites")
+  abort "[release-evidence-policy] sanitizer filter selects unreviewed suites " \
+        "unexpected=#{(selected_suites - sanitizer_suites).inspect} missing=#{(sanitizer_suites - selected_suites).inspect}" unless
+    selected_suites == sanitizer_suites
+  sanitizer_count = sanitizer_selection.fetch("count")
+  sanitizer_runs = sanitizer_selection.fetch("targets").length
+  planned_commands = plan.lines.to_h do |line|
+    fields = line.chomp.split("\t", 4)
+    abort "[release-evidence-policy] preflight catalog line is malformed" unless fields.length == 4
+    [fields.fetch(0), Shellwords.split(fields.fetch(3))]
+  end
+  sanitizer_checks.each do |id, sanitizer|
+    abort "[release-evidence-policy] #{id} must expect the #{sanitizer_count} tests its filter selects " \
+          "across #{sanitizer_runs} runs" unless
+      sanitizer["minimumTestCount"] == sanitizer_count && sanitizer["maximumTestCount"] == sanitizer_count &&
+      sanitizer["expectedTestRunCount"] == sanitizer_runs
+    abort "[release-evidence-policy] #{id} suite contract differs from the reviewed selection" unless
+      sanitizer["expectedResultSuites"] == sanitizer_suite_names
+    abort "[release-evidence-policy] #{id} command contract changed" unless
+      sanitizer["commandContract"] == {
+        "executable" => "swift", "requiredArguments" => ["test"],
+        "exclusiveOptionValues" => { "--sanitize" => sanitizer_options.fetch(id), "--filter" => sanitizer_filters.first },
+        "forbiddenArgumentPrefixes" => ["--skip", "--package-path"],
+      }
+    planned = planned_commands.fetch(id)
+    abort "[release-evidence-policy] #{id} catalog command does not run the reviewed filter" unless
+      planned.each_cons(2).include?(["--filter", sanitizer_filters.first]) &&
+      planned.include?("--sanitize=#{sanitizer_options.fetch(id)}")
   end
 
   contract = check.fetch("commandContract")

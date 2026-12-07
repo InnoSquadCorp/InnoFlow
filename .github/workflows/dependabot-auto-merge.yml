@@ -15,9 +15,20 @@ on:
 permissions:
   contents: read
 
+# Every job token of the repository draws on one API request budget, and each
+# workflow_run notification starts a run of this workflow. A notification is
+# only a wake-up, so a job runs for it only when it can change that job's
+# decision:
+# - A review notice is one inert job whose three notifications say the same
+#   thing; only `completed` starts the inspector.
+# - The Ready planner can produce a refresh only for a verified Dependabot PR
+#   and only once the reporter is terminal: it needs a bot among the targets
+#   and skips the reporter's `requested` and `in_progress`.
+# - The CI rerun writers read CI runs only: they run for a completed CI run.
+# Schedule, main push and manual dispatch still run every job for every PR.
 jobs:
   inspect:
-    if: (github.event_name != 'workflow_run' || github.event.workflow_run.path != '.github/workflows/ci.yml' || github.event.workflow_run.event == 'pull_request') && github.repository == 'InnoSquadCorp/InnoFlow' && github.ref == 'refs/heads/main' && github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/dependabot-auto-merge.yml@refs/heads/main'
+    if: (github.event_name != 'workflow_run' || github.event.workflow_run.path != '.github/workflows/ci.yml' || github.event.workflow_run.event == 'pull_request') && (github.event_name != 'workflow_run' || github.event.workflow_run.path != '.github/workflows/dependabot-review-notice.yml' || github.event.action == 'completed') && github.repository == 'InnoSquadCorp/InnoFlow' && github.ref == 'refs/heads/main' && github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/dependabot-auto-merge.yml@refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -44,7 +55,7 @@ jobs:
 
   ready-plan:
     needs: [inspect, bot-ready]
-    if: always() && (needs.bot-ready.result == 'success' || needs.bot-ready.result == 'skipped') && needs.inspect.result == 'success' && needs.inspect.outputs.prs != '' && needs.inspect.outputs.prs != '[]' && github.repository == 'InnoSquadCorp/InnoFlow' && github.ref == 'refs/heads/main' && github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/dependabot-auto-merge.yml@refs/heads/main' && github.event_name != 'pull_request_target'
+    if: always() && (needs.bot-ready.result == 'success' || needs.bot-ready.result == 'skipped') && needs.inspect.result == 'success' && needs.inspect.outputs.prs != '' && needs.inspect.outputs.prs != '[]' && github.repository == 'InnoSquadCorp/InnoFlow' && github.ref == 'refs/heads/main' && github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/dependabot-auto-merge.yml@refs/heads/main' && github.event_name != 'pull_request_target' && (github.event_name != 'workflow_run' || (needs.inspect.outputs.bot_prs != '' && needs.inspect.outputs.bot_prs != '[]' && (github.event.workflow_run.path != '.github/workflows/dependabot-ready.yml' || github.event.action == 'completed')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -226,7 +237,7 @@ jobs:
   # validation succeeds; its own fail-closed verifier still decides the checks.
   metadata-rerun:
     needs: inspect
-    if: needs.inspect.result == 'success' && github.repository == 'InnoSquadCorp/InnoFlow' && github.ref == 'refs/heads/main' && github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/dependabot-auto-merge.yml@refs/heads/main' && github.event_name != 'pull_request_target' && needs.inspect.outputs.prs != '' && needs.inspect.outputs.prs != '[]'
+    if: needs.inspect.result == 'success' && github.repository == 'InnoSquadCorp/InnoFlow' && github.ref == 'refs/heads/main' && github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/dependabot-auto-merge.yml@refs/heads/main' && github.event_name != 'pull_request_target' && (github.event_name != 'workflow_run' || (github.event.workflow_run.path == '.github/workflows/ci.yml' && github.event.action == 'completed')) && needs.inspect.outputs.prs != '' && needs.inspect.outputs.prs != '[]'
     concurrency:
       group: ci-metadata-rerun
       cancel-in-progress: false
@@ -255,7 +266,7 @@ jobs:
   # still decide every check, and any other failure stays the change's verdict.
   capacity-rerun:
     needs: inspect
-    if: needs.inspect.result == 'success' && github.repository == 'InnoSquadCorp/InnoFlow' && github.ref == 'refs/heads/main' && github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/dependabot-auto-merge.yml@refs/heads/main' && github.event_name != 'pull_request_target' && needs.inspect.outputs.prs != '' && needs.inspect.outputs.prs != '[]'
+    if: needs.inspect.result == 'success' && github.repository == 'InnoSquadCorp/InnoFlow' && github.ref == 'refs/heads/main' && github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/dependabot-auto-merge.yml@refs/heads/main' && github.event_name != 'pull_request_target' && (github.event_name != 'workflow_run' || (github.event.workflow_run.path == '.github/workflows/ci.yml' && github.event.action == 'completed')) && needs.inspect.outputs.prs != '' && needs.inspect.outputs.prs != '[]'
     concurrency:
       group: ci-capacity-rerun
       cancel-in-progress: false
