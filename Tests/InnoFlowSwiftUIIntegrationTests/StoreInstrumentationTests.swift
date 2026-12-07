@@ -833,9 +833,53 @@ struct StoreInstrumentationTests {
   func projectionObserverRegistryPeriodicCompaction() {
     let registry = ProjectionObserverRegistry<ProjectionObserverSnapshot>(
       compactionDeadObserverThreshold: 99,
-      periodicCompactionInterval: 2
+      periodicCompactionInterval: 3
+    )
+    let registration = ProjectionObserverRegistration<ProjectionObserverSnapshot>.dependency(
+      .keyPath(\ProjectionObserverSnapshot.tracked),
+      hasChanged: { previous, next in
+        previous.tracked != next.tracked
+      }
     )
 
+    // A pass prunes a bucket none of whose observers is left before it would
+    // evaluate the bucket. The live observer keeps this one, so the released
+    // observer stays in it until maintenance compacts the untouched bucket.
+    let live = ProjectionObserverTestProbe()
+    registry.register(live, registration: registration)
+    do {
+      let doomed = ProjectionObserverTestProbe()
+      registry.register(doomed, registration: registration)
+    }
+
+    for other in 1...2 {
+      registry.refresh(
+        from: .init(tracked: 0, other: other - 1),
+        to: .init(tracked: 0, other: other)
+      )
+    }
+    let afterSecondPass = registry.statsSnapshot
+    #expect(afterSecondPass.registeredObservers == 2)
+    #expect(afterSecondPass.compactionPassCount == 0)
+
+    registry.refresh(
+      from: .init(tracked: 0, other: 2),
+      to: .init(tracked: 0, other: 3)
+    )
+    let afterThirdPass = registry.statsSnapshot
+    #expect(afterThirdPass.registeredObservers == 1)
+    #expect(afterThirdPass.compactionPassCount == 1)
+    #expect(afterThirdPass.prunedObservers == 1)
+    #expect(live.refreshCount == 0)
+  }
+
+  @Test("Projection observer registry prunes a bucket with no live observer without evaluating it")
+  func projectionObserverRegistryPrunesReleasedBucketWithoutEvaluatingIt() {
+    let registry = ProjectionObserverRegistry<ProjectionObserverSnapshot>(
+      compactionDeadObserverThreshold: 99,
+      periodicCompactionInterval: 100
+    )
+    let evaluations = OSAllocatedUnfairLock(initialState: 0)
     do {
       let doomed = ProjectionObserverTestProbe()
       registry.register(
@@ -843,7 +887,8 @@ struct StoreInstrumentationTests {
         registration: .dependency(
           .keyPath(\ProjectionObserverSnapshot.tracked),
           hasChanged: { previous, next in
-            previous.tracked != next.tracked
+            evaluations.withLock { $0 += 1 }
+            return previous.tracked != next.tracked
           }
         )
       )
@@ -851,20 +896,14 @@ struct StoreInstrumentationTests {
 
     registry.refresh(
       from: .init(tracked: 0, other: 0),
-      to: .init(tracked: 0, other: 1)
+      to: .init(tracked: 1, other: 0)
     )
-    let afterFirstPass = registry.statsSnapshot
-    #expect(afterFirstPass.registeredObservers == 1)
-    #expect(afterFirstPass.compactionPassCount == 0)
 
-    registry.refresh(
-      from: .init(tracked: 0, other: 1),
-      to: .init(tracked: 0, other: 2)
-    )
-    let afterSecondPass = registry.statsSnapshot
-    #expect(afterSecondPass.registeredObservers == 0)
-    #expect(afterSecondPass.compactionPassCount == 1)
-    #expect(afterSecondPass.prunedObservers == 1)
+    let stats = registry.statsSnapshot
+    #expect(evaluations.withLock { $0 } == 0)
+    #expect(stats.registeredObservers == 0)
+    #expect(stats.prunedObservers == 1)
+    #expect(stats.compactionPassCount == 0)
   }
 
   @Test("Projection observer registry honors custom keys inside dependency groups")
