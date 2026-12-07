@@ -299,6 +299,18 @@ cancelled dispatch's effect had already been interpreted, and the replaced
 request otherwise. A window keeps the newest request and up to seven it
 replaced.
 
+A window now ends when its timer fires. A request that reads the clock after
+the window's deadline but before a late timer has fired joins the window
+instead of opening a new one; in 6.0.x it discarded the window's pending
+trailing request. The `FlowTask` of a request the window does not fire
+finishes when the window fires; in 6.0.x it waited for the fired request's
+work whenever a request in the window was awaited. A test that awaited a
+superseded request's `finish()` to know that the trailing work was done
+should await the fired request's dispatch, or receive the actions of that
+work, instead. The steps after awaited throttle requests (`concatenate`
+steps) continue in the order the window took the requests; in 6.0.x their
+order was arbitrary.
+
 ### Case-path synthesis
 
 `Action` path synthesis now also covers a payload written `_ name: Payload` and

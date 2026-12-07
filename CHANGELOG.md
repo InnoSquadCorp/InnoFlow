@@ -125,10 +125,10 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   to seven it replaced) instead of firing nothing, and keeps its timer. A
   request an ID cancellation removed
   no longer holds its dispatch, which finishes once its own work is done; a
-  request removed through its dispatch while an interpreter frame awaits it,
-  and a leading opener another request superseded as owner, still wait for
-  the window to end, as in 6.0.x. Before, an ID cancellation always
-  reset the window, and the outcome of a dispatch cancellation depended on
+  leading opener another request superseded as owner, and a request past the
+  bound, still hold their dispatches until the window ends, as in 6.0.x, and
+  a window now ends when its timer fires (see Fixed). Before, an ID
+  cancellation always reset the window, and the outcome of a dispatch cancellation depended on
   whether the cancelled dispatch's effect had been interpreted yet. In a
   `TestStore`, as in a `Store`, only the IDs of the request the window fires
   can stop the work it fires; cancelling an ID that only a cancelled newer
@@ -446,6 +446,28 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   finishes right after, and `FlowTask.isFinished`, `FlowTask.finish()` and
   a captured output stream report the completion only then. A `Store`
   without diagnostics records no cancellation and is unchanged.
+- A throttle window no longer discards its trailing request when a request
+  reads the clock after the window's deadline but before the window's timer,
+  which can wake late, has fired. The window ends when its timer fires: such
+  a request joins the window — as its newest trailing request, or dropped as
+  an in-window leading-only request — and the timer fires the newest trailing
+  request that can still proceed. Before, the late request opened a new
+  window, stopped the timer without firing the pending request, and recorded
+  a `throttledOrDebouncedCancellation` drop against the window opener's
+  dispatch (also in 6.0.x). A window past its deadline with nothing left to
+  fire is still replaced by the next request, now without a drop record.
+- A dispatch whose request a throttle window holds no longer waits for work
+  the window fires on behalf of another request: when the window fires, every
+  other request's dispatch is released, and the fired request's dispatch
+  waits only for its own work. Before, when any request in the window was
+  awaited, every dispatch the window held — a leading opener, a superseded
+  trailing request — waited until the fired work returned (also in 6.0.x).
+  Work after an awaited trailing request, such as the next step of a
+  `concatenate`, still waits for the fired work, but stops waiting when its
+  dispatch is cancelled, so a cancelled dispatch finishes once its own work
+  returns. Such steps of several requests now continue in the order the
+  window took the requests, in a `Store` and a `TestStore` alike, instead of
+  an arbitrary order.
 
 ### Notes
 
