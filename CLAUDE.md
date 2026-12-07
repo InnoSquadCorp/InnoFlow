@@ -268,18 +268,25 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     but it never drops a strong reference it loaded.
 21. A projection dependency key determines its change predicate. Key-path
     selections and single scopes compare values; collection scopes compare
-    element identity in their own registry storage. A refresh pass
-    evaluates a bucket's predicate only while one of its observers still
-    exists and prunes a bucket with none unevaluated, so the key path of a
-    released selection or scope is never evaluated again, also before a
-    main-actor deinitializer of it has run. Releasing a single scope runs
-    no framework code and notifies no one. A single scope's key path is read
-    while the scope is referenced and a collection key path while any row
-    scoped from it exists — the store retains the rows of the active family
-    until their elements are removed or the signature changes — so they must
-    stay valid for every state reached meanwhile. Registry storage is never
-    accessed while an observer callback runs or an observer reference is
-    released.
+    element identity in their own registry storage. A refresh pass compares
+    the states before and after an action only for projections that existed
+    when it began; one that an observer callback creates during the pass is
+    first compared by the next pass. A projection retires when it is
+    released — from a deinitializer on the releasing thread — and when it
+    deactivates. A pass evaluates a bucket's predicate only while an
+    observer of the bucket is not retired and prunes the bucket otherwise,
+    so a pass that begins after a projection's release never evaluates its
+    key path; a release on another thread that races with a running pass
+    can let that pass evaluate it once, for a state reached while the
+    projection was alive. Releasing a single scope notifies no one; the
+    selections it retained after a read are released with it. A single
+    scope's key path is read from the state the scope was created from until
+    it is released, and a collection key path while a row scoped from it is
+    live — not released, and not deactivated by the removal of its element
+    — while the store retains the rows of the active family until their
+    elements are removed or the signature changes; those key paths must stay
+    valid for every such state. Registry storage is never accessed while an
+    observer callback runs or an observer reference is released.
 22. A collection scope refreshes only the rows a change can affect: the
     changed element's row for a value change, the changed or removed
     elements' rows for a structural change, and none when the collection

@@ -51,11 +51,16 @@ What to check:
   changed twice, whether or not the read was tracked, so a key path that can
   trap for some states (for example an `Array` index) is still evaluated for
   that long, and while a reader holds or observes the selection. A single
-  `ScopedStore`'s key path is no longer evaluated once the scope is released
-  either, also when its last reference goes away on another thread; 6.0.x
-  evaluated it at least once more and trapped when an `Array` index it read
-  had been removed. A collection scope's key path is still read while any of
-  its rows exists, and the store keeps the rows of its active family until
+  `ScopedStore`'s key path is no longer evaluated after the scope is released
+  either, also when its last reference goes away on another thread. In 6.0.x
+  a released scope, like a released selection, stayed registered until the
+  store pruned its entry: in the first pass in which its value changed,
+  after evaluating it, or in a compaction, which ran every 64 registrations
+  or refresh passes and once 16 released observers had been seen. Every
+  refresh pass until then evaluated its key path, so one whose `Array` index
+  had been removed trapped unless a compaction came first. A collection
+  scope's key path is still read while a row scoped from it is live (not
+  released, and not deactivated by the removal of its element), and the store keeps the rows of its active family until
   their elements are removed or the action path changes: resolve nested
   collections by identity (a subscript that looks the section up by its ID
   and yields an empty collection once it is gone) instead of by position

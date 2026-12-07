@@ -30,10 +30,10 @@ When a workaround is removed, delete the matching row, the corresponding source 
 
 ### `@_optimize(none)` on `SelectedStore.deinit`
 
-- **Location:** [`Sources/InnoFlowCore/SelectedStore.swift`](../Sources/InnoFlowCore/SelectedStore.swift) (the `isolated deinit` that unregisters the selection from its parent's projection registry)
+- **Location:** [`Sources/InnoFlowCore/SelectedStore.swift`](../Sources/InnoFlowCore/SelectedStore.swift) (the deinitializer that marks the selection retired; it has not been main-actor isolated since 6.1.0, so the isolated-deinit crash family may no longer apply — retest without the attribute)
 - **Symptom:** the same `EarlyPerfInliner` crash family on a generic `@MainActor` class with an isolated deinitializer; the attribute was added together with the deinitializer.
 - **Upstream issue:** [swiftlang/swift#88173](https://github.com/swiftlang/swift/issues/88173)
-- **Why this is the right surface:** unlike the store deinitializers this one can run often — once for every released selection — but its body is a single optional closure call, so the attribute costs no more than that call staying a call. Do not move more work into this deinitializer while the workaround is in place.
+- **Why this is the right surface:** unlike the store deinitializers this one can run often — once for every released selection — but its body is a single atomic store, so the attribute costs no more than that store staying a call. Do not move more work into this deinitializer while the workaround is in place.
 - **Retest trigger / steps:** identical to `Store.deinit`: remove only this attribute in a temporary checkout, run the optimized build and Release tests, and restore it if the compiler still crashes.
 
 ### `@_optimize(none)` on `TestStore.deinit`

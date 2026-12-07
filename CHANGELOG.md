@@ -362,16 +362,17 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   `IdentifiedArray` replacements.
 - Stop retaining key-path selections for the owner's whole lifetime. The owner
   now keeps a key-path selection from a tracked read until its notification
-  (plus one more), releases selections that are never read, and removes a
-  released selection from its dependency bucket immediately. A selection
+  (plus one more), releases selections that are never read, and stops
+  evaluating a released selection at once: the selection retires on
+  whichever thread releases it, and the owner's next pass prunes its entry
+  unevaluated. A selection
   that was never read costs nothing after it is dropped; one that was read is
   released after two further value changes. Reading `isAlive` observes the
   owner's liveness and never keeps a selection alive; its reader is notified
   when its owner — the store, or a scope — is deactivated, even after the
   selection was released. A selection whose `ScopedStore` was released first
-  turns dead without a notification, as in 6.0.x. Releasing a selection removes it from its
-  dependency bucket in place, so releasing many selections of one dependency
-  stays linear.
+  turns dead without a notification, as in 6.0.x. Releasing many
+  selections of one dependency stays linear.
 - Selecting on a `ScopedStore` whose collection element was removed, or whose
   parent store was released, returns a new selection that is not alive —
   `optionalValue` is `nil` and `requireAlive()` traps — instead of the cached,
@@ -502,26 +503,43 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   feature no longer captures it.
 - The `@InnoFlow(phaseManaged:)` DocC example declares payloads so its
   `loadedCasePath`/`failedCasePath` exist.
-- Never evaluate the key path of a released projection. A `ScopedStore`
-  released before its store kept its registry entry until a refresh pass
-  pruned it, and that pass first evaluated its key path against the new
-  state: an `Array` subscript whose element the reducer had removed
-  trapped. A selection released on another thread was evaluated the same
-  way until its main-actor deinitializer ran. A refresh pass now checks
-  every dependency and collection bucket for a live observer before it
-  evaluates the bucket, and prunes one with none (also in 6.0.x).
+- Never evaluate the key path of a released projection. In 6.0.x a
+  released scope or selection stayed registered until the store pruned
+  its entry — in the first pass in which its value changed, after
+  evaluating it, or in a compaction — and every refresh pass evaluated
+  its key path until then, so an `Array` subscript whose element the
+  reducer had removed trapped. A projection now retires when it is
+  released, on whichever thread that happens, and when it deactivates,
+  and a refresh pass evaluates a bucket only while one of its observers
+  is not retired. A row a caller still holds after its element was
+  removed therefore no longer keeps its collection's key path evaluated
+  either.
+- Never compare a projection with a state from before it was created. A
+  row family that an observer callback first scoped during a refresh
+  pass — a view that appears for a section the action appended — was
+  classified in that pass against the state before the action, so a key
+  path valid only from the new state on (`\.sections[3].rows`,
+  `\.detail!.rows`) trapped. A pass now compares only the projections
+  that existed when it began; this also covers a scope or selection
+  created by an always-refresh selection's callback, which 6.0.x
+  compared the same way.
 
 ### Notes
 
-- A collection scope's key path is read while any of its rows exists — the
-  store retains the active family's rows until their elements are removed —
-  and the key paths enclosing an open optional child are read after every
-  action. Both must stay valid for every state reached meanwhile; a
-  positional subscript of a removable element traps. See
-  docs/OPTIONAL_CHILD_LIFETIME.md and docs/SWIFTUI_DX_6_0.md.
+- A collection scope's key path is read while a row scoped from it is
+  live — not released, and not deactivated by the removal of its element;
+  the store retains the active family's rows until their elements are
+  removed — and the key paths enclosing an open optional child are read
+  after every action. Both must stay valid for every such state, starting
+  with the one the projection was created from; a positional subscript of
+  a removable element traps. See docs/OPTIONAL_CHILD_LIFETIME.md and
+  docs/SWIFTUI_DX_6_0.md.
 - `SelectedStore.deinit` carries the `@_optimize(none)` workaround for
   swiftlang/swift#88173, like the store deinitializers; see
-  `docs/SWIFT_TOOLCHAIN_TRACKING.md`.
+  `docs/SWIFT_TOOLCHAIN_TRACKING.md`. It is no longer main-actor isolated:
+  it only marks the selection retired, on the releasing thread.
+  `ScopedStore` has a nonisolated deinitializer that does the same, without
+  the attribute.
 - Because cancellation is delivered synchronously, a task-cancellation
   handler inside an effect operation can now run on the main thread during
   `send`, `cancelEffects` or `Store.deinit`. A handler that blocks on work the

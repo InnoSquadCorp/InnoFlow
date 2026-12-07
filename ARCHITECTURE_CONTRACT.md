@@ -179,13 +179,14 @@ expose the same tiered read contract:
   it, so a transient view-body read is still invalidated, and for one further
   notification so a reader that reads again keeps the same handle. A key-path
   selection that is never read, or that passes two notifications unread, is
-  released, and a released selection leaves its dependency bucket at once.
-  The owner never evaluates the key path of a projection that no longer
-  exists — a released selection or single scope: a refresh pass evaluates a
-  bucket's predicate only while one of its observers still exists and prunes
-  the bucket otherwise, which also covers a projection whose last reference
-  went away on another thread before its main-actor cleanup ran. Releasing a
-  single scope runs no framework code. A liveness read (`isAlive`)
+  released. A released projection — a selection or a scope — retires in its
+  deinitializer, on whichever thread released it, and a deactivated one
+  retires too; the owner's next refresh pass prunes its entry without
+  evaluating its key path. A pass that begins after the release never
+  evaluates it; a release on another thread that races with a running pass
+  can let that pass evaluate it once, for a state reached while the
+  projection was alive. Releasing a single scope notifies no one; the
+  selections it retained after a read are released with it. A liveness read (`isAlive`)
   records its Observation access on the owner's liveness — the parent
   `Store`'s release or the `ScopedStore`'s deactivation — instead of on the
   selection, so it never retains the selection, and its reader is notified
@@ -198,13 +199,17 @@ expose the same tiered read contract:
   read starts the retention above.
   Key paths must therefore be valid for every state reachable while a reader
   holds the selection or the owner still retains it. The same holds for a
-  single scope's key path while the scope is referenced, and for a collection
-  key path while any row scoped from it exists; the store retains the rows of
-  the active family until their elements are removed or the signature
-  changes, so that key path is read for as long. A positional subscript of an
-  element the reducer can remove (`\.items[2]`, `\.sections[2].rows`) traps
-  once the element is removed while its key path is read; resolve such
-  elements by identity.
+  single scope's key path from the state the scope was created from while it
+  is referenced, and for a collection key path while a row scoped from it is
+  live — not released, and not deactivated by the removal of its element —
+  from the state that row was scoped from; the store retains the rows of the
+  active family until their elements are removed or the signature changes,
+  so that key path is read for as long. A refresh pass compares the states
+  before and after an action only for projections that existed when it
+  began; one an observer callback creates during the pass is first compared
+  by the next pass. A positional subscript of an element the reducer can
+  remove (`\.items[2]`, `\.sections[2].rows`) traps once the element is
+  removed while its key path is read; resolve such elements by identity.
 - A dependency bucket's change predicate is determined by its key. Key-path
   selections and single scopes compare values; collection scopes compare
   element identity in storage of their own, so neither can replace the
