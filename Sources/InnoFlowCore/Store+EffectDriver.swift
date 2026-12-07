@@ -564,10 +564,12 @@ extension Store: EffectDriver {
       )
     }
 
-    // A trailing timer can outlive and serve more than one dispatch. The
-    // runtime owns the shared timer; each dispatch waits only for the window
-    // on behalf of its own request (`ThrottleStateMap.holdWindow`), so
-    // cancelling an older FlowTask cannot cancel a newer pending effect.
+    // A trailing timer can outlive and serve more than one dispatch. Until it
+    // fires, the runtime owns the shared timer and each dispatch waits only
+    // for the window on behalf of its own request
+    // (`ThrottleStateMap.holdWindow`), so cancelling an older FlowTask cannot
+    // cancel a newer pending effect. From the fire on, the fired request's
+    // dispatch owns this task (`ThrottleWindowCompletion.didFire`).
     throttleState.setTrailingTask(task, completion: completion, for: id)
     return task
   }

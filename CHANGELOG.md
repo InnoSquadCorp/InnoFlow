@@ -467,7 +467,9 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   cancelling the fired request's dispatch did not stop that walk, so when it
   awaited a throttle inside the fired effect, the window and every frame
   awaiting it stayed open until that inner window's timer fired or the work
-  it fired for another request returned (both also in 6.0.x). Work after an
+  it fired for another request returned (both also in 6.0.x). The fired
+  request's `FlowTask` now finishes once that walk has returned, no longer
+  within `cancel()`. Work after an
   awaited trailing request, such as the next step of a `concatenate`, still
   waits for the fired work, also another request's, and keeps its own
   dispatch waiting, but stops waiting when its dispatch is cancelled, so a

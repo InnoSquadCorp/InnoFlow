@@ -337,7 +337,11 @@ whenever a request in the window was awaited. A test that awaited a
 superseded request's `finish()` to know that the trailing work was done
 should await the fired request's dispatch, or receive the actions of that
 work, instead. Cancelling the fired request's dispatch now stops the work the
-window fired for it. The steps after awaited throttle requests
+window fired for it, and its `FlowTask` finishes once that work has returned
+rather than within `cancel()`: a fired walk suspended in a custom clock's
+read that does not return keeps it open until the read returns. In 6.0.x
+that `FlowTask` finished within `cancel()` while the work went on. The steps
+after awaited throttle requests
 (`concatenate` steps) continue in the order the window took the requests; in
 6.0.x their order was arbitrary.
 

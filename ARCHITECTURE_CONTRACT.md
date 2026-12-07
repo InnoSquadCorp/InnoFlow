@@ -443,8 +443,10 @@ children, and derived `SelectedStore` projections.
   frame of an awaited trailing request (the next step of a `concatenate`, for
   example) keeps waiting until the fired work returns, also another
   request's, which preserves awaited ordering behind trailing work, and keeps
-  its own dispatch waiting meanwhile. Such frames are the only way a dispatch
-  waits for work a window fired for another request: the step after one of
+  its own dispatch waiting meanwhile. Apart from waits that do not come from
+  a window, such as a scheduled run's admission behind work running in its
+  lane, such frames are the only way a dispatch waits for work a window
+  fired for another request: the step after one of
   its awaited trailing requests, and a throttle inside its own fired effect
   when the drain walks that effect awaited because a request in the window
   is awaited. Cancelling the dispatch releases such a frame at once, before
