@@ -17,12 +17,9 @@ extension InnoFlowMacro {
     /// optional backticks never make one condition look like two. `source`
     /// is what a generated condition prints: the same tokens on one line,
     /// without comments.
-    struct Atom: Hashable {
+    struct Atom {
       let key: String
       let source: String
-
-      static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
-      func hash(into hasher: inout Hasher) { hasher.combine(key) }
     }
 
     private struct Literal: Hashable {

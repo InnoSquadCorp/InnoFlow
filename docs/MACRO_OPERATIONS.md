@@ -65,8 +65,8 @@ builds that treat warnings as errors.
 
 6.0.x synthesized no path for an `Action` case inside `#if`, for an `Action`
 case written `(_ name: Payload)`, or for an `Output` case with a `_ name:`
-payload, and it compiled those declarations. The paths added since never make
-such a declaration fail to compile. Where a path could, the macro leaves it
+payload, and it compiled those declarations. A path added since must not make
+such a declaration fail to compile, so wherever it could, the macro leaves it
 out without a diagnostic, exactly as 6.0.x did:
 
 - its case's availability depends on settings a syntax macro cannot see: a
@@ -81,8 +81,9 @@ out without a diagnostic, exactly as 6.0.x did:
 
 6.0.x reported a collision for an `Output` case with a `_ name:` payload, so
 that diagnostic stays. Paths of the shapes 6.0.x synthesized keep their
-diagnostics. The one case the macro cannot see is a manual path declared in
-an extension (see [Manual paths](#manual-paths)).
+diagnostics. What the macro cannot see it cannot avoid: a member with the
+path's name declared in an extension, such as a manual path there (see
+[Manual paths](#manual-paths)), still redeclares the generated path.
 
 ### Conditional compilation and name collisions
 
