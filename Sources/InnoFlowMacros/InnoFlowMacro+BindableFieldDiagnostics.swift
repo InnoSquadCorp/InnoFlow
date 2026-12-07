@@ -35,6 +35,8 @@ extension InnoFlowMacro {
     let existingSetters = collectActionSetters(in: actionEnum)
 
     for field in bindableFields {
+      // Field and case names compare by their logical names, so a backticked
+      // field or setter case matches its plain spelling.
       let bareFieldName =
         field.name.hasPrefix("_") && field.name.count > 1
         ? String(field.name.dropFirst())
@@ -73,9 +75,8 @@ extension InnoFlowMacro {
       for binding in variable.bindings {
         guard
           let patternName = binding.pattern
-            .as(IdentifierPatternSyntax.self)?
-            .identifier
-            .text
+            .as(IdentifierPatternSyntax.self)
+            .map({ logicalIdentifier($0.identifier) })
         else {
           continue
         }
@@ -102,6 +103,10 @@ extension InnoFlowMacro {
     return results
   }
 
+  /// Only the plain spelling `@BindableField` opts a field into the setter
+  /// diagnostic. Recognizing `` @`BindableField` `` or a module-qualified
+  /// spelling would add a warning to declarations 6.0.x accepted without one,
+  /// which 6.x does not do.
   private static func hasBindableFieldAttribute(_ variable: VariableDeclSyntax) -> Bool {
     for element in variable.attributes {
       guard let attribute = element.as(AttributeSyntax.self) else { continue }
@@ -138,7 +143,7 @@ extension InnoFlowMacro {
   }
 
   private static func actionSetterInfo(for element: EnumCaseElementSyntax) -> ActionSetterInfo? {
-    let caseName = element.name.text
+    let caseName = logicalIdentifier(element.name)
     let suffixLowercased: String
     if caseName.hasPrefix("_set") {
       suffixLowercased = String(caseName.dropFirst(4)).lowercased()
@@ -221,7 +226,7 @@ extension InnoFlowMacro {
       let inferredType = field.inferredType,
       let replacement = actionEnumWithAppendedCase(
         actionEnum,
-        caseName: expectedCaseName,
+        caseName: generatedIdentifierSource(expectedCaseName),
         payloadType: inferredType
       )
     {

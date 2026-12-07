@@ -85,6 +85,10 @@ extension InnoFlowMacro {
     }
   }
 
+  /// The attribute and the `BindableProperty` type below are matched by
+  /// their plain spellings only, exactly as in 6.0.x. Recognizing a
+  /// backticked or module-qualified spelling would add a warning to
+  /// declarations 6.0.x accepted without one, which 6.x does not do.
   private static func hasBindableFieldAttribute(_ variable: VariableDeclSyntax) -> Bool {
     for element in variable.attributes {
       guard let attribute = element.as(AttributeSyntax.self) else { continue }
@@ -158,6 +162,9 @@ extension InnoFlowMacro {
   /// Recovers the wrapped value spelling from an initializer that explicitly
   /// constructs a `BindableProperty`. Returns `nil` for any other expression
   /// shape so callers fall back to the original spelling.
+  ///
+  /// This only decides whether the warning offers a Fix-It, so names are
+  /// compared by their logical names.
   private static func unwrappedBindablePropertyInitializer(_ expression: ExprSyntax) -> String? {
     guard let call = expression.as(FunctionCallExprSyntax.self) else {
       return nil
@@ -165,10 +172,11 @@ extension InnoFlowMacro {
 
     let calleeIsBindableProperty: Bool
     if let calleeIdentifier = call.calledExpression.as(DeclReferenceExprSyntax.self) {
-      calleeIsBindableProperty = calleeIdentifier.baseName.text == "BindableProperty"
+      calleeIsBindableProperty = logicalIdentifier(calleeIdentifier.baseName) == "BindableProperty"
     } else if let memberAccess = call.calledExpression.as(MemberAccessExprSyntax.self),
-      memberAccess.declName.baseName.text == "BindableProperty",
-      memberAccess.base?.trimmedDescription == "InnoFlow"
+      logicalIdentifier(memberAccess.declName.baseName) == "BindableProperty",
+      let base = memberAccess.base?.as(DeclReferenceExprSyntax.self),
+      logicalIdentifier(base.baseName) == "InnoFlow"
     {
       calleeIsBindableProperty = true
     } else {
@@ -182,7 +190,7 @@ extension InnoFlowMacro {
       return nil
     }
 
-    if first.label == nil || first.label?.text == "wrappedValue" {
+    if first.label == nil || first.label.map(logicalIdentifier) == "wrappedValue" {
       return first.expression.trimmedDescription
     }
 

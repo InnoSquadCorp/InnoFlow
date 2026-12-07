@@ -235,6 +235,92 @@ struct WarningFreeCompatibilityFeature {
   }
 }
 
+/// Declarations that compiled with 6.0.x, which synthesized no path for an
+/// `Action` case inside `#if` or written `(_ name: Payload)`, nor for an
+/// `Output` case with a `_ name:` payload. The paths added since are left out
+/// wherever they would not compile: a name already taken, availability that
+/// depends on the language mode, or an `@autoclosure` payload. Each of these
+/// declarations failed to compile when the paths were added unconditionally.
+@InnoFlow
+struct SixZeroCompatibleFeature {
+  struct State: Equatable, Sendable, DefaultInitializable {}
+
+  enum Action: Sendable {
+    case plain(Int)
+    #if canImport(Swift)
+      case _plain(String)
+    #endif
+    case named(_ value: Int)
+    #if canImport(Swift)
+      @available(swift, introduced: 99)
+      case future(Int)
+    #endif
+    @available(swift, introduced: 99)
+    case futureNamed(_ value: Int)
+    case deferred(_ value: @autoclosure @Sendable () -> Int)
+
+    static func namedCasePath() -> String { "declared by the author" }
+  }
+
+  enum Output: Sendable {
+    case done
+    @available(swift, introduced: 99)
+    case future(_ value: Int)
+  }
+
+  var body: some Reducer<State, Action, Output> {
+    Reduce { _, _ in .none }
+  }
+}
+
+/// Compilation conditions that span lines and carry comments. The macro
+/// writes conditions derived from them into generated code, which must parse
+/// in every configuration. Joining such a condition onto one line with its
+/// line comment made the generated exclusion unparsable.
+@InnoFlow
+struct CommentedConditionFeature {
+  struct State: Equatable, Sendable, DefaultInitializable {}
+
+  enum Action: Equatable, Sendable {
+    case manual(Int)
+    case kept(Int)
+    #if (canImport(Swift)  // active: the manual path replaces the helper
+      || INNOFLOW_UNDEFINED_COMMENTED_CONDITION)
+      static let manualCasePath = CasePath<Self, Int>(
+        embed: { .manual($0) },
+        extract: { if case .manual(let value) = $0 { value } else { nil } }
+      )
+      case conditional(Int)
+    #endif
+    #if (INNOFLOW_UNDEFINED_COMMENTED_CONDITION  // inactive: the helper stays
+      || INNOFLOW_OTHER_UNDEFINED_COMMENTED_CONDITION)
+      @InnoFlowCasePathIgnored
+    #endif
+    case unignored(Int)
+  }
+
+  enum Output: Equatable, Sendable {
+    case manual(Int)
+    #if (canImport(Swift)  // active: the manual path replaces the helper
+      || INNOFLOW_UNDEFINED_COMMENTED_CONDITION)
+      static let manualCasePath = CasePath<Self, Int>(
+        embed: { .manual($0) },
+        extract: { if case .manual(let value) = $0 { value } else { nil } }
+      )
+      case conditional(Int)
+    #endif
+    #if (INNOFLOW_UNDEFINED_COMMENTED_CONDITION  // inactive: the helper stays
+      || INNOFLOW_OTHER_UNDEFINED_COMMENTED_CONDITION)
+      @InnoFlowCasePathIgnored
+    #endif
+    case unignored(Int)
+  }
+
+  var body: some Reducer<State, Action, Output> {
+    Reduce { _, _ in .none }
+  }
+}
+
 /// Owns its phase through `phaseManaged` while composing a child that applies
 /// a phase map of its own.
 @InnoFlow(phaseManaged: true)
@@ -472,6 +558,45 @@ struct MacroDeclarationSiteConsumerTests {
     #expect(mixed.embed((code: 404, "missing")) == .mixed(code: 404, "missing"))
     #expect(mixed.extract(.mixed(code: 404, "missing"))?.code == 404)
     #expect(mixed.extract(.finished(5)) == nil)
+  }
+
+  @Test("Declarations 6.0.x compiled keep compiling, with the paths 6.0.x provided")
+  func sixZeroDeclarationsKeepCompiling() {
+    typealias Action = SixZeroCompatibleFeature.Action
+
+    // The case declared in the enum body keeps its path; the case inside
+    // `#if` whose path would take the same name has none.
+    let plain: CasePath<Action, Int> = Action.plainCasePath
+    guard case .plain(let value) = plain.embed(3) else {
+      Issue.record("plainCasePath must embed .plain")
+      return
+    }
+    #expect(value == 3)
+    #expect(plain.extract(._plain("other")) == nil)
+
+    // The author's member keeps the name a path would have taken.
+    let declared: String = Action.namedCasePath()
+    #expect(declared == "declared by the author")
+
+    let done: CasePath<SixZeroCompatibleFeature.Output, Void> =
+      SixZeroCompatibleFeature.Output.doneCasePath
+    #expect(done.extract(.done) != nil)
+  }
+
+  @Test("Commented multi-line conditions leave working Action and Output paths")
+  func commentedConditionsLeaveWorkingPaths() {
+    typealias Action = CommentedConditionFeature.Action
+    typealias Output = CommentedConditionFeature.Output
+
+    #expect(Action.manualCasePath.extract(.manual(1)) == 1)
+    #expect(Action.keptCasePath.extract(Action.keptCasePath.embed(2)) == 2)
+    #expect(Action.conditionalCasePath.extract(.conditional(3)) == 3)
+    #expect(Action.unignoredCasePath.extract(.unignored(4)) == 4)
+    #expect(Action.unignoredCasePath.extract(.kept(4)) == nil)
+
+    #expect(Output.manualCasePath.extract(.manual(1)) == 1)
+    #expect(Output.conditionalCasePath.extract(.conditional(3)) == 3)
+    #expect(Output.unignoredCasePath.extract(.unignored(4)) == 4)
   }
 
   @Test("Parent and child each apply their own phase map")
