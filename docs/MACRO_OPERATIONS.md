@@ -75,9 +75,9 @@ out without a diagnostic, exactly as 6.0.x did:
   [Availability](#availability));
 - a payload is `@autoclosure`, which a `CasePath` type argument cannot spell;
 - for `Action`, its name is already taken in a configuration where it would
-  exist: by a case, a static member or a nested type declared in the enum,
-  by a path of a case 6.0.x synthesized (wherever that case is declared), or
-  by another new path emitted before it. This holds even for a member Swift
+  exist: by a case, a static member, a nested type or a type alias declared
+  in the enum, by a path of a case 6.0.x synthesized (wherever that case is
+  declared), or by another new path emitted before it. This holds even for a member Swift
   would accept next to the path, such as a static function with parameters.
   An instance member takes no name.
 
@@ -86,9 +86,9 @@ that diagnostic stays. Paths of the shapes 6.0.x synthesized keep their
 diagnostics (see
 [Conditional compilation and name collisions](#conditional-compilation-and-name-collisions)).
 What the macro cannot see it cannot avoid: a static property (a manual path
-or any other), a static function without parameters or a nested type with
-the path's name, declared in an extension, still redeclares the generated
-path (see [Manual paths](#manual-paths)).
+or any other), a static function without parameters, a nested type or a type
+alias with the path's name, declared in an extension, still redeclares the
+generated path (see [Manual paths](#manual-paths)).
 
 ### Conditional compilation and name collisions
 
@@ -180,8 +180,8 @@ factory-built paths work, and normal type checking still validates every use.
 - A member declared in an extension is invisible to an attached macro. Next
   to a shape the macro synthesizes, a static property with the path's name
   declared there, a manual path or any other, a static function of that name
-  without parameters, or a nested type of that name redeclares the generated
-  path, and the compiler reports `invalid redeclaration`. A static function
+  without parameters, or a nested type or type alias of that name redeclares
+  the generated path, and the compiler reports `invalid redeclaration`. A static function
   with parameters or an instance member of that name coexists with the path,
   as Swift allows. Move a manual path into the enum body, rename or delete the
   member, or mark the case `@InnoFlowCasePathIgnored`.

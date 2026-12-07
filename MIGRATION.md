@@ -52,15 +52,20 @@ What to check:
   trap for some states (for example an `Array` index) is still evaluated for
   that long, and while a reader holds or observes the selection. A single
   `ScopedStore`'s key path is no longer evaluated after the scope is released
-  either, also when its last reference goes away on another thread. In 6.0.x
+  either. A release takes effect when the projection's deinitializer runs,
+  on the thread that released the last reference: on the main actor before
+  any later refresh pass, while after a release on another thread the
+  passes that run before that deinitializer can still evaluate the key
+  path, also for states reached after the release. In 6.0.x
   a released scope, like a released selection, stayed registered until the
   store pruned its entry: in the first pass in which its value changed,
   after evaluating it, or in a compaction, which ran every 64 registrations
   or refresh passes and once 16 released observers had been seen. Every
   refresh pass until then evaluated its key path, so one whose `Array` index
   had been removed trapped unless a compaction came first. A collection
-  scope's key path is still read while a row scoped from it is live (not
-  released, and not deactivated by the removal of its element), and the store keeps the rows of its active family until
+  scope's key path is still read while a row scoped from it has not
+  retired (its deinitializer has not run, and the removal of its element
+  has not deactivated it), and the store keeps the rows of its active family until
   their elements are removed or the action path changes: resolve nested
   collections by identity (a subscript that looks the section up by its ID
   and yields an empty collection once it is gone) instead of by position
@@ -351,11 +356,13 @@ after awaited throttle requests
 cases inside `#if`; `Output` now covers `_ name: Payload`. A manual canonical
 path declared in the enum body keeps working and replaces the synthesized one.
 One source-affecting case is a member with a generated path's name declared
-in an *extension* — a manual path, a static function, a nested type or a
-property: the attached macro cannot see it, so next to such a case it now
-redeclares the generated member (`invalid redeclaration of '<name>CasePath'`).
-Move a manual path into the enum body, rename or delete the member, or mark
-the case `@InnoFlowCasePathIgnored`.
+in an *extension* — a manual path or another static property, a static
+function without parameters, or a nested type or type alias: the attached
+macro cannot see it, so next to such a case it now redeclares the generated
+member (`invalid redeclaration of '<name>CasePath'`). A static function with
+parameters or an instance member of that name keeps compiling. Move a manual
+path into the enum body, rename or delete the member, or mark the case
+`@InnoFlowCasePathIgnored`.
 
 The macro emits no new warning for a declaration that 6.0.x accepted without
 one, so builds with warnings treated as errors keep compiling: an unsupported
@@ -375,10 +382,15 @@ As in 6.0.x, the path of an `Action` case 6.0.x synthesized is checked only
 against members declared directly in the enum body; a member inside `#if`
 that conflicts is reported by the compiler where it is active. A static
 property bound in a tuple pattern, `static let (childCasePath, other) = …`,
-counts as a manual path. Generated code now spells `InnoFlowCore.CasePath`,
-`InnoFlowCore.CollectionActionPath`, `InnoFlowCore.EffectTask` and
-`InnoFlowCore.ReducerEffect`, so a type named `CasePath` visible from the
-feature no longer captures it.
+now counts as a manual path; 6.0.x did not read the pattern, so its own path
+redeclared the property. Generated code now names the runtime types it uses
+through the module selector `InnoFlowCore::` (`InnoFlowCore::CasePath`,
+`InnoFlowCore::CollectionActionPath`, `InnoFlowCore::EffectTask`,
+`InnoFlowCore::ReducerEffect`), so a type named `CasePath` visible from the
+feature no longer captures it, and a declaration named `InnoFlowCore` does
+not affect it. A feature whose module sees another top-level `Reducer` did
+not compile with 6.0.x; it now compiles when it states the conformance
+itself: `struct Feature: InnoFlow.Reducer`.
 
 `Output` paths whose `#if` conditions spell one platform, architecture or
 target-environment value in two ways — `os(xrOS)` and `os(visionOS)`,

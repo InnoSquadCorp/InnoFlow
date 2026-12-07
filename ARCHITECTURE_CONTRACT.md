@@ -180,12 +180,22 @@ expose the same tiered read contract:
   notification so a reader that reads again keeps the same handle. A key-path
   selection that is never read, or that passes two notifications unread, is
   released. A released projection — a selection or a scope — retires in its
-  deinitializer, on whichever thread released it, and a deactivated one
-  retires too; the owner's next refresh pass prunes its entry without
-  evaluating its key path. A pass that begins after the release never
-  evaluates it; a release on another thread that races with a running pass
-  can let that pass evaluate it once, for a state reached while the
-  projection was alive. Releasing a single scope notifies no one; the
+  deinitializer, which runs on the thread that released its last reference,
+  right after that release, and a deactivated one retires too. No refresh
+  pass that begins after a projection retired evaluates its key path on its
+  behalf: after a release on the MainActor no later pass does, while a
+  release on another thread whose deinitializer has not yet run can let the
+  passes that run meanwhile evaluate it, also for states reached after the
+  release. The
+  owner prunes a retired projection's entry when a pass finds no live
+  observer left in its bucket, when a pass would refresh the projection
+  (its dependency changed or, for a row, the collection change reaches its
+  row), or at the next compaction (at every 64th registration or refresh
+  pass, and at the end of a pass once passes have pruned 16 stale entries
+  since the last one); an owner that runs no pass, such as a scope whose
+  state does not change, keeps the entry until a compaction on
+  registration, its deactivation or its release. Releasing a single scope
+  notifies no one; the
   selections it retained after a read are released with it. A liveness read (`isAlive`)
   records its Observation access on the owner's liveness — the parent
   `Store`'s release or the `ScopedStore`'s deactivation — instead of on the
@@ -197,12 +207,14 @@ expose the same tiered read contract:
   needs one holds the scope. The
   selection cannot tell a tracked value read from an untracked one: any value
   read starts the retention above.
-  Key paths must therefore be valid for every state reachable while a reader
-  holds the selection or the owner still retains it. The same holds for a
-  single scope's key path from the state the scope was created from while it
-  is referenced, and for a collection key path while a row scoped from it is
-  live — not released, and not deactivated by the removal of its element —
-  from the state that row was scoped from; the store retains the rows of the
+  Key paths must therefore be valid for every state reachable until the
+  selection retires: while a reader holds it or the owner still retains it,
+  and after a release on another thread until its deinitializer has run.
+  The same holds for a single scope's key path from the state the scope was
+  created from until the scope retires, and for a collection key path while
+  a row scoped from it has not retired — a row retires when its
+  deinitializer runs or the removal of its element deactivates it — from
+  the state that row was scoped from; the store retains the rows of the
   active family until their elements are removed or the signature changes,
   so that key path is read for as long. A refresh pass compares the states
   before and after an action only for projections that existed when it
@@ -550,7 +562,7 @@ removes that sleeper and leaves the clock reusable.
 
 ## Macro identifier contract
 
-Phase declarations and references compare the same logical Swift identifier, regardless of optional backticks. Action and Output path names preserve raw spelling and strip exactly one leading underscore. Code emission separately escapes generated members, case references, and payload labels. Missing cases remain errors. A generated path whose name a member or another path takes in a configuration where both exist is an error, with the exceptions 6.0.x compatibility requires: an `Action` path of a shape 6.0.x synthesized counts only members declared directly in the enum body, and an `Action` path 6.0.x did not synthesize is left out instead. `Output` paths, including those of `_ name:` payloads, still report the collision, as in 6.0.x. Manual paths and ignored cases keep their existing meaning. All name comparisons, including argument labels, availability kinds and compilation conditions, use logical identifiers. Valid language spellings are tested through real consumers, including keywords, spaces, punctuation, numbers, and Unicode.
+Phase declarations and references compare the same logical Swift identifier, regardless of optional backticks. Action and Output path names preserve raw spelling and strip exactly one leading underscore. Code emission separately escapes generated members, case references, and payload labels. Missing cases remain errors. A generated path whose name a case, a static member, a nested type, a type alias or another path takes in a configuration where both exist is an error (an instance member takes no name), with the exceptions 6.0.x compatibility requires: an `Action` path of a shape 6.0.x synthesized counts only members declared directly in the enum body, and an `Action` path 6.0.x did not synthesize is left out instead. `Output` paths, including those of `_ name:` payloads, still report the collision, as in 6.0.x. Manual paths and ignored cases keep their existing meaning. All name comparisons, including argument labels, availability kinds and compilation conditions, use logical identifiers. Valid language spellings are tested through real consumers, including keywords, spaces, punctuation, numbers, and Unicode.
 
 ### TestStoreDispatch
 

@@ -220,8 +220,9 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     captured inputs and is weakly cached. A key-path-only selection keeps one
     identity while it is referenced, and its owner retains it from a read
     until that read's notification plus one more; a selection that is never
-    read, or goes unread across two notifications, is released and its key
-    path is no longer evaluated. A liveness read (`isAlive`) observes the
+    read, or goes unread across two notifications, is released and, once it
+    retires (contract 21), its key path is no longer evaluated. A liveness
+    read (`isAlive`) observes the
     owner's liveness — the parent `Store`'s release, or the `ScopedStore`'s
     deactivation — and does not retain the selection; its reader is notified
     when the owner is deactivated, even after the selection was released. A
@@ -271,21 +272,24 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     element identity in their own registry storage. A refresh pass compares
     the states before and after an action only for projections that existed
     when it began; one that an observer callback creates during the pass is
-    first compared by the next pass. A projection retires when it is
-    released — from a deinitializer on the releasing thread — and when it
-    deactivates. A pass evaluates a bucket's predicate only while an
-    observer of the bucket is not retired and prunes the bucket otherwise,
-    so a pass that begins after a projection's release never evaluates its
-    key path; a release on another thread that races with a running pass
-    can let that pass evaluate it once, for a state reached while the
-    projection was alive. Releasing a single scope notifies no one; the
-    selections it retained after a read are released with it. A single
-    scope's key path is read from the state the scope was created from until
-    it is released, and a collection key path while a row scoped from it is
-    live — not released, and not deactivated by the removal of its element
-    — while the store retains the rows of the active family until their
-    elements are removed or the signature changes; those key paths must stay
-    valid for every such state. Registry storage is never accessed while an
+    first compared by the next pass. A projection retires when it
+    deactivates and when its deinitializer runs, on the thread that
+    released its last reference, right after that release. A pass
+    evaluates a bucket's predicate only while an observer of the bucket is
+    not retired and prunes the bucket otherwise, so no pass that begins
+    after a projection retired evaluates its key path on its behalf: after
+    a release on the MainActor no later pass does, while a release on
+    another thread whose deinitializer has not yet run can let the passes
+    that run meanwhile evaluate it, also for states reached after the
+    release.
+    Releasing a single scope notifies no one; the selections it retained
+    after a read are released with it. A single scope's key path is read
+    from the state the scope was created from until the scope retires, and
+    a collection key path while a row scoped from it has not retired — a
+    row retires when its deinitializer runs or the removal of its element
+    deactivates it — while the store retains the rows of the active family
+    until their elements are removed or the signature changes; those key
+    paths must stay valid for every such state. Registry storage is never accessed while an
     observer callback runs or an observer reference is released.
 22. A collection scope refreshes only the rows a change can affect: the
     changed element's row for a value change, the changed or removed
@@ -486,18 +490,25 @@ condition's syntax on one line without comments; comments, whitespace and
 optional backticks never change a condition. A canonical static path declared in the enum body, whatever pattern binds
 its name, takes precedence over synthesis for every shape of both enums; in
 a narrower condition than its case it leaves the helper synthesized under
-the complement. Generated code names the runtime types it uses through their
-module (`InnoFlowCore.CasePath`, `InnoFlowCore.CollectionActionPath`,
-`InnoFlowCore.EffectTask`, `InnoFlowCore.ReducerEffect`), so a type of the
-same name visible from the feature cannot capture it. Helpers with one name
-diagnose when their cases can be active together, and a helper diagnoses a
-member of the enum that takes its name, with two exceptions that keep 6.0.x
-behavior: the helper of an `Action` shape 6.0.x synthesized counts only
+the complement. Generated code names the runtime types it uses through the
+module selector `InnoFlowCore::` (`InnoFlowCore::CasePath`,
+`InnoFlowCore::CollectionActionPath`, `InnoFlowCore::EffectTask`,
+`InnoFlowCore::ReducerEffect`), so no declaration visible from the feature
+captures it: neither a type of the same name nor a declaration named
+`InnoFlowCore`. The conformance the macro adds keeps the compiler's spelling
+`Reducer`: a feature whose module sees another top-level `Reducer` states
+`: InnoFlow.Reducer` itself, because Swift 6.3 accepts a generated
+`InnoFlowCore::Reducer` as the macro's conformance without making the
+feature conform to the runtime protocol. Helpers with one name diagnose when
+their cases can be active together, and a helper diagnoses a case, static
+member, nested type or type alias of the enum that takes its name (an
+instance member neither collides nor replaces it), with two exceptions that
+keep 6.0.x behavior: the helper of an `Action` shape 6.0.x synthesized counts only
 members declared directly in the enum body (a member inside `#if` that really
 conflicts is reported by the compiler in that configuration), and a helper
 6.0.x did not synthesize, an `Action` case inside `#if` or written
-`(_ name: Payload)`, is left out where its name is taken by a member, by a
-helper of a shape 6.0.x synthesized, or by a helper emitted before it. Cases
+`(_ name: Payload)`, is left out where its name is taken by such a member, by
+a helper of a shape 6.0.x synthesized, or by a helper emitted before it. Cases
 that redeclare each other (same name and argument labels, or a payload-free
 case of that name) never can, so each keeps its helper inside its own clause.
 A payload written `_ name: Payload` has no argument label and synthesizes like
@@ -515,8 +526,10 @@ adds no error to a declaration 6.0.x compiled in every configuration: an
 unsupported `Action` shape inside `#if` is skipped silently, a `_ name: T?`
 payload is synthesized without the optional-payload warning, and the rules
 above keep helpers where 6.0.x had them and leave out those it did not have.
-Two exceptions: a member with a generated path's name declared in an
-extension, which the attached macro cannot see; and a backticked
+Two exceptions: a static property, a static function without parameters, a
+nested type or a type alias with a generated path's name declared in an
+extension, which the attached macro cannot see (a static function with
+parameters or an instance member there keeps compiling); and a backticked
 `phaseManaged:`/`strictPhaseTotality:` label, which the compiler already
 warned about and which now takes effect.
 

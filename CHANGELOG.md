@@ -81,7 +81,9 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   variable. An explicit `TestStore(effectTimeout:)` above one day is clamped
   the same way; in 6.0.x an extreme value such as `.seconds(Int64.max)`
   trapped at the first wait.
-- `@InnoFlow` accepts a feature that states `Reducer` conformance itself.
+- `@InnoFlow` accepts a feature that states `Reducer` conformance itself. A
+  feature whose module sees another top-level `Reducer`, which 6.0.x could
+  not compile, declares `struct Feature: InnoFlow.Reducer`.
 - `Action` path synthesis follows the declaration site like `Output`: cases
   inside `#if`, cases carrying `@available`, and payloads written
   `_ name: Payload` synthesize paths; a case that is unavailable everywhere
@@ -224,7 +226,10 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   of every row on any change, and rows resolve their positions once per
   structural change instead of each scanning the collection, also when an
   observation callback scopes the collection again during the refresh pass.
-  On the local
+  A pass classifies only the collections that had rows when it began: a
+  collection that a callback scopes for the first time during the pass is
+  first compared by the next pass, so its key path is never evaluated for a
+  state from before it was scoped. On the local
   benchmark with 1,000 retained rows, one row update dropped from 4.0 ms to
   0.06 ms and a structural change from 297 ms to about 1 ms. Elements whose
   stored bytes are identical are treated as unchanged without calling `==`.
@@ -363,9 +368,13 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
 - Stop retaining key-path selections for the owner's whole lifetime. The owner
   now keeps a key-path selection from a tracked read until its notification
   (plus one more), releases selections that are never read, and stops
-  evaluating a released selection at once: the selection retires on
-  whichever thread releases it, and the owner's next pass prunes its entry
-  unevaluated. A selection
+  evaluating a released selection: the selection retires in its
+  deinitializer, on the thread that releases it, and no refresh pass that
+  begins afterwards evaluates it (passes that run between a release on
+  another thread and that deinitializer still can). The owner prunes its
+  entry later: in a pass that finds no live observer left in its bucket or
+  in which that bucket's dependency changed, in a compaction, or when the
+  owner deactivates or is released. A selection
   that was never read costs nothing after it is dropped; one that was read is
   released after two further value changes. Reading `isAlive` observes the
   owner's liveness and never keeps a selection alive; its reader is notified
@@ -389,7 +398,9 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   reader stopped updating once the holder released the selection.
 - Never access projection registry storage while an observer callback runs.
   An always-refresh observer that registered another observer during a pass
-  trapped with an exclusivity violation.
+  trapped with an exclusivity violation. A projection that such a callback
+  creates is first compared by the next pass, never with a state from
+  before it was created.
 - Report `TestStore` deinitialization diagnostics under Swift Testing. The
   isolated deinitializer cannot see `Test.current`, so an omitted `finish()`
   fell through to XCTest and was silently dropped.
@@ -489,65 +500,55 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
 - Paths 6.0.x did not synthesize are left out where they would break a
   declaration 6.0.x compiled: when the name is taken in the enum (`Action`),
   when the case carries language-mode availability or `obsoleted:`, or when
-  a payload is `@autoclosure`. A member with the path's name declared in an
-  extension is invisible to the macro and still conflicts.
-- The path of an `Action` case 6.0.x synthesized is again checked only
-  against members declared directly in the enum body. A member inside `#if`
-  that Swift accepts next to it, such as a function with parameters or a
-  case with a payload, no longer makes the macro report a collision in every
-  configuration, and one that really conflicts fails only where it is
-  active, as in 6.0.x.
-- A static property bound in a tuple pattern counts as a declared member and
-  a manual path; the paths added since 6.0.x no longer redeclare it.
-- Generated code names `InnoFlowCore.CasePath`,
-  `InnoFlowCore.CollectionActionPath`, `InnoFlowCore.EffectTask` and
-  `InnoFlowCore.ReducerEffect`, so a type of the same name visible from the
-  feature no longer captures it.
+  a payload is `@autoclosure`. A static property, a static function without
+  parameters, a nested type or a type alias with the path's name declared
+  in an extension is invisible to the macro, so it conflicts with such a
+  path (see Notes).
+- A static property bound in a tuple pattern, `static let (childCasePath,
+  other) = …`, counts as a manual path and as a declared member. 6.0.x did
+  not read the pattern, so the path it synthesized redeclared such a
+  property.
+- Generated code names the runtime types it uses through the module
+  selector `InnoFlowCore::` (`InnoFlowCore::CasePath`,
+  `InnoFlowCore::CollectionActionPath`, `InnoFlowCore::EffectTask`,
+  `InnoFlowCore::ReducerEffect`), so a type of the same name visible from
+  the feature no longer captures it, and a declaration named `InnoFlowCore`
+  does not affect it.
 - The `@InnoFlow(phaseManaged:)` DocC example declares payloads so its
   `loadedCasePath`/`failedCasePath` exist.
-- Never evaluate the key path of a released projection. In 6.0.x a
+- Stop evaluating the key path of a released projection. In 6.0.x a
   released scope or selection stayed registered until the store pruned
   its entry — in the first pass in which its value changed, after
   evaluating it, or in a compaction — and every refresh pass evaluated
   its key path until then, so an `Array` subscript whose element the
-  reducer had removed trapped. A projection now retires when it is
-  released, on whichever thread that happens, and when it deactivates,
+  reducer had removed trapped. A projection now retires from its
+  deinitializer, on the thread that releases it, and when it deactivates,
   and a refresh pass evaluates a bucket only while one of its observers
-  is not retired. A row a caller still holds after its element was
-  removed therefore no longer keeps its collection's key path evaluated
-  either.
-- Never compare a projection with a state from before it was created. A
-  row family that an observer callback first scoped during a refresh
-  pass — a view that appears for a section the action appended — was
-  classified in that pass against the state before the action, so a key
-  path valid only from the new state on (`\.sections[3].rows`,
-  `\.detail!.rows`) trapped. A pass now compares only the projections
-  that existed when it began; this also covers a scope or selection
-  created by an always-refresh selection's callback, which 6.0.x
-  compared the same way.
+  is not retired, so no pass that begins after a projection retired
+  evaluates its key path; passes that run between a release on another
+  thread and that deinitializer still can. A row a caller still holds
+  after its element was removed therefore no longer keeps its
+  collection's key path evaluated either.
 
 ### Notes
 
-- A collection scope's key path is read while a row scoped from it is
-  live — not released, and not deactivated by the removal of its element;
+- A collection scope's key path is read while a row scoped from it has
+  not retired — a row retires when its deinitializer runs, on the thread
+  that released it, or when the removal of its element deactivates it;
   the store retains the active family's rows until their elements are
   removed — and the key paths enclosing an open optional child are read
   after every action. Both must stay valid for every such state, starting
   with the one the projection was created from; a positional subscript of
   a removable element traps. See docs/OPTIONAL_CHILD_LIFETIME.md and
   docs/SWIFTUI_DX_6_0.md.
-- `SelectedStore.deinit` carries the `@_optimize(none)` workaround for
-  swiftlang/swift#88173, like the store deinitializers; see
-  `docs/SWIFT_TOOLCHAIN_TRACKING.md`. It is no longer main-actor isolated:
-  it only marks the selection retired, on the releasing thread.
-  `ScopedStore` has a nonisolated deinitializer that does the same, without
-  the attribute.
 - Because cancellation is delivered synchronously, a task-cancellation
   handler inside an effect operation can now run on the main thread during
   `send`, `cancelEffects` or `Store.deinit`. A handler that blocks on work the
   main thread is waiting to do deadlocks.
-- A manual case path declared in an *extension* next to a newly synthesized
-  shape (`_ name: Payload`, or a case inside `#if`) redeclares the generated
+- A manual case path, another static property, a static function without
+  parameters, a nested type or a type alias declared in an *extension* with
+  a generated path's name, next to a newly synthesized shape
+  (`_ name: Payload`, or a case inside `#if`), redeclares the generated
   member. See `MIGRATION.md`.
 
 ## [6.0.2] - 2026-10-07
