@@ -108,6 +108,12 @@ extension Store {
   /// scoped store. Independently reconstructed case paths safely create a new
   /// projection instead of reusing an outdated action transform. Computed
   /// macro-generated paths preserve their identity across repeated access.
+  ///
+  /// While the scoped store is alive, the parent reads `state` after every
+  /// action, so the key path must be valid for every state the parent reaches
+  /// in that time; a positional subscript such as `\.items[2]` traps once the
+  /// parent removes that element. Once the scoped store is released, the
+  /// parent no longer reads its key path.
   public func scope<ChildState: Equatable, ChildAction>(
     state: KeyPath<R.State, ChildState>,
     action: CasePath<R.Action, ChildAction>,
@@ -235,6 +241,16 @@ extension Store {
   /// row handles keep their original action transform. Computed macro-generated
   /// paths preserve the matching identity across repeated access. The parent
   /// retains only one active family per collection key path.
+  ///
+  /// The parent reads `collection` after every action while any row scoped
+  /// from it exists. It retains the rows of the active family itself until
+  /// the signature changes or their elements are removed, so this goes on
+  /// after the rows a caller received are gone, and the key path must be
+  /// valid for every state the parent reaches from the first scope on. A
+  /// positional subscript such as `\.sections[2].rows` traps once the parent
+  /// removes that section; resolve nested collections by identity instead,
+  /// for example through a subscript that looks the section up by its ID and
+  /// yields an empty collection once it is gone.
   public func scope<CollectionState, ChildAction>(
     collection: KeyPath<R.State, CollectionState>,
     action: CollectionActionPath<R.Action, CollectionState.Element.ID, ChildAction>,

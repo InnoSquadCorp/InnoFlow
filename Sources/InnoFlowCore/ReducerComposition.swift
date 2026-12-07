@@ -188,6 +188,14 @@ public struct CombineReducers<State: Sendable, Action: Sendable, Output: Sendabl
 }
 
 /// Lifts a child reducer into a parent's state and action space.
+///
+/// `state` is non-optional: the child state must exist in every parent state
+/// on which the child receives an action. While an ``OptionalChildLifetime``
+/// inside the child is open, the host also reads `state` after every action,
+/// so it must then exist in every state the parent reaches: a positional
+/// subscript such as `\.sections[2]` traps once the parent removes that
+/// element. Lift collection elements with ``ForEachReducer`` or
+/// ``ForEachIdentifiedReducer``, which find an element by its ID.
 public struct Scope<ParentState: Sendable, ParentAction: Sendable, Child: Reducer>: Reducer {
   public typealias State = ParentState
   public typealias Action = ParentAction
@@ -257,6 +265,12 @@ public enum OnMissingPolicy: Sendable {
 }
 
 /// Runs a child reducer only while optional child state is present.
+///
+/// While an ``OptionalChildLifetime`` inside the child is open, the host also
+/// reads `state` after every action, so it must be evaluable on every state
+/// the parent reaches: one that yields `nil` for a missing child closes that
+/// child, while a positional subscript such as `\.items[2].detail` traps once
+/// the parent removes that element.
 public struct IfLet<ParentState: Sendable, ParentAction: Sendable, Child: Reducer>: Reducer {
   public typealias State = ParentState
   public typealias Action = ParentAction

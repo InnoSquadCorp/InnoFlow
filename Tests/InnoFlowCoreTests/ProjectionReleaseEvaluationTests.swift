@@ -17,7 +17,10 @@ import os
 // pass, or on another thread, before any cleanup the release leaves for the
 // main actor has run (a selection's deinitializer). Releasing a scope
 // notifies no one. Collection rows the store evicted when their elements were
-// removed are covered the same way.
+// removed are covered the same way. Two controls lock the alternatives the
+// documentation recommends for key paths that must outlive an element:
+// resolving a nested collection by identity, and an identity lookup above an
+// open optional child.
 //
 // The key paths read the third element through a computed property that
 // records an evaluation against a state without that element instead of
@@ -31,9 +34,14 @@ private struct ReleaseRow: Equatable, Sendable, Identifiable {
   var value = 0
 }
 
+private struct ReleaseEditor: Equatable, Sendable {
+  var instance: Int
+}
+
 private struct ReleaseSection: Equatable, Sendable, Identifiable {
   let id: Int
   var rows: [ReleaseRow] = [ReleaseRow(id: 0), ReleaseRow(id: 1)]
+  var editor: ReleaseEditor?
 }
 
 private struct ReleaseState: Equatable, Sendable {
@@ -43,6 +51,7 @@ private struct ReleaseState: Equatable, Sendable {
 
   var items: [ReleaseRow] = (0..<3).map { ReleaseRow(id: $0) }
   var sections: [ReleaseSection] = (0..<3).map { ReleaseSection(id: $0) }
+  var identifiedSections = IdentifiedArray(uniqueElements: (0..<3).map { ReleaseSection(id: $0) })
   var child = Child()
   var other = 0
 
@@ -65,6 +74,12 @@ private struct ReleaseState: Equatable, Sendable {
     }
     return sections[2].rows
   }
+
+  /// The rows of the section with `id`, resolved by identity: no rows once
+  /// that section is gone.
+  subscript(rowsOfSection id: Int) -> [ReleaseRow] {
+    sections.first { $0.id == id }?.rows ?? []
+  }
 }
 
 private enum ReleaseRowAction: Sendable {
@@ -75,10 +90,21 @@ private enum ReleaseChildAction: Sendable {
   case bump
 }
 
+private enum ReleaseEditorAction: Sendable {
+  case noop
+}
+
+private enum ReleaseSectionAction: Sendable {
+  case openEditor
+  case editor(ReleaseEditorAction)
+}
+
 private enum ReleaseAction: Sendable {
   case item(ReleaseRowAction)
   case child(ReleaseChildAction)
   case row(id: Int, action: ReleaseRowAction)
+  case section(ReleaseSectionAction)
+  case removeIdentifiedSection(Int)
   case bumpThirdItem
   case bumpChild
   case bumpChildAndThirdItem
@@ -109,8 +135,10 @@ private func releaseFeature(_ hook: ReductionHook? = nil) -> ReleaseFeature {
       MainActor.assumeIsolated { hook.body?(action) }
     }
     switch action {
-    case .item, .child, .row:
+    case .item, .child, .row, .section:
       break
+    case .removeIdentifiedSection(let id):
+      _ = state.identifiedSections.remove(id: id)
     case .bumpThirdItem:
       state.items[2].value += 1
     case .bumpChild:
@@ -154,6 +182,38 @@ private let rowPath = CollectionActionPath<ReleaseAction, Int, ReleaseRowAction>
     return (id, action)
   }
 )
+
+private let sectionPath = CasePath<ReleaseAction, ReleaseSectionAction>(
+  embed: { .section($0) },
+  extract: {
+    guard case .section(let action) = $0 else { return nil }
+    return action
+  }
+)
+
+private let editorPath = CasePath<ReleaseSectionAction, ReleaseEditorAction>(
+  embed: { .editor($0) },
+  extract: {
+    guard case .editor(let action) = $0 else { return nil }
+    return action
+  }
+)
+
+/// A section whose editor is an optional child with its own lifetime.
+private func sectionFeature() -> some Reducer<ReleaseSection, ReleaseSectionAction, Never> {
+  Reduce<ReleaseSection, ReleaseSectionAction, Never> { state, action in
+    if case .openEditor = action {
+      state.editor = ReleaseEditor(instance: state.id)
+    }
+    return .none
+  }
+  .optionalChild(
+    state: \ReleaseSection.editor,
+    action: editorPath,
+    instanceID: { $0.instance },
+    reducer: Reduce<ReleaseEditor, ReleaseEditorAction, Never> { _, _ in .none }
+  )
+}
 
 @MainActor
 @Suite("A released projection's key path is not evaluated", .serialized, .timeLimit(.minutes(5)))
@@ -351,5 +411,43 @@ struct ProjectionReleaseEvaluationTests {
     store.send(.touchOther)
     #expect(invalidEvaluations.withLock { $0 } == [])
     #expect(store.projectionObserverStats.registeredObservers == 0)
+  }
+
+  @Test("Control: rows scoped through an identity lookup outlive their section's removal")
+  func identityResolvedNestedRowsOutliveTheirSectionsRemoval() {
+    resetEvaluations()
+    let store = Store(reducer: releaseFeature(), initialState: .init())
+    // As a section view holds them while the section is removed.
+    let rows = store.scope(collection: \.[rowsOfSection: 2], action: rowPath)
+    #expect(rows.map(\.id) == [0, 1])
+
+    store.send(.removeLastSection)
+    store.send(.touchOther)
+
+    #expect(rows.map(\.isAlive) == [false, false])
+    #expect(store.state.sections.count == 2)
+  }
+
+  @Test("Control: an open optional child below an identity lookup closes when its element goes")
+  func openChildBelowAnIdentityLookupClosesOnRemoval() {
+    let store = Store(
+      reducer: CombineReducers {
+        releaseFeature()
+        IfLet(
+          state: \ReleaseState.identifiedSections[id: 2],
+          action: sectionPath,
+          reducer: sectionFeature()
+        )
+      },
+      initialState: .init()
+    )
+    store.send(.section(.openEditor))
+    #expect(store.effectBridge.childLifetimeRegistry.activeOwnerCount == 1)
+
+    // Reconciliation reads the slot through the lookup, which yields `nil`.
+    store.send(.removeIdentifiedSection(2))
+
+    #expect(store.effectBridge.childLifetimeRegistry.activeOwnerCount == 0)
+    #expect(store.state.identifiedSections.count == 2)
   }
 }
