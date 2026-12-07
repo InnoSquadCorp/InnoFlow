@@ -16,9 +16,11 @@ import Foundation
 /// `Store`'s debounce, throttle, and trailing-drain paths rely on this
 /// contract: a cancelled sleep is treated as "the pending work was scheduled
 /// away" and triggers `StoreInstrumentation.didDropAction(.throttledOrDebouncedCancellation)`
-/// instead of executing the effect. Test clocks (e.g. `ManualTestClock`) must
-/// follow the same contract or those code paths will leak work past the
-/// intended cancellation boundary.
+/// instead of executing the effect. A throttle timer stopped because a later
+/// request replaced its window after the deadline, when the window held
+/// nothing left to fire, drops nothing and reports nothing. Test clocks
+/// (e.g. `ManualTestClock`) must follow the same contract or those code paths
+/// will leak work past the intended cancellation boundary.
 public struct StoreClock: Sendable {
   public typealias Instant = ContinuousClock.Instant
 
