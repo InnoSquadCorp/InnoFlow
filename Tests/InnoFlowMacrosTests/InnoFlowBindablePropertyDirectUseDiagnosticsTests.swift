@@ -40,7 +40,7 @@ struct InnoFlowBindablePropertyDirectUseDiagnosticsTests {
               enum Action: Sendable {
                   case setStep(Int)
 
-                  static let setStepCasePath = InnoFlowCore.CasePath<Self, Int>(
+                  static let setStepCasePath = InnoFlowCore::CasePath<Self, Int>(
                     embed: { childAction in
                       .setStep(childAction)
                     },
@@ -59,7 +59,7 @@ struct InnoFlowBindablePropertyDirectUseDiagnosticsTests {
                   }
               }
 
-              func reduce(into state: inout State, action: Action) -> InnoFlowCore.EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -115,7 +115,7 @@ struct InnoFlowBindablePropertyDirectUseDiagnosticsTests {
               enum Action: Sendable {
                   case setStep(Int)
 
-                  static let setStepCasePath = InnoFlowCore.CasePath<Self, Int>(
+                  static let setStepCasePath = InnoFlowCore::CasePath<Self, Int>(
                     embed: { childAction in
                       .setStep(childAction)
                     },
@@ -134,7 +134,7 @@ struct InnoFlowBindablePropertyDirectUseDiagnosticsTests {
                   }
               }
 
-              func reduce(into state: inout State, action: Action) -> InnoFlowCore.EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -178,7 +178,7 @@ struct InnoFlowBindablePropertyDirectUseDiagnosticsTests {
               enum Action: Sendable {
                   case setStep(Int)
 
-                  static let setStepCasePath = InnoFlowCore.CasePath<Self, Int>(
+                  static let setStepCasePath = InnoFlowCore::CasePath<Self, Int>(
                     embed: { childAction in
                       .setStep(childAction)
                     },
@@ -197,7 +197,7 @@ struct InnoFlowBindablePropertyDirectUseDiagnosticsTests {
                   }
               }
 
-              func reduce(into state: inout State, action: Action) -> InnoFlowCore.EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -253,7 +253,7 @@ struct InnoFlowBindablePropertyDirectUseDiagnosticsTests {
               enum Action: Sendable {
                   case setStep(Int)
 
-                  static let setStepCasePath = InnoFlowCore.CasePath<Self, Int>(
+                  static let setStepCasePath = InnoFlowCore::CasePath<Self, Int>(
                     embed: { childAction in
                       .setStep(childAction)
                     },
@@ -272,7 +272,7 @@ struct InnoFlowBindablePropertyDirectUseDiagnosticsTests {
                   }
               }
 
-              func reduce(into state: inout State, action: Action) -> InnoFlowCore.EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -318,7 +318,7 @@ struct InnoFlowBindablePropertyDirectUseDiagnosticsTests {
               enum Action: Sendable {
                   case setStep(Int)
 
-                  static let setStepCasePath = InnoFlowCore.CasePath<Self, Int>(
+                  static let setStepCasePath = InnoFlowCore::CasePath<Self, Int>(
                     embed: { childAction in
                       .setStep(childAction)
                     },
@@ -337,7 +337,7 @@ struct InnoFlowBindablePropertyDirectUseDiagnosticsTests {
                   }
               }
 
-              func reduce(into state: inout State, action: Action) -> InnoFlowCore.EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -393,7 +393,7 @@ struct InnoFlowBindablePropertyDirectUseDiagnosticsTests {
                   }
               }
 
-              func reduce(into state: inout State, action: Action) -> InnoFlowCore.EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -450,7 +450,7 @@ struct InnoFlowBindablePropertyDirectUseDiagnosticsTests {
                   case setName(String)
                   case setAge(Int)
 
-                  static let setNameCasePath = InnoFlowCore.CasePath<Self, String>(
+                  static let setNameCasePath = InnoFlowCore::CasePath<Self, String>(
                     embed: { childAction in
                       .setName(childAction)
                     },
@@ -462,7 +462,7 @@ struct InnoFlowBindablePropertyDirectUseDiagnosticsTests {
                     }
                   )
 
-                  static let setAgeCasePath = InnoFlowCore.CasePath<Self, Int>(
+                  static let setAgeCasePath = InnoFlowCore::CasePath<Self, Int>(
                     embed: { childAction in
                       .setAge(childAction)
                     },
@@ -481,7 +481,7 @@ struct InnoFlowBindablePropertyDirectUseDiagnosticsTests {
                   }
               }
 
-              func reduce(into state: inout State, action: Action) -> InnoFlowCore.EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }

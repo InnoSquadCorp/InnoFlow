@@ -240,9 +240,9 @@ struct SourceCompatibilityMacroTests {
       #expect(result.parses)
       // Emitted unconditionally, as 6.0.x emitted it.
       #expect(
-        result.source.hasPrefix("static let childCasePath = InnoFlowCore.CasePath<Self, Int>(")
+        result.source.hasPrefix("static let childCasePath = InnoFlowCore::CasePath<Self, Int>(")
           || result.source.hasPrefix(
-            "static let rowsActionPath = InnoFlowCore.CollectionActionPath<Self, Int, Int>(")
+            "static let rowsActionPath = InnoFlowCore::CollectionActionPath<Self, Int, Int>(")
       )
     #endif
   }
@@ -286,14 +286,18 @@ struct SourceCompatibilityMacroTests {
     #endif
   }
 
-  // A type named `CasePath` visible from the enum, nested in the feature or
-  // exported by another library, cannot capture a qualified name.
-  @Test("generated code names runtime types through their module")
-  func generatedCodeQualifiesRuntimeTypes() throws {
+  // 6.0.x named runtime types unqualified, so a type of the same name the
+  // enum can see (a nested `CasePath`, another library's) captured them. The
+  // member-style `InnoFlowCore.CasePath` is captured instead by anything
+  // named `InnoFlowCore` that 6.0.x compiled next to the macro. The module
+  // selector `InnoFlowCore::` is captured by neither.
+  @Test("generated code names runtime types through the module selector")
+  func generatedCodeNamesRuntimeTypesThroughTheModuleSelector() throws {
     #if canImport(InnoFlowMacros)
       let action = try paths(
         """
         enum Action {
+          case InnoFlowCore
           case child(Int)
           case named(_ value: Int)
           case rows(id: Int, action: Int)
@@ -301,15 +305,124 @@ struct SourceCompatibilityMacroTests {
         """,
         output: false
       )
-      let output = try paths("enum Output { case done, value(Int) }", output: true)
+      let output = try paths("enum Output { case InnoFlowCore, done, value(Int) }", output: true)
       for source in [action.source, output.source] {
         #expect(!source.isEmpty)
-        let unqualified = source.replacingOccurrences(of: "InnoFlowCore.CasePath<", with: "")
-          .replacingOccurrences(of: "InnoFlowCore.CollectionActionPath<", with: "")
-        #expect(!unqualified.contains("CasePath<"))
-        #expect(!unqualified.contains("CollectionActionPath<"))
+        #expect(!source.contains("InnoFlowCore."))
+        let selected = source.replacingOccurrences(of: "InnoFlowCore::CasePath<", with: "")
+          .replacingOccurrences(of: "InnoFlowCore::CollectionActionPath<", with: "")
+        #expect(!selected.contains("CasePath<"))
+        #expect(!selected.contains("CollectionActionPath<"))
       }
-      #expect(action.source.contains("InnoFlowCore.CollectionActionPath<Self, Int, Int>("))
+      #expect(action.source.contains("InnoFlowCore::CollectionActionPath<Self, Int, Int>("))
+      #expect(output.source.contains("InnoFlowCoreCasePath = InnoFlowCore::CasePath<Self, Void>("))
+    #endif
+  }
+
+  // The whole expansion of a feature that sees `InnoFlowCore` as a nested
+  // type and as `Action` and `Output` cases: every runtime type, the
+  // effect type of `reduce` included, is named through the selector. The
+  // added conformance keeps the compiler's spelling (see `InnoFlowMacro`).
+  @Test("a feature that declares names spelled InnoFlowCore expands with module selectors")
+  func featureWithModuleNamedMembersExpandsWithModuleSelectors() throws {
+    #if canImport(InnoFlowMacros)
+      assertSwiftTestingMacroExpansion(
+        """
+        @InnoFlow
+        struct ShadowingFeature {
+            enum InnoFlowCore {}
+            struct State: Sendable {}
+            enum Action: Sendable {
+                case InnoFlowCore
+                case child(Int)
+                case rows(id: Int, action: Int)
+            }
+            enum Output: Sendable {
+                case InnoFlowCore
+                case value(Int)
+            }
+
+            var body: some Reducer<State, Action, Output> {
+                Reduce { state, action in .none }
+            }
+        }
+        """,
+        expandedSource: """
+          struct ShadowingFeature {
+              enum InnoFlowCore {}
+              struct State: Sendable {}
+              enum Action: Sendable {
+                  case InnoFlowCore
+                  case child(Int)
+                  case rows(id: Int, action: Int)
+
+                  static let childCasePath = InnoFlowCore::CasePath<Self, Int>(
+                    embed: { childAction in
+                      .child(childAction)
+                    },
+                    extract: { action in
+                      guard case .child(let childAction) = action else {
+                          return nil
+                      }
+                      return childAction
+                    }
+                  )
+
+                  static let rowsActionPath = InnoFlowCore::CollectionActionPath<Self, Int, Int>(
+                    embed: { id, action in
+                      .rows(id: id, action: action)
+                    },
+                    extract: { action in
+                      guard case let .rows(id, childAction) = action else {
+                          return nil
+                      }
+                      return (id, childAction)
+                    }
+                  )
+              }
+              enum Output: Sendable {
+                  case InnoFlowCore
+                  case value(Int)
+
+                  static let InnoFlowCoreCasePath = InnoFlowCore::CasePath<Self, Void>(
+                    embed: { value in
+                      .InnoFlowCore
+                    },
+                    extract: { output in
+                      guard case .InnoFlowCore = output else {
+                          return nil
+                      }
+                      return .some(())
+                    }
+                  )
+
+                  static let valueCasePath = InnoFlowCore::CasePath<Self, Int>(
+                    embed: { value in
+                      .value(value)
+                    },
+                    extract: { output in
+                      guard case .value(let value) = output else {
+                          return nil
+                      }
+                      return .some(value)
+                    }
+                  )
+              }
+
+              var body: some Reducer<State, Action, Output> {
+                  Reduce { state, action in .none }
+              }
+
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::ReducerEffect<Action, Output> {
+                body.reduce(into: &state, action: action)
+              }
+          }
+
+          extension ShadowingFeature: Reducer {
+          }
+          """,
+        macros: testMacros
+      )
     #endif
   }
 
