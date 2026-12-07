@@ -428,20 +428,28 @@ children, and derived `SelectedStore` projections.
   it covers and hands the window, with its timer, to the newest remaining
   request that can still proceed (a window retains the newest request and up
   to seven it replaced); the window resets only when none remains.
-- Each `FlowTask` whose request a throttle window holds waits until the
-  window ends and no longer: when the drain fires, every other request's
-  dispatch is released, in the order the window took the requests, and only
-  the fired request's dispatch waits for the walk of its own effect. No
-  dispatch, cancelled or not, waits for work the window fired on behalf of
-  another request. The interpreter frame of an awaited trailing request (the
-  next step of a `concatenate`, for example) keeps waiting until the fired
-  work returns, which preserves awaited ordering behind trailing work;
-  cancelling the frame's task — through its dispatch, or a cancellation that
-  stops its composite — releases the frame at once, before or after the
-  fire. The frames one window releases together continue one at a time, in
-  the order the window took their requests: each resumes the next once it
-  runs on the MainActor, because continuations resumed together reach the
-  MainActor in no particular order.
+- The hold of each request a throttle window holds keeps its `FlowTask`
+  waiting until the window ends, and no longer: when the drain fires, every
+  request's hold ends, in the order the window took the requests. From the
+  fire on, and never before, the fired request's dispatch owns the drain's
+  task, which walks that request's effect: the dispatch waits for the walk,
+  and its cancellation cancels the task, so no single dispatch's cancellation
+  stops the shared timer of a window that has not fired. The interpreter
+  frame of an awaited trailing request (the next step of a `concatenate`, for
+  example) keeps waiting until the fired work returns, also another
+  request's, which preserves awaited ordering behind trailing work, and keeps
+  its own dispatch waiting meanwhile. Such frames are the only way a dispatch
+  waits for work a window fired for another request: the step after one of
+  its awaited trailing requests, and a throttle inside its own fired effect
+  when the drain walks that effect awaited because a request in the window
+  is awaited. Cancelling the dispatch releases such a frame at once, before
+  or after the fire, by cancelling the frame's task — for a frame inside a
+  fired walk, the drain's task, so that walk stops and the frames waiting on
+  its window continue; a cancellation that stops the frame's composite
+  releases it too. The frames one window releases together continue one at
+  a time, in the order the window took their requests: each resumes the next
+  once it runs on the MainActor, because continuations resumed together
+  reach the MainActor in no particular order.
 - A `FlowTask` retains cancellation scopes weakly. Live effect contexts keep
   their own scopes alive, while completed descendants do not accumulate behind
   one long-running sibling.
@@ -474,7 +482,8 @@ remains cooperative inside user operations. A cancelled dispatch finishes once
 the work it started returns: an effect whose walk is still waiting for its
 turn behind another dispatch's walk is released by the cancellation itself,
 and so is an effect frame that awaits a throttle window for work fired on
-another request's behalf.
+another request's behalf, also a frame inside the walk of the dispatch's own
+fired request, whose drain task the cancellation stops.
 
 Reaching the first `await` inside an effect's operation requires scheduler
 turns — the root interpreter `Task`, the run `Task` it starts, and the hop

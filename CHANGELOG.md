@@ -457,17 +457,22 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   dispatch (also in 6.0.x). A window past its deadline with nothing left to
   fire is still replaced by the next request, now without a drop record.
 - A dispatch whose request a throttle window holds no longer waits for work
-  the window fires on behalf of another request: when the window fires, every
-  other request's dispatch is released, and the fired request's dispatch
-  waits only for its own work. Before, when any request in the window was
-  awaited, every dispatch the window held — a leading opener, a superseded
-  trailing request — waited until the fired work returned (also in 6.0.x).
-  Work after an awaited trailing request, such as the next step of a
-  `concatenate`, still waits for the fired work, but stops waiting when its
-  dispatch is cancelled, so a cancelled dispatch finishes once its own work
-  returns. Such steps of several requests now continue in the order the
-  window took the requests, in a `Store` and a `TestStore` alike, instead of
-  an arbitrary order.
+  the window fires on behalf of another request merely because the window
+  held it: when the window fires, every request's hold ends, and the fired
+  request's dispatch then waits for the walk of its own effect, which
+  cancelling that dispatch now stops. Before, when any request in the window
+  was awaited, every dispatch the window held — a leading opener, a
+  superseded trailing request — waited until the fired work returned; and
+  cancelling the fired request's dispatch did not stop that walk, so when it
+  awaited a throttle inside the fired effect, the window and every frame
+  awaiting it stayed open until that inner window's timer fired or the work
+  it fired for another request returned (both also in 6.0.x). Work after an
+  awaited trailing request, such as the next step of a `concatenate`, still
+  waits for the fired work, also another request's, and keeps its own
+  dispatch waiting, but stops waiting when its dispatch is cancelled, so a
+  cancelled dispatch finishes once its own work returns. Such steps of
+  several requests now continue in the order the window took the requests,
+  in a `Store` and a `TestStore` alike, instead of an arbitrary order.
 - `@InnoFlow` compares names by meaning: a backticked `phaseManaged:` or
   `strictPhaseTotality:` label, a backticked `@BindableField` setter case or
   field, `` @available(*, `unavailable`) `` and backticked identifiers in

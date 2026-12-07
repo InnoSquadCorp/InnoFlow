@@ -33,9 +33,10 @@ package-access diagnostics are listed one by one in
   instead of living as long as their owner.
 - A throttle window fires the newest trailing request that can still proceed
   and ends when its timer fires, so a request after the deadline no longer
-  discards the window's trailing request, and only the fired request's
-  dispatch waits for the work fired on its behalf. A collection scope
-  refreshes only the rows a change can affect.
+  discards the window's trailing request; each request's hold on its window
+  ends when the window fires, and cancelling the fired request's dispatch
+  stops the work fired for it. A collection scope refreshes only the rows a
+  change can affect.
 - `@InnoFlow` accepts a feature that states `Reducer` conformance and
   synthesizes case paths for `_ name: Payload` payloads and cases inside `#if`.
   A manual path declared in the enum body takes precedence; one declared in an

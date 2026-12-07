@@ -319,16 +319,22 @@ request otherwise. A window keeps the newest request and up to seven it
 replaced.
 
 A window now ends when its timer fires. A request that reads the clock after
-the window's deadline but before a late timer has fired joins the window
-instead of opening a new one; in 6.0.x it discarded the window's pending
-trailing request. The `FlowTask` of a request the window does not fire
-finishes when the window fires; in 6.0.x it waited for the fired request's
-work whenever a request in the window was awaited. A test that awaited a
+the window's deadline, before a late timer has fired, joins the window
+instead of opening a new one while the window holds a trailing request that
+can still proceed; in 6.0.x it discarded the window's pending trailing
+request. A window without such a request is still replaced by the next
+request. A request's hold on its window ends when the window fires: the
+`FlowTask` of a request the window does not fire finishes then, unless a
+step of its own still awaits the window (the next step of a `concatenate`
+after an awaited throttle), which waits for the fired work as before; in
+6.0.x every dispatch the window held waited for the fired request's work
+whenever a request in the window was awaited. A test that awaited a
 superseded request's `finish()` to know that the trailing work was done
 should await the fired request's dispatch, or receive the actions of that
-work, instead. The steps after awaited throttle requests (`concatenate`
-steps) continue in the order the window took the requests; in 6.0.x their
-order was arbitrary.
+work, instead. Cancelling the fired request's dispatch now stops the work the
+window fired for it. The steps after awaited throttle requests
+(`concatenate` steps) continue in the order the window took the requests; in
+6.0.x their order was arbitrary.
 
 ### Case-path synthesis
 
