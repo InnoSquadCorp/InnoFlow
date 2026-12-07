@@ -1111,17 +1111,92 @@ struct StoreInstrumentationTests {
     registry.register(first, registration: registration)
     registry.register(second, registration: registration)
 
-    first.retirement?.retire()
-    registry.refresh(from: .init(tracked: 0, other: 0), to: .init(tracked: 1, other: 0))
+    // A live sentinel vouches for its bucket without a look at the observers.
+    registry.refresh(from: .init(tracked: 0, other: 0), to: .init(tracked: 0, other: 1))
     #expect(evaluations.withLock { $0 } == 1)
+    #expect(registry.statsSnapshot.livenessSearches == 0)
+
+    // Once it retires, one pass looks for a live observer and hands the
+    // bucket over to that observer's mark...
+    first.retirement?.retire()
+    registry.refresh(from: .init(tracked: 0, other: 1), to: .init(tracked: 1, other: 1))
+    #expect(evaluations.withLock { $0 } == 2)
+    #expect(registry.statsSnapshot.livenessSearches == 1)
     #expect(first.refreshCount == 0)
     #expect(second.refreshCount == 1)
     #expect(registry.statsSnapshot.registeredObservers == 1)
 
+    // ...which vouches for it in the passes after, without another look.
+    for tracked in 2...4 {
+      registry.refresh(
+        from: .init(tracked: tracked - 1, other: 1),
+        to: .init(tracked: tracked, other: 1)
+      )
+    }
+    #expect(evaluations.withLock { $0 } == 5)
+    #expect(registry.statsSnapshot.livenessSearches == 1)
+    #expect(second.refreshCount == 4)
+
     second.retirement?.retire()
-    registry.refresh(from: .init(tracked: 1, other: 0), to: .init(tracked: 2, other: 0))
-    #expect(evaluations.withLock { $0 } == 1)
+    registry.refresh(from: .init(tracked: 4, other: 1), to: .init(tracked: 5, other: 1))
+    #expect(evaluations.withLock { $0 } == 5)
+    #expect(registry.statsSnapshot.livenessSearches == 2)
+    #expect(second.refreshCount == 4)
+    #expect(registry.statsSnapshot.registeredObservers == 0)
+  }
+
+  @Test("Projection observer registry hands a retired row sentinel over to a live row")
+  func projectionObserverRegistryRetiredRowSentinelHandsOver() {
+    let registry = ProjectionObserverRegistry<ProjectionObserverSnapshot>(
+      compactionDeadObserverThreshold: 99,
+      periodicCompactionInterval: 100
+    )
+    let classifications = OSAllocatedUnfairLock(initialState: 0)
+    func row(_ elementID: Int) -> ProjectionObserverRegistration<ProjectionObserverSnapshot> {
+      .collectionElement(
+        .init(
+          collection: \ProjectionObserverSnapshot.tracked,
+          elementID: AnyHashable(elementID),
+          change: { previous, next in
+            classifications.withLock { $0 += 1 }
+            return previous.tracked == next.tracked
+              ? .none : .elements([AnyHashable(0), AnyHashable(1)])
+          },
+          prepareStructuralRefresh: { _, _ in nil }
+        )
+      )
+    }
+    // Registered first, so its mark answers for the collection's rows.
+    let first = RetiringProjectionObserverProbe()
+    let second = RetiringProjectionObserverProbe()
+    registry.register(first, registration: row(0))
+    registry.register(second, registration: row(1))
+
+    registry.refresh(from: .init(tracked: 0, other: 0), to: .init(tracked: 0, other: 1))
+    #expect(classifications.withLock { $0 } == 1)
+    #expect(registry.statsSnapshot.livenessSearches == 0)
+
+    first.retirement?.retire()
+    registry.refresh(from: .init(tracked: 0, other: 1), to: .init(tracked: 1, other: 1))
+    #expect(classifications.withLock { $0 } == 2)
+    #expect(registry.statsSnapshot.livenessSearches == 1)
+    #expect(first.refreshCount == 0)
     #expect(second.refreshCount == 1)
+
+    for tracked in 2...4 {
+      registry.refresh(
+        from: .init(tracked: tracked - 1, other: 1),
+        to: .init(tracked: tracked, other: 1)
+      )
+    }
+    #expect(classifications.withLock { $0 } == 5)
+    #expect(registry.statsSnapshot.livenessSearches == 1)
+    #expect(second.refreshCount == 4)
+
+    second.retirement?.retire()
+    registry.refresh(from: .init(tracked: 4, other: 1), to: .init(tracked: 5, other: 1))
+    #expect(classifications.withLock { $0 } == 5)
+    #expect(registry.statsSnapshot.livenessSearches == 2)
     #expect(registry.statsSnapshot.registeredObservers == 0)
   }
 
@@ -1151,6 +1226,7 @@ struct StoreInstrumentationTests {
     registry.refresh(from: .init(tracked: 0, other: 0), to: .init(tracked: 1, other: 0))
 
     #expect(evaluations.withLock { $0 } == 0)
+    #expect(registry.statsSnapshot.livenessSearches == 1)
     #expect(retired.refreshCount == 0)
     #expect(registry.statsSnapshot.registeredObservers == 0)
     withExtendedLifetime((sentinel, retired)) {}

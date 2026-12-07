@@ -112,11 +112,12 @@ extension Store {
   /// The parent reads `state` for every state it reaches from the one the
   /// scoped store was created from until the scoped store is released, so the
   /// key path must be valid for all of them; a positional subscript such as
-  /// `\.items[2]` traps once the parent removes that element. A refresh pass
-  /// that begins after the release does not read it, also when the release
-  /// happened on another thread; only a release that races with a running
-  /// pass can let that pass read it once, for a state reached while the
-  /// scoped store was alive.
+  /// `\.items[2]` traps once the parent removes that element. A release takes
+  /// effect when the scoped store's deinitializer runs, on the thread that
+  /// released the last reference: after a release on the main actor, no
+  /// refresh pass reads the key path, while after a release on another thread
+  /// the passes that run before its deinitializer has run there can still
+  /// read it, also for states reached after the release.
   public func scope<ChildState: Equatable, ChildAction>(
     state: KeyPath<R.State, ChildState>,
     action: CasePath<R.Action, ChildAction>,
@@ -250,7 +251,9 @@ extension Store {
   /// state it reaches from the one that row was scoped from. It retains the
   /// rows of the active family itself until their elements are removed or the
   /// signature changes, so this goes on after the rows a caller received are
-  /// gone, and the key path must be valid for all of those states. A
+  /// gone, and the key path must be valid for all of those states. A row
+  /// released on another thread counts as live until its deinitializer has
+  /// run there, as for `scope(state:action:)`. A
   /// positional subscript such as `\.sections[2].rows` traps once the parent
   /// removes that section while rows of it are live; resolve nested
   /// collections by identity instead, for example through a subscript that
@@ -568,10 +571,12 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
 
   // Retires this projection for its parent's projection registry when the
   // last reference goes, on whichever thread that is, so no refresh pass that
-  // begins afterwards evaluates its key path. Nothing else happens here:
-  // releasing a scope notifies no one and accesses no registry storage (the
-  // selections it retained are released with it). A deinitializer that also
-  // deactivated the scope's selections was reverted in a247a1b.
+  // begins after this ran evaluates its key path; passes that run between a
+  // release on another thread and this can still evaluate it. Nothing else
+  // happens here: releasing a scope notifies no one and accesses no registry
+  // storage (the selections it retained are released with it). A
+  // deinitializer that also deactivated the scope's selections was reverted
+  // in a247a1b.
   deinit {
     retirementMark.retire()
   }
