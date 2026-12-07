@@ -339,7 +339,7 @@ struct CasePathDeclarationSiteParityTests {
 
               static let manualCasePath = makePath()
 
-              static let finishedCasePath = CasePath<Self, Int>(
+              static let finishedCasePath = InnoFlowCore.CasePath<Self, Int>(
                 embed: { value in
                   .finished(value)
                 },
@@ -351,7 +351,7 @@ struct CasePathDeclarationSiteParityTests {
                 }
               )
 
-              static let pairedCasePath = CasePath<Self, (Int, String)>(
+              static let pairedCasePath = InnoFlowCore.CasePath<Self, (Int, String)>(
                 embed: { value in
                   .paired(value.0, value.1)
                 },
@@ -363,7 +363,7 @@ struct CasePathDeclarationSiteParityTests {
                 }
               )
 
-              static let mixedCasePath = CasePath<Self, (code: Int, String)>(
+              static let mixedCasePath = InnoFlowCore.CasePath<Self, (code: Int, String)>(
                 embed: { value in
                   .mixed(code: value.code, value.1)
                 },

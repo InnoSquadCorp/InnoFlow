@@ -27,6 +27,7 @@ extension InnoFlowMacro {
     // manual-path signal so aliases and factory-built paths remain supported;
     // normal Swift type checking still validates consumers of that member.
     let existingNames = outputExistingMemberNames(in: actionEnum)
+    let bodyMemberNames = existingNames.declaredOutsideConditionalCompilation
     let manualPathNames = outputManualPathNames(in: actionEnum)
     var seenGeneratedNames = OutputNameTable()
 
@@ -64,6 +65,7 @@ extension InnoFlowMacro {
         accessPrefix: accessPrefix,
         requiresComputedProperty: requiresComputedProperty,
         existingNames: existingNames,
+        bodyMemberNames: bodyMemberNames,
         manualPathNames: manualPathNames,
         legacyHelperNames: legacyHelperNames,
         seenGeneratedNames: &seenGeneratedNames,
@@ -148,6 +150,7 @@ extension InnoFlowMacro {
     accessPrefix: String,
     requiresComputedProperty: Bool,
     existingNames: OutputNameTable,
+    bodyMemberNames: OutputNameTable,
     manualPathNames: OutputNameTable,
     legacyHelperNames: OutputNameTable,
     seenGeneratedNames: inout OutputNameTable,
@@ -227,7 +230,7 @@ extension InnoFlowMacro {
       }
       let childActionType = parameter.type.trimmedDescription
       pathDeclaration = (
-        type: "CasePath<Self, \(childActionType)>",
+        type: "\(runtimeTypeSource("CasePath"))<Self, \(childActionType)>",
         embed: """
         embed: { childAction in
           .\(caseSource)(childAction)
@@ -245,7 +248,7 @@ extension InnoFlowMacro {
       let idType = idParameter.type.trimmedDescription
       let childActionType = actionParameter.type.trimmedDescription
       pathDeclaration = (
-        type: "CollectionActionPath<Self, \(idType), \(childActionType)>",
+        type: "\(runtimeTypeSource("CollectionActionPath"))<Self, \(idType), \(childActionType)>",
         embed: """
         embed: { id, action in
           .\(caseSource)(id: id, action: action)
@@ -277,12 +280,18 @@ extension InnoFlowMacro {
       else { return [] }
     }
 
+    // 6.0.x checked the helper of a shape it synthesized only against the
+    // members declared directly in the enum body. A member declared inside
+    // `#if` still does not block it: where that member really conflicts, the
+    // compiler reports the redeclaration in the configuration where both
+    // exist, as it did for 6.0.x. A canonical manual path inside `#if` keeps
+    // taking precedence through the generation scope above.
     guard
       reserveGeneratedCasePathName(
         memberName,
         for: element,
         in: scope.generationContext,
-        existingNames: existingNames,
+        existingNames: isNewlySynthesized ? existingNames : bodyMemberNames,
         manualPathNames: manualPathNames,
         seenGeneratedNames: &seenGeneratedNames
       )

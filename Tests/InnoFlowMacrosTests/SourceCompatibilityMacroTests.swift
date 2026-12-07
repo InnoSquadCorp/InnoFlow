@@ -219,6 +219,100 @@ struct SourceCompatibilityMacroTests {
     #endif
   }
 
+  // 6.0.x checked the path of a shape it synthesized only against members
+  // declared directly in the enum body. Swift accepts many members of the
+  // same base name next to a `static let` (a function with parameters, a
+  // case with a payload), and where a member inside `#if` really conflicts
+  // the compiler reports it in that configuration, as it did for 6.0.x.
+  @Test(
+    "a path 6.0.x synthesized is not blocked by a member declared inside #if",
+    arguments: [
+      "case child(Int)\n#if DEBUG\n  static func childCasePath(x: Int) -> Int { x }\n#endif",
+      "case child(Int)\n#if DEBUG\n  case childCasePath(String)\n#endif",
+      "case child(Int)\n#if DEBUG\n  static func childCasePath() {}\n#endif",
+      "case child(Int)\n#if os(iOS)\n  struct childCasePath {}\n#endif",
+      "case rows(id: Int, action: Int)\n#if DEBUG\n  case rowsActionPath(Int)\n#endif",
+    ])
+  func legacyActionPathIgnoresConditionalMembers(members: String) throws {
+    #if canImport(InnoFlowMacros)
+      let result = try paths("enum Action {\n\(members)\n}", output: false)
+      #expect(result.diagnostics.isEmpty)
+      #expect(result.parses)
+      // Emitted unconditionally, as 6.0.x emitted it.
+      #expect(
+        result.source.hasPrefix("static let childCasePath = InnoFlowCore.CasePath<Self, Int>(")
+          || result.source.hasPrefix(
+            "static let rowsActionPath = InnoFlowCore.CollectionActionPath<Self, Int, Int>(")
+      )
+    #endif
+  }
+
+  // 6.0.x analyzed members inside `#if` for `Output` and reported collisions
+  // there, so `Output` keeps that diagnostic.
+  @Test("an Output path still diagnoses a member declared inside an overlapping #if")
+  func outputPathStillDiagnosesConditionalMembers() throws {
+    #if canImport(InnoFlowMacros)
+      let result = try paths(
+        "enum Output {\ncase child(Int)\n#if DEBUG\n  static func childCasePath() {}\n#endif\n}",
+        output: true
+      )
+      #expect(result.diagnostics.count == 1)
+      #expect(result.diagnostics.first?.message.contains("`childCasePath` collides") == true)
+    #endif
+  }
+
+  // A static stored property is the manual-path signal by name, whatever
+  // pattern binds the name.
+  @Test(
+    "a static property bound in a tuple pattern takes the path's name",
+    arguments: [
+      "static let (childCasePath, other) = (makePath(), 2)",
+      "static let ((other, childCasePath), _) = ((1, makePath()), 3)",
+    ])
+  func tuplePatternPropertyTakesThePathName(property: String) throws {
+    #if canImport(InnoFlowMacros)
+      let shapes = [
+        (false, "case child(Int)"),
+        (false, "case child(_ value: Int)"),
+        (false, "#if DEBUG\n  case child(Int)\n#endif"),
+        (true, "case child(Int)"),
+        (true, "case child(_ value: Int)"),
+      ]
+      for (output, shape) in shapes {
+        let result = try paths("enum Paths {\n\(shape)\n\(property)\n}", output: output)
+        #expect(result.diagnostics.isEmpty, "\(shape)")
+        #expect(result.source.isEmpty, "\(shape)")
+      }
+    #endif
+  }
+
+  // A type named `CasePath` visible from the enum, nested in the feature or
+  // exported by another library, cannot capture a qualified name.
+  @Test("generated code names runtime types through their module")
+  func generatedCodeQualifiesRuntimeTypes() throws {
+    #if canImport(InnoFlowMacros)
+      let action = try paths(
+        """
+        enum Action {
+          case child(Int)
+          case named(_ value: Int)
+          case rows(id: Int, action: Int)
+        }
+        """,
+        output: false
+      )
+      let output = try paths("enum Output { case done, value(Int) }", output: true)
+      for source in [action.source, output.source] {
+        #expect(!source.isEmpty)
+        let unqualified = source.replacingOccurrences(of: "InnoFlowCore.CasePath<", with: "")
+          .replacingOccurrences(of: "InnoFlowCore.CollectionActionPath<", with: "")
+        #expect(!unqualified.contains("CasePath<"))
+        #expect(!unqualified.contains("CollectionActionPath<"))
+      }
+      #expect(action.source.contains("InnoFlowCore.CollectionActionPath<Self, Int, Int>("))
+    #endif
+  }
+
   @Test("a path 6.0.x synthesized keeps a copy of availability the macro cannot evaluate")
   func legacyPathKeepsUnevaluableAvailability() throws {
     #if canImport(InnoFlowMacros)

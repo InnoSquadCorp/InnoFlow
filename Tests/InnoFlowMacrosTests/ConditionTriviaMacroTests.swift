@@ -159,6 +159,45 @@ struct ConditionTriviaMacroTests {
     #endif
   }
 
+  // `A || B && C` means `A || (B && C)`. Read as `(A || B) && C`, the first
+  // case would exclude the second, which holds when `A` holds and `C` does
+  // not, and the two helpers would no longer collide.
+  @Test("an unparenthesized || binds more loosely than &&")
+  func disjunctionBindsMoreLooselyThanConjunction() throws {
+    #if canImport(InnoFlowMacros)
+      let overlapping = try paths(
+        """
+        enum Output {
+          #if A || B && C
+            case value(Int)
+          #endif
+          #if A && !C
+            case _value(Int)
+          #endif
+        }
+        """,
+        output: true
+      )
+      #expect(overlapping.diagnostics.count == 1)
+      #expect(overlapping.diagnostics.first?.message.contains("`valueCasePath` collides") == true)
+
+      let manual = try paths(
+        """
+        enum Output {
+          case value(Int)
+          #if A || B && C
+            static let valueCasePath = makePath()
+          #endif
+        }
+        """,
+        output: true
+      )
+      #expect(manual.diagnostics.isEmpty)
+      #expect(manual.parses)
+      #expect(manual.source.hasPrefix("#if !(((A) || ((B) && (C))))\n"))
+    #endif
+  }
+
   #if canImport(InnoFlowMacros)
     private struct PathExpansion {
       let source: String

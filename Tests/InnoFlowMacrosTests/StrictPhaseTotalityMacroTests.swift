@@ -61,7 +61,7 @@ struct StrictPhaseTotalityMacroTests {
                   Reduce { _, _ in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore.EffectTask<Action> {
                 body.phaseMap(Self.phaseMap).reduce(into: &state, action: action)
               }
           }
@@ -137,7 +137,7 @@ struct StrictPhaseTotalityMacroTests {
                   Reduce { _, _ in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore.EffectTask<Action> {
                 body.phaseMap(Self.phaseMap).reduce(into: &state, action: action)
               }
           }
@@ -178,7 +178,7 @@ struct StrictPhaseTotalityMacroTests {
                   Reduce { _, _ in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore.EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
