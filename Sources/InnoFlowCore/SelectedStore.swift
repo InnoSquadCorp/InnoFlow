@@ -136,15 +136,20 @@ public final class SelectedStore<Value: Equatable & Sendable> {
     observationRetainer != nil && needsRetention
   }
 
-  // A released selection must stop being evaluated at once: its dependency
-  // bucket would otherwise keep reading the selection's key path against
-  // states the caller no longer vouches for. This deinitializer runs on
-  // whichever thread releases the last reference and only sets the
-  // retirement mark; the owner's next refresh pass prunes the entry without
-  // evaluating it. It touches no main-actor state, so it is not isolated.
-  // `@_optimize(none)` keeps the swiftlang/swift#88173 workaround it carried
-  // while it was main-actor isolated (see Store.deinit).
-  @_optimize(none)
+  // Retires this selection for its owner's projection registry, so no
+  // refresh pass that begins after this ran evaluates the selection's
+  // dependencies: its bucket would otherwise keep reading them against
+  // states the caller no longer vouches for. This runs on whichever thread
+  // releases the last reference, right after it. A release on the main actor
+  // therefore retires the selection before any later pass; one on another
+  // thread retires it only when this runs there, and passes that run
+  // meanwhile can still evaluate its dependencies. The registry prunes its
+  // entry in a bucket later: in a pass that finds no live observer left in
+  // that bucket, in one in which the bucket's dependency changes, in a
+  // compaction, or when the owner deactivates or is released. It touches no
+  // main-actor state, so it is not isolated, and like `ScopedStore.deinit` it
+  // needs none of the swiftlang/swift#88173 workaround of the isolated
+  // deinitializers (see Store.deinit).
   deinit {
     retirementMark.retire()
   }
