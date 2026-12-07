@@ -274,9 +274,17 @@ package struct EffectWalker<D: EffectDriver> {
 
   private struct ThrottlePlan {
     let runsLeadingEffect: Bool
-    /// What an awaited trailing request waits for: the end of its window, or
-    /// a cancellation that removes it from the window first.
-    let trailingCompletionToAwait: (@Sendable () async -> Void)?
+    /// What an awaited trailing request waits for: the end of its window and
+    /// the work the window fires, or a cancellation that releases it first.
+    let trailingCompletionToAwait: TrailingCompletion?
+  }
+
+  /// What the interpreter frame of an awaited trailing request waits for.
+  private enum TrailingCompletion {
+    /// The release of `request` by its window (``ThrottleWindowCompletion``).
+    case window(ThrottleWindowCompletion, request: UUID)
+    /// The timer task, for a runtime that installs no window completion.
+    case drain(Task<Void, Never>)
   }
 
   private func walkThrottle(
@@ -306,8 +314,15 @@ package struct EffectWalker<D: EffectDriver> {
       await walk(nested, context: throttleContext, awaited: awaited)
     }
 
-    if let trailingCompletion = plan.trailingCompletionToAwait {
-      await trailingCompletion()
+    switch plan.trailingCompletionToAwait {
+    case .window(let window, let request):
+      // The frames a window releases together continue one at a time, in
+      // the order the window took their requests.
+      await window.waitForRelease(of: request)
+    case .drain(let drain):
+      _ = await drain.result
+    case nil:
+      break
     }
   }
 
@@ -323,14 +338,11 @@ package struct EffectWalker<D: EffectDriver> {
     drain: Task<Void, Never>,
     awaited: Bool,
     driver: D
-  ) -> (@Sendable () async -> Void)? {
+  ) -> TrailingCompletion? {
     let window = driver.throttleState.holdWindow(for: id, request: request)
     guard awaited else { return nil }
-    guard let window else {
-      return { _ = await drain.result }
-    }
-    let requestID = request.requestID
-    return { await window.waitForRelease(of: requestID) }
+    guard let window else { return .drain(drain) }
+    return .window(window, request: request.requestID)
   }
 
   /// Reports a throttle request that an ID cancellation released while its
@@ -392,9 +404,11 @@ package struct EffectWalker<D: EffectDriver> {
     }
     guard driver.throttleState.admit(delayedScope) else { return nil }
 
-    // Inside active window — store trailing if requested, then drop.
-    if let windowEnd = driver.throttleState.windowEnd(for: id),
-      now < windowEnd
+    // Inside active window — store trailing if requested, then drop. A window
+    // past its deadline whose timer has not yet fired its trailing request is
+    // still active: the request joins it instead of discarding that request.
+    if driver.throttleState.isWindowOpen(for: id, at: now),
+      let windowEnd = driver.throttleState.windowEnd(for: id)
     {
       if trailing {
         guard driver.throttleState.setScope(delayedScope) else { return nil }
@@ -416,7 +430,7 @@ package struct EffectWalker<D: EffectDriver> {
         } else {
           trailingTask = driver.scheduleTrailingDrain(
             for: id,
-            interval: now.duration(to: windowEnd),
+            interval: max(.zero, now.duration(to: windowEnd)),
             schedulingContext: throttleContext,
             awaited: awaited,
             recurse: recurse
@@ -434,8 +448,9 @@ package struct EffectWalker<D: EffectDriver> {
       )
     }
 
-    // New window.
-    driver.throttleState.resetWindow(for: id)
+    // New window. A previous window under `id` is past its deadline with
+    // nothing left to fire: it ends here, without dropping anything.
+    driver.throttleState.endExpiredWindow(for: id)
     guard driver.throttleState.setScope(delayedScope) else { return nil }
     driver.throttleState.setWindowEnd(now.advanced(by: interval), for: id)
 

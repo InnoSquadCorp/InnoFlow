@@ -190,6 +190,9 @@ extension TestStore: EffectDriver {
           if let token = self.throttleActivityTokenByID[id] {
             self.refreshTrackedTask(token: token, context: pending.context)
           }
+          // The window ends here, as in a `Store`: only the fired request's
+          // dispatch waits for the work fired on its behalf.
+          completion.didFire(pending.scope?.requestID)
           return pending
         }
       } catch {
