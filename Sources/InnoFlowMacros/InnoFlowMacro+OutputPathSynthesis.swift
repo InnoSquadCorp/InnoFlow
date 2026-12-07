@@ -443,6 +443,9 @@ extension InnoFlowMacro {
       /// The case a generated helper was synthesized from; `nil` for members
       /// the author declared and for generated identity markers.
       let sourceCase: CaseDeclarationName?
+      /// Whether the name is declared inside an `#if` clause rather than
+      /// directly in the enum body.
+      let isConditional: Bool
     }
 
     private var entriesByName: [String: [Entry]] = [:]
@@ -450,9 +453,22 @@ extension InnoFlowMacro {
     mutating func insert(
       _ name: String,
       context: OutputConditionalContext,
-      sourceCase: CaseDeclarationName? = nil
+      sourceCase: CaseDeclarationName? = nil,
+      isConditional: Bool = false
     ) {
-      entriesByName[name, default: []].append(.init(context: context, sourceCase: sourceCase))
+      entriesByName[name, default: []].append(
+        .init(context: context, sourceCase: sourceCase, isConditional: isConditional))
+    }
+
+    /// The names declared directly in the enum body, without those declared
+    /// inside `#if` clauses.
+    var declaredOutsideConditionalCompilation: Self {
+      var copy = Self()
+      copy.entriesByName = entriesByName.compactMapValues { entries in
+        let unconditional = entries.filter { !$0.isConditional }
+        return unconditional.isEmpty ? nil : unconditional
+      }
+      return copy
     }
 
     func contains(_ name: String, overlapping context: OutputConditionalContext) -> Bool {
@@ -607,7 +623,9 @@ extension InnoFlowMacro {
     let sourceCase = CaseDeclarationName(element)
     // `generationContext` already excludes the conditions of a manual path,
     // so a static variable of this name never meets the helper. Other kinds
-    // of members (a case, a static function, a nested type) do.
+    // of members (a case, a static function, a nested type) do. A caller
+    // that checks only the members declared directly in the enum body passes
+    // a table without those declared inside `#if`.
     let collidesWithDeclaredMember =
       existingNames.contains(memberName, overlapping: generationContext)
       && !manualPathNames.contains(memberName, overlapping: generationContext)
@@ -867,6 +885,7 @@ extension InnoFlowMacro {
         "guard case let .\(caseSource)(\(bindings)) = output else { return nil }\nreturn .some((\(tupleValues)))"
     }
 
+    let pathType = "\(runtimeTypeSource("CasePath"))<Self, \(valueType)>"
     let declaration: String
     if requiresComputedProperty {
       let markerName = outputIdentityMarkerName(
@@ -877,8 +896,8 @@ extension InnoFlowMacro {
       )
       declaration =
         """
-        \(accessPrefix)static var \(generatedIdentifierSource(memberName)): CasePath<Self, \(valueType)> {
-          CasePath<Self, \(valueType)>._innoFlowGenerated(
+        \(accessPrefix)static var \(generatedIdentifierSource(memberName)): \(pathType) {
+          \(pathType)._innoFlowGenerated(
             marker: \(generatedIdentifierSource(markerName)).self,
             embed: { value in
               \(embedBody)
@@ -897,7 +916,7 @@ extension InnoFlowMacro {
 
     declaration =
       """
-      \(accessPrefix)static let \(generatedIdentifierSource(memberName)) = CasePath<Self, \(valueType)>(
+      \(accessPrefix)static let \(generatedIdentifierSource(memberName)) = \(pathType)(
         embed: { value in
           \(embedBody)
         },
@@ -942,6 +961,7 @@ extension InnoFlowMacro {
   private static func collectOutputNames(
     in members: MemberBlockItemListSyntax,
     conditionalContext: OutputConditionalContext,
+    isInConditionalCompilationBlock: Bool = false,
     includeOnlyStaticVariables: Bool,
     names: inout OutputNameTable
   ) {
@@ -953,9 +973,7 @@ extension InnoFlowMacro {
         if let variable = member.decl.as(VariableDeclSyntax.self),
           variable.modifiers.contains(where: { $0.name.tokenKind == .keyword(.static) })
         {
-          return variable.bindings.compactMap {
-            $0.pattern.as(IdentifierPatternSyntax.self)?.identifier
-          }
+          return variable.bindings.flatMap { boundNames(in: $0.pattern) }
         }
         if let function = member.decl.as(FunctionDeclSyntax.self),
           function.modifiers.contains(where: { $0.name.tokenKind == .keyword(.static) })
@@ -972,7 +990,11 @@ extension InnoFlowMacro {
         return []
       }()
       for name in memberNames {
-        names.insert(logicalIdentifier(name), context: conditionalContext)
+        names.insert(
+          logicalIdentifier(name),
+          context: conditionalContext,
+          isConditional: isInConditionalCompilationBlock
+        )
       }
 
       guard let ifConfig = member.decl.as(IfConfigDeclSyntax.self) else { continue }
@@ -985,16 +1007,28 @@ extension InnoFlowMacro {
               clause: clause,
               priorConditions: priorConditions
             ),
+            isInConditionalCompilationBlock: true,
             includeOnlyStaticVariables: includeOnlyStaticVariables,
             names: &names
           )
         }
-        // An empty clause still excludes the clauses after it.
         if let condition = clause.condition {
           priorConditions.append(condition)
         }
       }
     }
+  }
+
+  /// Every name a stored-property pattern binds: `static let a = …`, and
+  /// each name of `static let (a, (b, _)) = …`.
+  private static func boundNames(in pattern: PatternSyntax) -> [TokenSyntax] {
+    if let identifier = pattern.as(IdentifierPatternSyntax.self) {
+      return [identifier.identifier]
+    }
+    if let tuple = pattern.as(TuplePatternSyntax.self) {
+      return tuple.elements.flatMap { boundNames(in: $0.pattern) }
+    }
+    return []
   }
 
   private static func outputAvailabilityPrefix(_ declaration: EnumCaseDeclSyntax) -> String {

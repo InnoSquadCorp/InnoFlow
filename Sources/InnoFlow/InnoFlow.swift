@@ -26,15 +26,18 @@
 /// `TestStore.receiveOutput` without requiring `Output: Equatable`.
 ///
 /// A canonical static `<caseName>CasePath` (`<caseName>ActionPath` for an
-/// `id:action:` case) declared in the enum body replaces the generated path.
-/// Any other member that takes a generated name is a collision: rename the
-/// case or that member. Paths that 6.0.x did not generate are left out where
-/// they could break a declaration that compiled with 6.0.x: an `Action` case
-/// inside `#if` or with a `_ name:` payload gets no path where its name is
-/// already taken, and such a case, or an `Output` case with a `_ name:`
-/// payload, gets none where its availability or payload could keep the path
-/// from compiling. A path declared in an extension is invisible to the macro;
-/// mark its case `@InnoFlowCasePathIgnored`.
+/// `id:action:` case) declared in the enum body replaces the generated path,
+/// whatever pattern binds the name. Any other member of the enum that takes a
+/// generated name is a collision: rename the case or that member. For a path
+/// 6.0.x generated, `Action` counts only members declared directly in the
+/// enum body, as 6.0.x did. Paths that 6.0.x did not generate are left out
+/// where they could break a declaration that compiled with 6.0.x: an
+/// `Action` case inside `#if` or with a `_ name:` payload gets no path where
+/// its name is already taken, and such a case, or an `Output` case with a
+/// `_ name:` payload, gets none where its availability or payload could keep
+/// the path from compiling. A member with the path's name declared in an
+/// extension is invisible to the macro; mark the case
+/// `@InnoFlowCasePathIgnored`.
 ///
 /// ## Example
 /// ```swift

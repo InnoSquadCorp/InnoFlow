@@ -22,6 +22,16 @@ extension InnoFlowMacro {
     return spelling
   }
 
+  /// The spelling generated code uses for a runtime type, qualified with the
+  /// module that declares it. A type of the same name visible from the
+  /// feature — a nested `CasePath`, or another library's `CasePath` — cannot
+  /// capture a qualified name. `InnoFlow`, which declares `@InnoFlow`,
+  /// re-exports `InnoFlowCore`, so the module name resolves wherever the
+  /// macro can be used.
+  static func runtimeTypeSource(_ name: String) -> String {
+    "InnoFlowCore.\(name)"
+  }
+
   /// Whether a parameter name is the wildcard `_`, which declares no label.
   ///
   /// The token kind decides, not the logical name: the escaped `` `_` `` is

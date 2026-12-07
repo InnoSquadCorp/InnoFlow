@@ -75,14 +75,17 @@ out without a diagnostic, exactly as 6.0.x did:
   [Availability](#availability));
 - a payload is `@autoclosure`, which a `CasePath` type argument cannot spell;
 - for `Action`, its name is already taken in a configuration where it would
-  exist: by a member the author declared, by a path of a case 6.0.x
+  exist: by a member declared in the enum, by a path of a case 6.0.x
   synthesized (wherever that case is declared), or by another new path
-  emitted before it.
+  emitted before it. This holds even for a member Swift would accept next to
+  the path, such as a function with parameters.
 
 6.0.x reported a collision for an `Output` case with a `_ name:` payload, so
 that diagnostic stays. Paths of the shapes 6.0.x synthesized keep their
-diagnostics. What the macro cannot see it cannot avoid: a member with the
-path's name declared in an extension, such as a manual path there (see
+diagnostics (see
+[Conditional compilation and name collisions](#conditional-compilation-and-name-collisions)).
+What the macro cannot see it cannot avoid: a member with the path's name
+declared in an extension, a manual path or any other member (see
 [Manual paths](#manual-paths)), still redeclares the generated path.
 
 ### Conditional compilation and name collisions
@@ -94,10 +97,30 @@ platform-only payload type never leaks into another platform's compile.
 Two helpers with the same name are an error when they can exist in one
 compiler configuration, for example `case child(A)` next to `case _child(B)`,
 or the same two cases under conditions that can hold together. The same check
-covers a helper whose name is already taken by a static function, a nested
-type, or a case. Mutually exclusive branches are independent. The exception
-is a path 6.0.x did not synthesize for `Action`: it is left out instead (see
-[Paths 6.0.x did not synthesize](#paths-60x-did-not-synthesize)).
+covers a helper whose name is already taken by a member the author declared
+in the enum: a static function, a nested type, a case, or a static variable
+other than a manual path, whatever pattern binds it. Mutually exclusive
+branches are independent. Two exceptions keep declarations 6.0.x compiled
+compiling:
+
+- For the `Action` shapes 6.0.x synthesized (a case declared directly in the
+  enum body), only members declared directly in the enum body count, as in
+  6.0.x. A member declared inside `#if` does not block the helper: Swift
+  accepts many such members next to it (a function with parameters, a case
+  with a payload), and where one really conflicts, the compiler reports the
+  redeclaration in the configuration where both exist, as it did for 6.0.x.
+  A canonical manual path inside `#if` still takes precedence.
+- A path 6.0.x did not synthesize for `Action` is left out instead of
+  colliding (see
+  [Paths 6.0.x did not synthesize](#paths-60x-did-not-synthesize)).
+
+Generated code spells the runtime types it uses with their module
+(`InnoFlowCore.CasePath`, `InnoFlowCore.CollectionActionPath`,
+`InnoFlowCore.EffectTask` and `InnoFlowCore.ReducerEffect` in the
+`reduce(into:action:)` witness), so a type of the same name visible from the
+feature, nested in it or exported by another library, does not capture it.
+`InnoFlow` re-exports `InnoFlowCore`, so the qualified name resolves
+wherever `@InnoFlow` is used.
 
 Cases that redeclare each other are never a collision. The compiler rejects
 an enum in which two cases with the same name and the same argument labels are
@@ -112,7 +135,8 @@ still collide.
 
 A canonical static variable declared in the enum body is the author's manual
 path and takes precedence over synthesis for every shape in both enums:
-`static let <name>CasePath` or `static var <name>CasePath`, and
+`static let <name>CasePath` or `static var <name>CasePath`, also bound in a
+tuple pattern such as `static let (<name>CasePath, other) = …`, and
 `<name>ActionPath` for the `id:action:` shape of `Action`. The macro compares
 the name only. It cannot resolve the member's type, so aliases and
 factory-built paths work, and normal type checking still validates every use.
@@ -124,10 +148,12 @@ factory-built paths work, and normal type checking still validates every use.
   example behind a user flag, the macro emits the canonical helper under the
   complementary condition. Flag-on and flag-off consumers keep the same API
   and no configuration compiles two active members.
-- A manual path declared in an extension is invisible to an attached macro.
-  Next to a shape the macro synthesizes it redeclares the generated member and
-  the compiler reports `invalid redeclaration`. Move the path into the enum
-  body, delete it, or mark the case `@InnoFlowCasePathIgnored`.
+- A member declared in an extension is invisible to an attached macro. A
+  member with the path's name there, a manual path or any other member,
+  redeclares the generated path next to a shape the macro synthesizes, and the
+  compiler reports `invalid redeclaration`. Move a manual path into the enum
+  body, rename or delete the member, or mark the case
+  `@InnoFlowCasePathIgnored`.
 
 `@InnoFlowCasePathIgnored` remains the explicit opt-out. It skips synthesis
 and every shape diagnostic for the case. A conditional
@@ -208,11 +234,19 @@ compares lower/upper intervals for `swift(...)` and `compiler(...)`
 predicates, including negated bounds. Spellings the compiler activates
 together are one predicate, not two exclusive values: `os(OSX)` and
 `os(macOS)`, `os(xrOS)` and `os(visionOS)`, and `targetEnvironment(macabi)`
-and `targetEnvironment(macCatalyst)`. A generated exclusion condition uses the
-second spelling of each pair. Predicates of different kinds stay
-independent of each other, because the compiler may activate a target
-environment together with an OS or architecture condition; every other
-predicate, including a user flag, is an opaque atom.
+and `targetEnvironment(macCatalyst)`, and likewise spellings that differ only
+in backticks or comments, such as `` os(`iOS`) `` and `os(iOS)` or
+`arch(arm64 /* comment */)` and `arch(arm64)`. A generated exclusion
+condition uses the second spelling of each alias pair. Predicates of
+different kinds stay independent of each other, because the compiler may
+activate a target environment together with an OS or architecture condition;
+every other predicate, including a user flag, is an opaque atom.
+
+Treating two spellings of one value as one predicate means two helpers with
+one name under them can exist together, so the macro reports their collision
+in every configuration. Such a declaration compiled with 6.0.x only where the
+value is inactive: where it is active both helpers existed, and the compiler
+reported the redeclaration.
 Expressions that exceed the bounded analysis are handled conservatively so
 synthesis never silently introduces a possible collision. External consumer
 fixtures compile every non-empty combination of three feature flags in

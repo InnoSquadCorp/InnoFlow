@@ -65,8 +65,8 @@ public struct InnoFlowMacro: ExtensionMacro, MemberAttributeMacro, MemberMacro {
     )
     let effectReturnType =
       hasNestedType(named: "Output", in: structDecl)
-      ? "ReducerEffect<Action, Output>"
-      : "EffectTask<Action>"
+      ? "\(runtimeTypeSource("ReducerEffect"))<Action, Output>"
+      : "\(runtimeTypeSource("EffectTask"))<Action>"
 
     if isPhaseManaged(node: node) {
       // Mirrored by `diagnosePhaseManagedContractIssueIfNeeded` in the
