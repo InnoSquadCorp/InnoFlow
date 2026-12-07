@@ -25,9 +25,16 @@
 /// single-payload, and ordinary multi-payload cases. These paths can be used by
 /// `TestStore.receiveOutput` without requiring `Output: Equatable`.
 ///
-/// Generated action-path names must be unique and cannot reuse an existing
-/// static member name. Rename the enum case or expose a manually declared path
-/// under a different static name when a collision occurs.
+/// A canonical static `<caseName>CasePath` (`<caseName>ActionPath` for an
+/// `id:action:` case) declared in the enum body replaces the generated path.
+/// Any other member that takes a generated name is a collision: rename the
+/// case or that member. Paths that 6.0.x did not generate are left out where
+/// they could break a declaration that compiled with 6.0.x: an `Action` case
+/// inside `#if` or with a `_ name:` payload gets no path where its name is
+/// already taken, and such a case, or an `Output` case with a `_ name:`
+/// payload, gets none where its availability or payload could keep the path
+/// from compiling. A path declared in an extension is invisible to the macro;
+/// mark its case `@InnoFlowCasePathIgnored`.
 ///
 /// ## Example
 /// ```swift
@@ -84,8 +91,8 @@ public macro InnoFlow() =
 ///
 ///     enum Action: Equatable, Sendable {
 ///         case load
-///         case _loaded
-///         case _failed
+///         case _loaded(String)
+///         case _failed(String)
 ///     }
 ///
 ///     static var phaseMap: PhaseMap<State, Action, State.Phase> {
