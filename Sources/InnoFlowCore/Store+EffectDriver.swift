@@ -551,11 +551,8 @@ extension Store: EffectDriver {
               self.throttleState.finishState(for: id, generation: generation)
             }
           }
-          guard let pending = self.throttleState.pendingToFire(for: id) else { return nil }
+          guard let pending = self.throttleState.fire(for: id) else { return nil }
           guard self.shouldProceed(context: pending.context) else { return nil }
-          // The window ends here: only the fired request's dispatch waits
-          // for the work fired on its behalf.
-          completion.didFire(pending.scope?.requestID)
           return pending
         }
 

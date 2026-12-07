@@ -378,6 +378,17 @@ package final class ThrottleStateMap<Action: Sendable, Output: Sendable> {
     pendingByID[id]?.last { $0.context?.shouldProceed ?? true }
   }
 
+  /// Ends the window under `id` as its timer fires, in the timer's MainActor
+  /// turn, and returns the trailing request to fire (``pendingToFire(for:)``):
+  /// every other request's dispatch stops waiting for the window, and only
+  /// the fired request's dispatch waits for the work fired on its behalf
+  /// (``ThrottleWindowCompletion/didFire(_:)``).
+  package func fire(for id: AnyEffectID) -> PendingTrailing? {
+    let fired = pendingToFire(for: id)
+    trailingCompletionByID[id]?.didFire(fired?.scope?.requestID)
+    return fired
+  }
+
   package func setTrailingTask(
     _ task: Task<Void, Never>,
     completion: ThrottleWindowCompletion? = nil,
@@ -739,11 +750,11 @@ package protocol EffectDriver<Action, Output>: AnyObject {
   /// The drain installs a ``ThrottleWindowCompletion`` with its task through
   /// ``ThrottleStateMap/setTrailingTask(_:completion:for:)`` and completes it
   /// when the task returns. The walker makes each request's dispatch wait on
-  /// that window, never on the task itself. When the drain fires a request,
-  /// it reports that request through ``ThrottleWindowCompletion/didFire(_:)``
-  /// in the MainActor turn that selects it, before walking its effect, so
-  /// no other request's dispatch waits for the fired work. A drain stopped
-  /// because a later request replaced its expired window
+  /// that window, never on the task itself. The drain selects the request it
+  /// fires through ``ThrottleStateMap/fire(for:)``, in the MainActor turn in
+  /// which it fires, before walking its effect, so no other request's
+  /// dispatch waits for the fired work. A drain stopped because a later
+  /// request replaced its expired window
   /// (``ThrottleWindowCompletion/isExpired``) dropped nothing.
   @discardableResult
   func scheduleTrailingDrain(

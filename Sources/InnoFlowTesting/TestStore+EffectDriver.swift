@@ -181,7 +181,7 @@ extension TestStore: EffectDriver {
               self.throttleState.finishState(for: id, generation: generation)
             }
           }
-          guard let pending = self.throttleState.pendingToFire(for: id) else { return nil }
+          guard let pending = self.throttleState.fire(for: id) else { return nil }
           guard self.shouldProceed(context: pending.context) else { return nil }
           // The fired request can be an older one the window fell back to.
           // Its work runs in this task from now on, so only its own IDs may
@@ -190,9 +190,6 @@ extension TestStore: EffectDriver {
           if let token = self.throttleActivityTokenByID[id] {
             self.refreshTrackedTask(token: token, context: pending.context)
           }
-          // The window ends here, as in a `Store`: only the fired request's
-          // dispatch waits for the work fired on its behalf.
-          completion.didFire(pending.scope?.requestID)
           return pending
         }
       } catch {
