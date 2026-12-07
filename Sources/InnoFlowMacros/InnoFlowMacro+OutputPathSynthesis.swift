@@ -10,6 +10,21 @@ import SwiftSyntaxMacros
 
 extension InnoFlowMacro {
   private indirect enum OutputBooleanExpression {
+    /// One opaque condition: a flag or a predicate call such as `os(macOS)`.
+    ///
+    /// `key` identifies the condition for every comparison: its tokens with
+    /// logical identifier names and without trivia, so spacing, comments and
+    /// optional backticks never make one condition look like two. `source`
+    /// is what a generated condition prints: the same tokens on one line,
+    /// without comments.
+    struct Atom: Hashable {
+      let key: String
+      let source: String
+
+      static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
+      func hash(into hasher: inout Hasher) { hasher.combine(key) }
+    }
+
     private struct Literal: Hashable {
       let atom: String
       let isPositive: Bool
@@ -17,33 +32,103 @@ extension InnoFlowMacro {
 
     case alwaysFalse
     case alwaysTrue
-    case atom(String)
+    case atom(Atom)
     case not(Self)
     case and([Self])
     case or([Self])
 
-    init(parsing source: String) {
-      let source = InnoFlowMacro.outputStrippingOuterParentheses(
-        source.trimmingCharacters(in: .whitespacesAndNewlines)
-      )
-      if source == "true" {
-        self = .alwaysTrue
-      } else if source == "false" {
-        self = .alwaysFalse
-      } else if let components = InnoFlowMacro.outputSplitTopLevel(source, operator: "||") {
-        self = .or(components.map(Self.init(parsing:)))
-      } else if let components = InnoFlowMacro.outputSplitTopLevel(source, operator: "&&") {
-        self = .and(components.map(Self.init(parsing:)))
-      } else if source.hasPrefix("!"), !source.hasPrefix("!=") {
-        self = .not(Self(parsing: String(source.dropFirst())))
+    /// Builds the expression from the condition's syntax tree. Comments and
+    /// other trivia are never part of an atom, so they can neither change the
+    /// analysis nor reach a generated condition.
+    init(_ condition: ExprSyntax) {
+      if let tuple = condition.as(TupleExprSyntax.self),
+        tuple.elements.count == 1,
+        let element = tuple.elements.first,
+        element.label == nil
+      {
+        self.init(element.expression)
+      } else if let literal = condition.as(BooleanLiteralExprSyntax.self) {
+        self = literal.literal.tokenKind == .keyword(.true) ? .alwaysTrue : .alwaysFalse
+      } else if let prefix = condition.as(PrefixOperatorExprSyntax.self),
+        prefix.operator.text == "!"
+      {
+        self = .not(Self(prefix.expression))
+      } else if let infix = condition.as(InfixOperatorExprSyntax.self),
+        let operation = infix.operator.as(BinaryOperatorExprSyntax.self)?.operator.text,
+        operation == "||" || operation == "&&"
+      {
+        let operands = [Self(infix.leftOperand), Self(infix.rightOperand)]
+        self = operation == "||" ? .or(operands) : .and(operands)
+      } else if let sequence = condition.as(SequenceExprSyntax.self),
+        let expression = Self(sequence: Array(sequence.elements))
+      {
+        self = expression
       } else {
-        // These predicates have no whitespace-sensitive arguments. Compare
-        // their semantic spelling, while leaving custom conditions untouched.
-        let compact = source.filter { !$0.isWhitespace }
-        let predicatePrefixes = ["os(", "arch(", "targetEnvironment(", "swift(", "compiler("]
-        let atom = predicatePrefixes.contains(where: compact.hasPrefix) ? compact : source
-        self = .atom(Self.canonicalPredicateSpellings[atom] ?? atom)
+        self = .atom(Self.atom(condition))
       }
+    }
+
+    /// An unfolded `a || b && c` sequence: operands alternate with binary
+    /// operators. `||` binds more loosely than `&&`; any other operator leaves
+    /// the sequence an opaque atom.
+    private init?(sequence elements: [ExprSyntax]) {
+      func operands(splitAt operation: String) -> [[ExprSyntax]]? {
+        var groups: [[ExprSyntax]] = [[]]
+        for element in elements {
+          if element.as(BinaryOperatorExprSyntax.self)?.operator.text == operation {
+            groups.append([])
+          } else {
+            groups[groups.count - 1].append(element)
+          }
+        }
+        guard groups.count > 1, groups.allSatisfy({ !$0.isEmpty }) else { return nil }
+        return groups
+      }
+
+      func expression(_ group: [ExprSyntax]) -> Self {
+        if group.count == 1, let only = group.first {
+          return Self(only)
+        }
+        return Self(sequence: group)
+          ?? .atom(Self.atom(ExprSyntax(SequenceExprSyntax(elements: ExprListSyntax(group)))))
+      }
+
+      if let groups = operands(splitAt: "||") {
+        self = .or(groups.map(expression))
+      } else if let groups = operands(splitAt: "&&") {
+        self = .and(groups.map(expression))
+      } else {
+        return nil
+      }
+    }
+
+    private static func atom(_ condition: ExprSyntax) -> Atom {
+      // Separate two tokens only where both are word-like, so the key does
+      // not depend on spacing but tokens never merge into another spelling.
+      var key = ""
+      for token in condition.tokens(viewMode: .sourceAccurate) {
+        let text: String
+        switch token.tokenKind {
+        case .identifier, .dollarIdentifier:
+          text = InnoFlowMacro.logicalIdentifier(token)
+        default:
+          text = token.text
+        }
+        if let last = key.last, let first = text.first, isWordCharacter(last),
+          isWordCharacter(first)
+        {
+          key.append(" ")
+        }
+        key.append(text)
+      }
+      if let canonical = canonicalPredicateSpellings[key] {
+        return Atom(key: canonical, source: canonical)
+      }
+      return Atom(key: key, source: InnoFlowMacro.outputSingleLineSource(of: condition))
+    }
+
+    private static func isWordCharacter(_ character: Character) -> Bool {
+      character == "_" || character == "`" || character.isLetter || character.isNumber
     }
 
     /// Spellings the compiler activates together, keyed by the alias. `OSX`
@@ -82,7 +167,7 @@ extension InnoFlowMacro {
       switch self {
       case .alwaysFalse: "false"
       case .alwaysTrue: "true"
-      case .atom(let source): source
+      case .atom(let atom): atom.source
       case .not(let expression): "!(\(expression.conditionSource))"
       case .and(let expressions):
         expressions.map { "(\($0.conditionSource))" }.joined(separator: " && ")
@@ -227,8 +312,8 @@ extension InnoFlowMacro {
         return negated ? [[]] : []
       case .alwaysTrue:
         return negated ? [] : [[]]
-      case .atom(let source):
-        return [[Literal(atom: source, isPositive: !negated)]]
+      case .atom(let atom):
+        return [[Literal(atom: atom.key, isPositive: !negated)]]
       case .not(let expression):
         return expression.dnf(negated: !negated, limit: limit)
       case .and(let expressions):
@@ -284,13 +369,15 @@ extension InnoFlowMacro {
   struct OutputConditionalContext {
     private var expression: OutputBooleanExpression = .alwaysTrue
 
-    func entering(clause: IfConfigClauseSyntax, priorConditions: [String]) -> Self {
+    /// The context of `clause`: its own condition, after every condition of
+    /// the clauses before it in the same `#if` failed.
+    func entering(clause: IfConfigClauseSyntax, priorConditions: [ExprSyntax]) -> Self {
       var copy = self
       for condition in priorConditions {
-        copy.expression = copy.expression && OutputBooleanExpression(parsing: condition).negated
+        copy.expression = copy.expression && OutputBooleanExpression(condition).negated
       }
-      if let condition = clause.condition?.trimmedDescription {
-        copy.expression = copy.expression && OutputBooleanExpression(parsing: condition)
+      if let condition = clause.condition {
+        copy.expression = copy.expression && OutputBooleanExpression(condition)
       }
       return copy
     }
@@ -325,14 +412,18 @@ extension InnoFlowMacro {
   /// with a payload, its argument labels.
   struct CaseDeclarationName {
     private let baseName: String
-    /// `nil` for a case without a payload.
-    private let argumentLabels: [String]?
+    /// `nil` for a case without a payload; inside, `nil` for a payload
+    /// without an argument label.
+    private let argumentLabels: [String?]?
 
     init(_ element: EnumCaseElementSyntax) {
       baseName = InnoFlowMacro.logicalIdentifier(element.name)
       if let parameters = element.parameterClause?.parameters, !parameters.isEmpty {
         argumentLabels = parameters.map { parameter in
-          parameter.firstName.map(InnoFlowMacro.logicalIdentifier) ?? "_"
+          guard let label = parameter.firstName, !InnoFlowMacro.isWildcard(label) else {
+            return nil
+          }
+          return InnoFlowMacro.logicalIdentifier(label)
         }
       } else {
         argumentLabels = nil
@@ -441,6 +532,23 @@ extension InnoFlowMacro {
     let availabilityPrefix: String
     let unavailableContexts: [OutputConditionalContext]
     let ignoredContexts: [OutputConditionalContext]
+    /// Whether the case carries availability whose effect depends on settings
+    /// a syntax macro cannot see: a language-mode domain (`swift`,
+    /// `_PackageDescription`) with `introduced:`, a version or `unavailable`,
+    /// or `obsoleted:` in any domain. The copied attribute does not let a
+    /// helper reference a case that such availability removes.
+    let hasAvailabilityTheMacroCannotEvaluate: Bool
+
+    /// Whether a helper for this case might fail to compile for a reason
+    /// other than its name: the case's availability may remove it from the
+    /// helper (see `hasAvailabilityTheMacroCannotEvaluate`), or a payload is
+    /// `@autoclosure`, which a `CasePath` type argument cannot spell.
+    var helperMayFailToCompile: Bool {
+      hasAvailabilityTheMacroCannotEvaluate
+        || (element.parameterClause?.parameters ?? []).contains {
+          InnoFlowMacro.isAutoclosureType($0.type)
+        }
+    }
   }
 
   /// The compiler conditions in which a path member is generated, after
@@ -544,6 +652,8 @@ extension InnoFlowMacro {
           in: enumCaseDecl.attributes,
           conditionalContext: conditionalContext
         )
+        let hasAvailabilityTheMacroCannotEvaluate =
+          availabilityDependsOnUnseenSettings(in: enumCaseDecl.attributes)
         for element in enumCaseDecl.elements {
           declarations.append(
             contentsOf: synthesizeElement(
@@ -553,7 +663,8 @@ extension InnoFlowMacro {
                 isInConditionalCompilationBlock: isInConditionalCompilationBlock,
                 availabilityPrefix: availabilityPrefix,
                 unavailableContexts: unavailableContexts,
-                ignoredContexts: ignoredContexts
+                ignoredContexts: ignoredContexts,
+                hasAvailabilityTheMacroCannotEvaluate: hasAvailabilityTheMacroCannotEvaluate
               )
             )
           )
@@ -564,7 +675,7 @@ extension InnoFlowMacro {
       guard let ifConfig = member.decl.as(IfConfigDeclSyntax.self) else { continue }
       var generatedClauses: [String] = []
       var hasGeneratedMember = false
-      var priorConditions: [String] = []
+      var priorConditions: [ExprSyntax] = []
       for clause in ifConfig.clauses {
         let clauseContext = conditionalContext.entering(
           clause: clause,
@@ -581,13 +692,10 @@ extension InnoFlowMacro {
             )
           } ?? []
         hasGeneratedMember = hasGeneratedMember || !clauseDeclarations.isEmpty
-        let directive =
-          clause.poundKeyword.trimmedDescription
-          + (clause.condition.map { " \($0.trimmedDescription)" } ?? "")
         generatedClauses.append(
-          ([directive] + clauseDeclarations).joined(separator: "\n")
+          ([outputDirectiveSource(of: clause)] + clauseDeclarations).joined(separator: "\n")
         )
-        if let condition = clause.condition?.trimmedDescription {
+        if let condition = clause.condition {
           priorConditions.append(condition)
         }
       }
@@ -647,6 +755,7 @@ extension InnoFlowMacro {
         conditionalContext: scope.generationContext,
         accessPrefix: accessPrefix,
         requiresComputedProperty: requiresComputedProperty,
+        helperMayFailToCompile: site.helperMayFailToCompile,
         existingNames: existingNames,
         seenGeneratedNames: &seenGeneratedNames,
         context: context
@@ -662,6 +771,7 @@ extension InnoFlowMacro {
     conditionalContext: OutputConditionalContext,
     accessPrefix: String,
     requiresComputedProperty: Bool,
+    helperMayFailToCompile: Bool,
     existingNames: OutputNameTable,
     seenGeneratedNames: inout OutputNameTable,
     context: some MacroExpansionContext
@@ -673,7 +783,7 @@ extension InnoFlowMacro {
     // `_ name: Payload` only documents the payload: the case is constructed
     // and matched without an argument label, exactly like `Payload` alone.
     // Any other pair of names is not a declaration the compiler accepts.
-    if parameters.contains(where: { $0.secondName != nil && $0.firstName?.text != "_" }) {
+    if parameters.contains(where: { $0.secondName != nil && !isWildcard($0.firstName) }) {
       context.diagnose(
         Diagnostic(
           node: Syntax(element.name),
@@ -684,8 +794,8 @@ extension InnoFlowMacro {
     }
 
     let labels = parameters.compactMap { parameter -> String? in
-      guard let name = parameter.firstName?.text, name != "_" else { return nil }
-      return logicalIdentifier(name)
+      guard let label = parameter.firstName, !isWildcard(label) else { return nil }
+      return logicalIdentifier(label)
     }
     if Set(labels).count != labels.count {
       context.diagnose(
@@ -694,6 +804,15 @@ extension InnoFlowMacro {
           message: InnoFlowOutputPathsMessage.duplicateLabels(caseName: caseName)
         )
       )
+      return nil
+    }
+
+    // 6.0.x synthesized no path for a case with a local payload name: it
+    // reserved the name, warned, and stopped. Such a case now synthesizes,
+    // but never where the helper could add a compile error the declaration
+    // did not have; it is then skipped silently, keeping its reserved name.
+    let isNewlySynthesized = parameters.contains { $0.secondName != nil }
+    if isNewlySynthesized, helperMayFailToCompile {
       return nil
     }
 
@@ -784,7 +903,7 @@ extension InnoFlowMacro {
     _ parameter: EnumCaseParameterSyntax,
     asArgumentLabel: Bool = false
   ) -> String? {
-    guard let name = parameter.firstName, name.text != "_" else { return nil }
+    guard let name = parameter.firstName, !isWildcard(name) else { return nil }
     return identifierSource(name, asArgumentLabel: asArgumentLabel)
   }
 
@@ -817,35 +936,29 @@ extension InnoFlowMacro {
     names: inout OutputNameTable
   ) {
     for member in members {
-      let memberNames: [String] = {
+      let memberNames: [TokenSyntax] = {
         if let enumCase = member.decl.as(EnumCaseDeclSyntax.self) {
-          return includeOnlyStaticVariables ? [] : enumCase.elements.map { $0.name.text }
+          return includeOnlyStaticVariables ? [] : enumCase.elements.map(\.name)
         }
         if let variable = member.decl.as(VariableDeclSyntax.self),
           variable.modifiers.contains(where: { $0.name.tokenKind == .keyword(.static) })
         {
           return variable.bindings.compactMap {
-            $0.pattern.as(IdentifierPatternSyntax.self)?.identifier.text
+            $0.pattern.as(IdentifierPatternSyntax.self)?.identifier
           }
         }
         if let function = member.decl.as(FunctionDeclSyntax.self),
           function.modifiers.contains(where: { $0.name.tokenKind == .keyword(.static) })
         {
-          return includeOnlyStaticVariables ? [] : [function.name.text]
+          return includeOnlyStaticVariables ? [] : [function.name]
         }
         guard !includeOnlyStaticVariables else { return [] }
-        if let declaration = member.decl.as(EnumDeclSyntax.self) { return [declaration.name.text] }
-        if let declaration = member.decl.as(StructDeclSyntax.self) {
-          return [declaration.name.text]
-        }
-        if let declaration = member.decl.as(ClassDeclSyntax.self) { return [declaration.name.text] }
-        if let declaration = member.decl.as(ActorDeclSyntax.self) { return [declaration.name.text] }
-        if let declaration = member.decl.as(ProtocolDeclSyntax.self) {
-          return [declaration.name.text]
-        }
-        if let declaration = member.decl.as(TypeAliasDeclSyntax.self) {
-          return [declaration.name.text]
-        }
+        if let declaration = member.decl.as(EnumDeclSyntax.self) { return [declaration.name] }
+        if let declaration = member.decl.as(StructDeclSyntax.self) { return [declaration.name] }
+        if let declaration = member.decl.as(ClassDeclSyntax.self) { return [declaration.name] }
+        if let declaration = member.decl.as(ActorDeclSyntax.self) { return [declaration.name] }
+        if let declaration = member.decl.as(ProtocolDeclSyntax.self) { return [declaration.name] }
+        if let declaration = member.decl.as(TypeAliasDeclSyntax.self) { return [declaration.name] }
         return []
       }()
       for name in memberNames {
@@ -853,21 +966,21 @@ extension InnoFlowMacro {
       }
 
       guard let ifConfig = member.decl.as(IfConfigDeclSyntax.self) else { continue }
-      var priorConditions: [String] = []
+      var priorConditions: [ExprSyntax] = []
       for clause in ifConfig.clauses {
-        guard let clauseMembers = clause.elements?.as(MemberBlockItemListSyntax.self) else {
-          continue
+        if let clauseMembers = clause.elements?.as(MemberBlockItemListSyntax.self) {
+          collectOutputNames(
+            in: clauseMembers,
+            conditionalContext: conditionalContext.entering(
+              clause: clause,
+              priorConditions: priorConditions
+            ),
+            includeOnlyStaticVariables: includeOnlyStaticVariables,
+            names: &names
+          )
         }
-        collectOutputNames(
-          in: clauseMembers,
-          conditionalContext: conditionalContext.entering(
-            clause: clause,
-            priorConditions: priorConditions
-          ),
-          includeOnlyStaticVariables: includeOnlyStaticVariables,
-          names: &names
-        )
-        if let condition = clause.condition?.trimmedDescription {
+        // An empty clause still excludes the clauses after it.
+        if let condition = clause.condition {
           priorConditions.append(condition)
         }
       }
@@ -900,10 +1013,7 @@ extension InnoFlowMacro {
             outputAvailabilitySources(in: $0)
           } ?? []
         containsAvailability = containsAvailability || !nested.isEmpty
-        let directive =
-          clause.poundKeyword.trimmedDescription
-          + (clause.condition.map { " \($0.trimmedDescription)" } ?? "")
-        clauses.append(([directive] + nested).joined(separator: "\n"))
+        clauses.append(([outputDirectiveSource(of: clause)] + nested).joined(separator: "\n"))
       }
       if containsAvailability {
         sources.append((clauses + ["#endif"]).joined(separator: "\n"))
@@ -934,20 +1044,23 @@ extension InnoFlowMacro {
     return copy
   }
 
-  /// Renders a copied attribute on one line, without comments.
+  /// Renders a copied attribute or compilation condition on one line, without
+  /// comments.
   ///
-  /// Trivia between the attribute's tokens is the layout of the case
-  /// declaration, not part of the attribute. Carried into generated source it
-  /// can change what the source means: once an argument is dropped, a line
-  /// comment that stood before it swallows the closing parenthesis. Tokens the
+  /// Trivia between the tokens is the layout of the declaration, not part of
+  /// the attribute or condition. Carried into generated source it can change
+  /// what the source means: once an argument is dropped, a line comment that
+  /// stood before it swallows the closing parenthesis, and a condition whose
+  /// parts are joined on one line ends at the first line comment. Tokens the
   /// author separated stay separated by one space; none is added before a
-  /// comma or inside the parentheses.
+  /// comma or inside the parentheses. Swift counts a comment as whitespace
+  /// around an operator, so the space keeps every operator's meaning.
   ///
   /// A string literal is a single value, not layout. Its source is copied
   /// exactly: the line breaks and indentation of a multi-line literal are
   /// trivia of the literal's own tokens, and the literal does not parse
   /// without them.
-  private static func outputSingleLineSource(of attribute: AttributeSyntax) -> String {
+  private static func outputSingleLineSource(of node: some SyntaxProtocol) -> String {
     var source = ""
     var previous: TokenSyntax?
 
@@ -985,8 +1098,89 @@ extension InnoFlowMacro {
       }
     }
 
-    render(Syntax(attribute))
+    render(Syntax(node))
     return source
+  }
+
+  /// The directive line of a mirrored `#if`, `#elseif` or `#else` clause:
+  /// the keyword and its condition on one line, without comments.
+  private static func outputDirectiveSource(of clause: IfConfigClauseSyntax) -> String {
+    clause.poundKeyword.text
+      + (clause.condition.map { " \(outputSingleLineSource(of: $0))" } ?? "")
+  }
+
+  /// Availability domains that name a language mode rather than a platform.
+  /// Whether a case is available in them depends on the language mode of the
+  /// compilation, which a syntax macro cannot see.
+  private static let languageModeAvailabilityDomains: Set<String> = [
+    "swift", "_PackageDescription",
+  ]
+
+  /// Whether an availability attribute in `attributes`, conditional or not,
+  /// depends on settings a syntax macro cannot see: a language-mode domain
+  /// with `introduced:`, a version or `unavailable`, or `obsoleted:` in any
+  /// domain. A helper carrying a copy of such an attribute may still be
+  /// unable to reference its case, so its compile result cannot be known.
+  private static func availabilityDependsOnUnseenSettings(
+    in attributes: AttributeListSyntax
+  ) -> Bool {
+    attributes.contains { element in
+      if let attribute = element.as(AttributeSyntax.self) {
+        return availabilityDependsOnUnseenSettings(attribute)
+      }
+      guard let ifConfig = element.as(IfConfigDeclSyntax.self) else { return false }
+      return ifConfig.clauses.contains { clause in
+        clause.elements?.as(AttributeListSyntax.self).map(availabilityDependsOnUnseenSettings)
+          ?? false
+      }
+    }
+  }
+
+  private static func availabilityDependsOnUnseenSettings(_ attribute: AttributeSyntax) -> Bool {
+    guard
+      outputAttributeName(attribute) == "available",
+      case .availability(let arguments)? = attribute.arguments
+    else { return false }
+
+    var namesLanguageMode = false
+    var restrictsAvailability = false
+    for (index, argument) in arguments.enumerated() {
+      switch argument.argument {
+      case .availabilityLabeledArgument(let labeled):
+        switch logicalIdentifier(labeled.label) {
+        case "obsoleted":
+          return true
+        case "introduced":
+          restrictsAvailability = true
+        default:
+          break
+        }
+      case .availabilityVersionRestriction(let restriction) where restriction.version != nil:
+        // `@available(swift 7)`: introduced in a language mode.
+        if languageModeAvailabilityDomains.contains(logicalIdentifier(restriction.platform)) {
+          return true
+        }
+      case .token, .availabilityVersionRestriction:
+        let name = availabilityArgumentName(argument.argument)
+        if index == 0 {
+          namesLanguageMode = name.map(languageModeAvailabilityDomains.contains) ?? false
+        }
+        if name == "unavailable" {
+          restrictsAvailability = true
+        }
+      }
+    }
+    return namesLanguageMode && restrictsAvailability
+  }
+
+  /// Whether a payload type is `@autoclosure`, which is valid only as a
+  /// parameter type and so cannot be a `CasePath` type argument.
+  static func isAutoclosureType(_ type: TypeSyntax) -> Bool {
+    guard let attributed = type.as(AttributedTypeSyntax.self) else { return false }
+    return attributed.attributes.contains { element in
+      guard let attribute = element.as(AttributeSyntax.self) else { return false }
+      return outputAttributeName(attribute) == "autoclosure"
+    }
   }
 
   private static func outputAttributeContexts(
@@ -1003,7 +1197,7 @@ extension InnoFlowMacro {
         continue
       }
       guard let ifConfig = element.as(IfConfigDeclSyntax.self) else { continue }
-      var priorConditions: [String] = []
+      var priorConditions: [ExprSyntax] = []
       for clause in ifConfig.clauses {
         let clauseContext = conditionalContext.entering(
           clause: clause,
@@ -1018,7 +1212,7 @@ extension InnoFlowMacro {
             )
           )
         }
-        if let condition = clause.condition?.trimmedDescription {
+        if let condition = clause.condition {
           priorConditions.append(condition)
         }
       }
@@ -1051,7 +1245,7 @@ extension InnoFlowMacro {
       }
 
       guard let ifConfig = element.as(IfConfigDeclSyntax.self) else { continue }
-      var priorConditions: [String] = []
+      var priorConditions: [ExprSyntax] = []
       for clause in ifConfig.clauses {
         let clauseContext = conditionalContext.entering(
           clause: clause,
@@ -1065,7 +1259,7 @@ extension InnoFlowMacro {
             )
           )
         }
-        if let condition = clause.condition?.trimmedDescription {
+        if let condition = clause.condition {
           priorConditions.append(condition)
         }
       }
@@ -1096,97 +1290,36 @@ extension InnoFlowMacro {
     var isUnavailable = false
     for argument in arguments {
       switch argument.argument {
-      case .token(let token):
-        if domain == nil, token.text != "unavailable" {
-          domain = token.text
-        }
-        if token.text == "unavailable" {
-          isUnavailable = true
-        }
-      case .availabilityVersionRestriction(let restriction):
-        if domain == nil {
-          domain = restriction.platform.text
-        }
       case .availabilityLabeledArgument:
         break
+      case .token, .availabilityVersionRestriction:
+        let name = availabilityArgumentName(argument.argument)
+        if name == "unavailable" {
+          isUnavailable = true
+        } else if domain == nil {
+          domain = name
+        }
       }
     }
     guard isUnavailable else { return nil }
     return domain
   }
 
-  private static func outputStrippingOuterParentheses(_ source: String) -> String {
-    var result = source
-    while result.first == "(", result.last == ")" {
-      var depth = 0
-      var closesAtEnd = false
-      for (offset, character) in result.enumerated() {
-        if character == "(" { depth += 1 }
-        if character == ")" { depth -= 1 }
-        if depth == 0 {
-          closesAtEnd = offset == result.count - 1
-          break
-        }
-      }
-      guard closesAtEnd else { break }
-      result = String(result.dropFirst().dropLast())
-        .trimmingCharacters(in: .whitespacesAndNewlines)
+  /// The logical name of an unlabeled availability argument: `*`, a domain
+  /// such as `iOS`, or a kind such as `unavailable`. SwiftParser reads an
+  /// escaped kind such as `` `unavailable` `` as a domain without a version;
+  /// the compiler reads it as the kind, and so does this name.
+  private static func availabilityArgumentName(
+    _ argument: AvailabilityArgumentSyntax.Argument
+  ) -> String? {
+    switch argument {
+    case .token(let token):
+      return logicalIdentifier(token)
+    case .availabilityVersionRestriction(let restriction):
+      return logicalIdentifier(restriction.platform)
+    case .availabilityLabeledArgument:
+      return nil
     }
-    return result
-  }
-
-  private static func outputSplitTopLevel(_ source: String, operator: String) -> [String]? {
-    var depth = 0
-    let characters = Array(source)
-    let operatorCharacters = Array(`operator`)
-    var components: [String] = []
-    var componentStart = 0
-    var isInString = false
-    var isEscaped = false
-    var index = 0
-    while index < characters.count {
-      let character = characters[index]
-      if isInString {
-        if isEscaped {
-          isEscaped = false
-        } else if character == "\\" {
-          isEscaped = true
-        } else if character == "\"" {
-          isInString = false
-        }
-        index += 1
-        continue
-      }
-      if character == "\"" {
-        isInString = true
-        index += 1
-        continue
-      }
-      switch characters[index] {
-      case "(": depth += 1
-      case ")": depth -= 1
-      default:
-        if depth == 0,
-          index + operatorCharacters.count <= characters.count,
-          Array(characters[index..<(index + operatorCharacters.count)]) == operatorCharacters
-        {
-          let component = String(characters[componentStart..<index])
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-          guard !component.isEmpty else { return nil }
-          components.append(component)
-          index += operatorCharacters.count
-          componentStart = index
-          continue
-        }
-      }
-      index += 1
-    }
-    guard !components.isEmpty else { return nil }
-    let tail = String(characters[componentStart...])
-      .trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !tail.isEmpty else { return nil }
-    components.append(tail)
-    return components
   }
 
   private static func outputPathRequiresComputedProperty(

@@ -117,8 +117,12 @@ struct CasePathDeclarationSiteParityTests {
     #endif
   }
 
-  @Test("differently named cases that can be active together collide", arguments: [false, true])
-  func differentlyNamedCasesInOverlappingConditionsCollide(output: Bool) throws {
+  // The one rule the enums do not share: 6.0.x synthesized `Output` paths
+  // inside `#if` and diagnosed their collisions, but synthesized no `Action`
+  // path there. A new `Action` path is left out where its name is taken
+  // instead (`SourceCompatibilityMacroTests`).
+  @Test("differently named Output cases that can be active together collide")
+  func differentlyNamedCasesInOverlappingConditionsCollide() throws {
     #if canImport(InnoFlowMacros)
       let result = try paths(
         """
@@ -131,7 +135,7 @@ struct CasePathDeclarationSiteParityTests {
           #endif
         }
         """,
-        output: output
+        output: true
       )
       #expect(result.diagnostics.count == 1)
       #expect(result.diagnostics.first?.diagMessage.severity == .error)
