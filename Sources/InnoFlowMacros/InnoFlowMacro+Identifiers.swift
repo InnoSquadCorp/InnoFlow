@@ -22,14 +22,23 @@ extension InnoFlowMacro {
     return spelling
   }
 
-  /// The spelling generated code uses for a runtime type, qualified with the
-  /// module that declares it. A type of the same name visible from the
-  /// feature — a nested `CasePath`, or another library's `CasePath` — cannot
-  /// capture a qualified name. `InnoFlow`, which declares `@InnoFlow`,
-  /// re-exports `InnoFlowCore`, so the module name resolves wherever the
-  /// macro can be used.
+  /// The spelling generated code uses for a runtime type: the module selector
+  /// `InnoFlowCore::` (SE-0491) names the module that declares it.
+  ///
+  /// The selector looks the name up in that module alone, so no other
+  /// declaration the feature can see captures it: neither one of the same
+  /// name (a nested `CasePath`, another library's `CasePath`) nor anything
+  /// named `InnoFlowCore` — a type of the feature's module or of another
+  /// imported library, a type enclosing or nested in the feature, or an
+  /// `Action` or `Output` case. The member-style spelling
+  /// `InnoFlowCore.CasePath` would resolve `InnoFlowCore` to such a
+  /// declaration first. `InnoFlow`, which declares `@InnoFlow`, re-exports
+  /// `InnoFlowCore`, so the module is imported wherever the macro can be
+  /// used. Swift 6.3, the package's minimum compiler, and the SwiftSyntax
+  /// lines it accepts (603 and 604) parse module selectors in the Swift 5 and
+  /// Swift 6 language modes without a feature flag.
   static func runtimeTypeSource(_ name: String) -> String {
-    "InnoFlowCore.\(name)"
+    "InnoFlowCore::\(name)"
   }
 
   /// Whether a parameter name is the wildcard `_`, which declares no label.

@@ -45,7 +45,7 @@ struct ActionPathShapeMacroTests {
               case releaseChild(ChildAction)
               #endif
 
-              static let plainCasePath = InnoFlowCore.CasePath<Self, ChildAction>(
+              static let plainCasePath = InnoFlowCore::CasePath<Self, ChildAction>(
                 embed: { childAction in
                   .plain(childAction)
                 },
@@ -58,7 +58,7 @@ struct ActionPathShapeMacroTests {
               )
 
               #if DEBUG
-              static let debugChildCasePath = InnoFlowCore.CasePath<Self, ChildAction>(
+              static let debugChildCasePath = InnoFlowCore::CasePath<Self, ChildAction>(
                 embed: { childAction in
                   .debugChild(childAction)
                 },
@@ -70,7 +70,7 @@ struct ActionPathShapeMacroTests {
                 }
               )
               #else
-              static let releaseChildCasePath = InnoFlowCore.CasePath<Self, ChildAction>(
+              static let releaseChildCasePath = InnoFlowCore::CasePath<Self, ChildAction>(
                 embed: { childAction in
                   .releaseChild(childAction)
                 },
@@ -124,7 +124,7 @@ struct ActionPathShapeMacroTests {
               #endif
 
               #if os(macOS)
-              static let desktopCasePath = InnoFlowCore.CasePath<Self, ChildAction>(
+              static let desktopCasePath = InnoFlowCore::CasePath<Self, ChildAction>(
                 embed: { childAction in
                   .desktop(childAction)
                 },
@@ -136,7 +136,7 @@ struct ActionPathShapeMacroTests {
                 }
               )
               #elseif os(iOS)
-              static let phoneCasePath = InnoFlowCore.CasePath<Self, ChildAction>(
+              static let phoneCasePath = InnoFlowCore::CasePath<Self, ChildAction>(
                 embed: { childAction in
                   .phone(childAction)
                 },
@@ -148,7 +148,7 @@ struct ActionPathShapeMacroTests {
                 }
               )
               #if DEBUG
-              static let phoneRowActionPath = InnoFlowCore.CollectionActionPath<Self, Int, ChildAction>(
+              static let phoneRowActionPath = InnoFlowCore::CollectionActionPath<Self, Int, ChildAction>(
                 embed: { id, action in
                   .phoneRow(id: id, action: action)
                 },
@@ -161,7 +161,7 @@ struct ActionPathShapeMacroTests {
               )
               #endif
               #else
-              static let otherCasePath = InnoFlowCore.CasePath<Self, ChildAction>(
+              static let otherCasePath = InnoFlowCore::CasePath<Self, ChildAction>(
                 embed: { childAction in
                   .other(childAction)
                 },
@@ -225,7 +225,7 @@ struct ActionPathShapeMacroTests {
               #endif
 
               #if !((LEGACY_PATHS))
-              static let childCasePath = InnoFlowCore.CasePath<Self, ChildAction>(
+              static let childCasePath = InnoFlowCore::CasePath<Self, ChildAction>(
                 embed: { childAction in
                   .child(childAction)
                 },
@@ -273,7 +273,7 @@ struct ActionPathShapeMacroTests {
               #endif
 
               #if FLAG_A
-              static let childCasePath = InnoFlowCore.CasePath<Self, ChildAction>(
+              static let childCasePath = InnoFlowCore::CasePath<Self, ChildAction>(
                 embed: { childAction in
                   .child(childAction)
                 },
@@ -287,7 +287,7 @@ struct ActionPathShapeMacroTests {
               #endif
 
               #if FLAG_B
-              static let childCasePath = InnoFlowCore.CasePath<Self, Int>(
+              static let childCasePath = InnoFlowCore::CasePath<Self, Int>(
                 embed: { childAction in
                   .child(childAction)
                 },
@@ -322,7 +322,7 @@ struct ActionPathShapeMacroTests {
           enum Action {
               case named(_ action: ChildAction)
 
-              static let namedCasePath = InnoFlowCore.CasePath<Self, ChildAction>(
+              static let namedCasePath = InnoFlowCore::CasePath<Self, ChildAction>(
                 embed: { childAction in
                   .named(childAction)
                 },
@@ -379,10 +379,10 @@ struct ActionPathShapeMacroTests {
       #expect(result.diagnostics.allSatisfy { $0.diagMessage.severity == .warning })
       #expect(result.parses)
       #expect(
-        result.source.contains("static let maybeCasePath = InnoFlowCore.CasePath<Self, Int?>"))
+        result.source.contains("static let maybeCasePath = InnoFlowCore::CasePath<Self, Int?>"))
       #expect(
         result.source.contains(
-          "#elseif DEBUG\nstatic let debugMaybeCasePath = InnoFlowCore.CasePath<Self, Int?>"))
+          "#elseif DEBUG\nstatic let debugMaybeCasePath = InnoFlowCore::CasePath<Self, Int?>"))
       for caseName in ["log", "pair", "linuxLog", "linuxPair", "flagLog", "releasePair"] {
         #expect(!result.source.contains("\(caseName)CasePath"))
       }
@@ -409,9 +409,9 @@ struct ActionPathShapeMacroTests {
         ])
       #expect(result.parses)
       #expect(
-        result.source.contains("static let selectCasePath = InnoFlowCore.CasePath<Self, Int?>"))
+        result.source.contains("static let selectCasePath = InnoFlowCore::CasePath<Self, Int?>"))
       #expect(
-        result.source.contains("static let maybeCasePath = InnoFlowCore.CasePath<Self, Int?>"))
+        result.source.contains("static let maybeCasePath = InnoFlowCore::CasePath<Self, Int?>"))
     #endif
   }
 
@@ -440,7 +440,7 @@ struct ActionPathShapeMacroTests {
               case previous(id: Int, action: ChildAction)
 
               @available(*, deprecated, message: "old")
-              static let legacyCasePath = InnoFlowCore.CasePath<Self, ChildAction>(
+              static let legacyCasePath = InnoFlowCore::CasePath<Self, ChildAction>(
                 embed: { childAction in
                   .legacy(childAction)
                 },
@@ -453,7 +453,7 @@ struct ActionPathShapeMacroTests {
               )
 
               @available(*, deprecated)
-              static let previousActionPath = InnoFlowCore.CollectionActionPath<Self, Int, ChildAction>(
+              static let previousActionPath = InnoFlowCore::CollectionActionPath<Self, Int, ChildAction>(
                 embed: { id, action in
                   .previous(id: id, action: action)
                 },
@@ -499,7 +499,7 @@ struct ActionPathShapeMacroTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> InnoFlowCore.EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -558,7 +558,7 @@ struct ActionPathShapeMacroTests {
               enum Action: Sendable {
                   case child(Child.Action)
 
-                  static let childCasePath = InnoFlowCore.CasePath<Self, Child.Action>(
+                  static let childCasePath = InnoFlowCore::CasePath<Self, Child.Action>(
                     embed: { childAction in
                       .child(childAction)
                     },
@@ -586,7 +586,7 @@ struct ActionPathShapeMacroTests {
                   }
               }
 
-              func reduce(into state: inout State, action: Action) -> InnoFlowCore.EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.phaseMap(Self.phaseMap).reduce(into: &state, action: action)
               }
           }
@@ -647,7 +647,7 @@ struct ActionPathShapeMacroTests {
               enum Action: Sendable {
                   case child(Child.Action)
 
-                  static let childCasePath = InnoFlowCore.CasePath<Self, Child.Action>(
+                  static let childCasePath = InnoFlowCore::CasePath<Self, Child.Action>(
                     embed: { childAction in
                       .child(childAction)
                     },

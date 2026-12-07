@@ -39,7 +39,7 @@ struct InnoFlowSharedContextDiagnosticsTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> InnoFlowCore.EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -95,7 +95,7 @@ struct InnoFlowSharedContextDiagnosticsTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> InnoFlowCore.EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -147,7 +147,7 @@ struct InnoFlowSharedContextDiagnosticsTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> InnoFlowCore.EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -210,7 +210,7 @@ struct InnoFlowSharedContextDiagnosticsTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> InnoFlowCore.EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
