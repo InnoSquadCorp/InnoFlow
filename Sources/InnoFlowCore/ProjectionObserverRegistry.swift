@@ -221,10 +221,13 @@ package final class ProjectionObserverRegistry<Snapshot> {
 
   /// Removes an observer that is being deallocated.
   ///
-  /// Projections call this from their MainActor deinitializer so a bucket
-  /// never evaluates a dependency on behalf of an observer that no longer
-  /// exists. Lazily pruned weak entries remain the fallback for observers
-  /// without a deinitializer hook.
+  /// Projections call this from their MainActor deinitializer so their
+  /// entries leave the registry storage as soon as they go. It is not what
+  /// keeps a bucket from evaluating a dependency on behalf of an observer that
+  /// no longer exists: a deinitializer runs on the main actor, possibly well
+  /// after the last reference was released on another thread, so
+  /// ``refresh(from:to:)`` checks that a bucket still has a live observer
+  /// before it evaluates the bucket's predicate, and prunes it otherwise.
   package func unregister(_ observerID: ObjectIdentifier) {
     removeObserver(observerID)
   }
@@ -273,7 +276,19 @@ package final class ProjectionObserverRegistry<Snapshot> {
 
     var firstChangedDependencyKey: ProjectionDependencyKey?
     var multipleChangedDependencyKeys: [ProjectionDependencyKey]?
+    var releasedDependencyKeys: [ProjectionDependencyKey] = []
+    // The loop reads a copy of the storage, so the weak references it loads,
+    // and a deinitializer that releasing one of them could run, never overlap
+    // an access to the storage itself.
     for (dependencyKey, bucket) in dependencyBuckets {
+      // A predicate reads the state through key paths that only the bucket's
+      // observers vouch for; once they are all gone, the key paths may no
+      // longer be valid for the new state (an array subscript whose element
+      // the reducer removed). Never evaluate it on their behalf.
+      guard Self.containsLiveObserver(bucket.observers) else {
+        releasedDependencyKeys.append(dependencyKey)
+        continue
+      }
       guard bucket.hasChanged(oldSnapshot, newSnapshot) else { continue }
 
       if let firstChangedDependencyKey {
@@ -284,6 +299,10 @@ package final class ProjectionObserverRegistry<Snapshot> {
       } else {
         firstChangedDependencyKey = dependencyKey
       }
+    }
+
+    if !releasedDependencyKeys.isEmpty {
+      staleObserverHints &+= removeReleasedDependencyBuckets(releasedDependencyKeys)
     }
 
     if let multipleChangedDependencyKeys {
@@ -313,7 +332,18 @@ package final class ProjectionObserverRegistry<Snapshot> {
   /// change lets the rows resolve their new positions once, together, and
   /// then refreshes the rows whose element changed or was removed.
   private func refreshCollectionBuckets(from oldSnapshot: Snapshot, to newSnapshot: Snapshot) {
+    // A copy of the storage, as for the dependency buckets. Its weak
+    // references follow the rows, so a row that a callback of an earlier
+    // collection released is seen as gone.
     for (collection, bucket) in collectionBuckets {
+      // As for a dependency bucket, the classification reads the collection
+      // key path, which only live rows vouch for.
+      guard Self.containsLiveRow(bucket.observersByElement) else {
+        staleObserverHints &+= removeReleasedCollectionBucket(collection)
+        // Nothing of this collection is left to classify in this pass.
+        classifiedCollections.append(collection)
+        continue
+      }
       let pendingObservers: ContiguousArray<any ProjectionObserver>
       switch bucket.change(oldSnapshot, newSnapshot) {
       case .none:
@@ -336,6 +366,64 @@ package final class ProjectionObserverRegistry<Snapshot> {
       classifiedCollections.append(collection)
       refresh(pendingObserverArray: pendingObservers)
     }
+  }
+
+  /// Whether any of `observers` still exists.
+  ///
+  /// `observers` must be a copy, never the registry storage itself: loading
+  /// a weak reference makes a strong one, and releasing it can run the
+  /// observer's deinitializer, which unregisters.
+  private static func containsLiveObserver(
+    _ observers: [ObjectIdentifier: WeakProjectionObserver]
+  ) -> Bool {
+    observers.values.contains { $0.observer != nil }
+  }
+
+  /// Whether any row of a collection still exists; see
+  /// ``containsLiveObserver(_:)``.
+  private static func containsLiveRow(
+    _ observersByElement: [AnyHashable: [ObjectIdentifier: WeakProjectionObserver]]
+  ) -> Bool {
+    observersByElement.values.contains { containsLiveObserver($0) }
+  }
+
+  /// Removes the dependency buckets among `dependencyKeys` that still have no
+  /// live observer, and returns how many observer entries that pruned.
+  private func removeReleasedDependencyBuckets(
+    _ dependencyKeys: [ProjectionDependencyKey]
+  ) -> Int {
+    var prunedCount = 0
+    for dependencyKey in dependencyKeys {
+      // Read again: a deinitializer can have run since the bucket was copied.
+      guard let bucket = dependencyBuckets[dependencyKey],
+        !Self.containsLiveObserver(bucket.observers)
+      else { continue }
+      dependencyBuckets.removeValue(forKey: dependencyKey)
+      for observerID in bucket.observers.keys {
+        forgetDependencyKey(dependencyKey, for: observerID)
+      }
+      prunedCount += bucket.observers.count
+    }
+    prunedObservers &+= UInt64(prunedCount)
+    return prunedCount
+  }
+
+  /// Removes a collection bucket that still has no live row, and returns how
+  /// many row entries that pruned.
+  private func removeReleasedCollectionBucket(_ collection: AnyKeyPath) -> Int {
+    guard let bucket = collectionBuckets[collection],
+      !Self.containsLiveRow(bucket.observersByElement)
+    else { return 0 }
+    collectionBuckets.removeValue(forKey: collection)
+    var prunedCount = 0
+    for observers in bucket.observersByElement.values {
+      for observerID in observers.keys {
+        collectionMembershipByObserver.removeValue(forKey: observerID)
+        prunedCount += 1
+      }
+    }
+    prunedObservers &+= UInt64(prunedCount)
+    return prunedCount
   }
 
   /// Strong references to the live rows of a collection, for the given
