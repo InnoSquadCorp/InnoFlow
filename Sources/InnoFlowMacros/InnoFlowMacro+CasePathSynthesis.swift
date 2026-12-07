@@ -33,30 +33,23 @@ extension InnoFlowMacro {
     // Helpers 6.0.x synthesized are known before any helper is emitted, so a
     // helper 6.0.x did not synthesize yields to them wherever it is declared.
     var legacyHelperNames = OutputNameTable()
-    _ = synthesizedConditionalCasePathSources(
-      in: actionEnum.memberBlock.members,
-      conditionalContext: .init()
-    ) { site in
+    forEachCasePathElementSite(in: actionEnum.memberBlock.members) { site in
       guard let shape = actionPathShape(of: site.element),
         synthesizesHelper(shape),
         !isNewlySynthesizedActionShape(shape, at: site)
-      else { return [] }
-      let memberName = actionPathMemberName(for: site.element, shape: shape)
-      guard
-        let scope = casePathGenerationScope(
-          at: site,
-          manualContexts: manualPathNames.contexts(
-            memberName,
-            overlapping: site.conditionalContext
-          )
-        )
-      else { return [] }
+      else { return }
+      let helperName = actionPathMemberName(for: site.element, shape: shape)
+      let manualConditions = manualPathNames.contexts(
+        helperName,
+        overlapping: site.conditionalContext
+      )
+      guard let scope = casePathGenerationScope(at: site, manualContexts: manualConditions)
+      else { return }
       legacyHelperNames.insert(
-        memberName,
+        helperName,
         context: scope.generationContext,
         sourceCase: CaseDeclarationName(site.element)
       )
-      return []
     }
 
     // Action and Output cases share one traversal, so a case inside `#if`,
@@ -273,42 +266,36 @@ extension InnoFlowMacro {
     // availability or payload may keep the helper from compiling, or when its
     // name is taken — by a member, by a helper 6.0.x synthesized (declared
     // before or after this case), or by a helper emitted before it.
-    if isNewlySynthesizedActionShape(shape, at: site) {
-      let sourceCase = CaseDeclarationName(element)
+    let isNewlySynthesized = isNewlySynthesizedActionShape(shape, at: site)
+    if isNewlySynthesized {
       guard !site.helperMayFailToCompile,
         !legacyHelperNames.contains(
           memberName,
           overlapping: scope.generationContext,
-          coexistingWith: sourceCase
-        ),
-        reserveGeneratedCasePathName(
-          memberName,
-          for: element,
-          in: scope.generationContext,
-          existingNames: existingNames,
-          manualPathNames: manualPathNames,
-          seenGeneratedNames: &seenGeneratedNames
+          coexistingWith: CaseDeclarationName(element)
         )
       else { return [] }
-    } else {
-      guard
-        reserveGeneratedCasePathName(
-          memberName,
-          for: element,
-          in: scope.generationContext,
-          existingNames: existingNames,
-          manualPathNames: manualPathNames,
-          seenGeneratedNames: &seenGeneratedNames
-        )
-      else {
+    }
+
+    guard
+      reserveGeneratedCasePathName(
+        memberName,
+        for: element,
+        in: scope.generationContext,
+        existingNames: existingNames,
+        manualPathNames: manualPathNames,
+        seenGeneratedNames: &seenGeneratedNames
+      )
+    else {
+      if !isNewlySynthesized {
         context.diagnose(
           Diagnostic(
             node: Syntax(element.name),
             message: InnoFlowActionPathsMessage.leadingUnderscoreCollision(memberName: memberName)
           )
         )
-        return []
       }
+      return []
     }
 
     func indented(_ source: String, by width: Int) -> String {

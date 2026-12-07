@@ -626,6 +626,19 @@ extension InnoFlowMacro {
     return true
   }
 
+  /// Visits the site of every case element exactly as path synthesis sees it,
+  /// without generating anything; used to learn about every case before the
+  /// first helper is emitted.
+  static func forEachCasePathElementSite(
+    in members: MemberBlockItemListSyntax,
+    _ visit: (CasePathElementSite) -> Void
+  ) {
+    _ = synthesizedConditionalCasePathSources(in: members, conditionalContext: .init()) { site in
+      visit(site)
+      return []
+    }
+  }
+
   /// Walks enum members and asks `synthesizeElement` for the declarations of
   /// every case element, recreating the enclosing `#if` / `#elseif` / `#else`
   /// structure around whatever it returns.
