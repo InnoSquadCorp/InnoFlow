@@ -20,10 +20,10 @@ import os
 // path either, whether the store evicted it or a caller still holds it.
 //
 // The other direction is locked too: a refresh pass compares the state before
-// and after an action only for projections that existed when the pass began.
-// A projection that an observer callback creates during the pass already
-// shows the new state, and its key path may not be valid for the previous one
-// (an element the action appended).
+// and after an action only under the keys registered when the pass began. A
+// projection that an observer callback creates during the pass already shows
+// the new state, and its key path may not be valid for the previous one (an
+// element the action appended).
 //
 // Two controls lock the alternatives the documentation recommends for key
 // paths that must outlive an element: resolving a nested collection by
@@ -396,12 +396,16 @@ struct ProjectionReleaseEvaluationTests {
     weak let weakProjection = held.withLock { $0 }
     let released = DispatchSemaphore(value: 0)
     DispatchQueue.global().async {
-      let taken = held.withLock { value in
-        defer { value = nil }
-        return value
+      // A local's lifetime can last until the end of its scope, so the last
+      // reference goes away at the end of this block, outside the lock and
+      // before the signal.
+      do {
+        let taken = held.withLock { value in
+          defer { value = nil }
+          return value
+        }
+        withExtendedLifetime(taken) {}
       }
-      // The last reference goes away here, outside the lock.
-      withExtendedLifetime(taken) {}
       released.signal()
     }
     released.wait()

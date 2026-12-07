@@ -398,9 +398,11 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   reader stopped updating once the holder released the selection.
 - Never access projection registry storage while an observer callback runs.
   An always-refresh observer that registered another observer during a pass
-  trapped with an exclusivity violation. A projection that such a callback
-  creates is first compared by the next pass, never with a state from
-  before it was created.
+  trapped with an exclusivity violation. A pass compares only under the keys
+  registered when it began, so a projection that such a callback creates is
+  never compared with a state from before it was created: under a new key
+  it is first compared by the next pass, and under a key registered before
+  it can be refreshed with the projections the key already had.
 - Report `TestStore` deinitialization diagnostics under Swift Testing. The
   isolated deinitializer cannot see `Test.current`, so an omitted `finish()`
   fell through to XCTest and was silently dropped.

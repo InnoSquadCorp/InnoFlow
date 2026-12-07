@@ -637,9 +637,11 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// window without one ends when its timer fires or when such a request
   /// replaces it with a new window, whichever comes first.
   ///
-  /// Each request keeps the `FlowTask` of its dispatch open until its window
-  /// ends, and the dispatch of the request the window runs until that work
-  /// has returned; cancelling that dispatch stops the work. Work after an
+  /// Each request the window holds — the one that opens it and every
+  /// trailing request — keeps the `FlowTask` of its dispatch open until the
+  /// window ends, and the dispatch of the request the window runs until that
+  /// work has returned; cancelling that dispatch stops the work. A request
+  /// the window drops does not wait for it. Work after an
   /// awaited trailing request, such as the next step of a `concatenate`,
   /// waits until the work the window runs has returned, even when that work
   /// belongs to another request, and keeps its own dispatch open meanwhile;

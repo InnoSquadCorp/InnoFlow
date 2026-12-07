@@ -31,6 +31,7 @@ private final class LateTimerClock: Sendable {
     var sleepers: [UInt64: CheckedContinuation<Void, any Error>] = [:]
     var nextSleeper: UInt64 = 0
     var reads = 0
+    var parks = 0
     var cancelledSleeps = 0
   }
 
@@ -51,6 +52,8 @@ private final class LateTimerClock: Sendable {
 
   /// Clock reads so far.
   var reads: Int { state.withLock(\.reads) }
+  /// Timers that have started sleeping so far, also the ones since woken.
+  var parks: Int { state.withLock(\.parks) }
   var sleeperCount: Int { state.withLock(\.sleepers.count) }
   var cancelledSleeps: Int { state.withLock(\.cancelledSleeps) }
 
@@ -75,7 +78,10 @@ private final class LateTimerClock: Sendable {
     try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation {
         (continuation: CheckedContinuation<Void, any Error>) in
-        state.withLock { $0.sleepers[id] = continuation }
+        state.withLock { state in
+          state.sleepers[id] = continuation
+          state.parks += 1
+        }
         if Task.isCancelled { cancelSleep(id) }
       }
     } onCancel: {
@@ -248,19 +254,34 @@ struct ThrottleWindowEndTests {
     store.effectBridge.throttleState
   }
 
+  /// The window timers the store holds now, under either window.
+  private func windowTimers(_ store: Store<WindowFeature>) -> Set<Task<Void, Never>> {
+    Set(
+      [windowID, innerWindowID].compactMap {
+        throttleState(store).trailingTask(for: AnyEffectID($0))
+      })
+  }
+
   /// Sends `action` and waits until its throttle request has read the clock
-  /// and been decided: joined the window, opened one, or been dropped.
+  /// and been decided: joined the window, opened one, or been dropped. A
+  /// timer the decision scheduled starts as a task of its own and sleeps
+  /// later, so the call also waits until that timer sleeps, for
+  /// `fireTimers()` to wake it.
   @discardableResult
   private func sendRequest(
     _ action: WindowFeature.Action, on store: Store<WindowFeature>, clock: LateTimerClock
   ) async -> FlowTask {
     let reads = clock.reads
+    let parks = clock.parks
+    let timers = windowTimers(store)
     let task = store.send(action)
     await waitUntil {
       clock.reads > reads
         && throttleState(store).latestAdmissionSequence(for: AnyEffectID(windowID)) == nil
         && throttleState(store).latestAdmissionSequence(for: AnyEffectID(innerWindowID)) == nil
     }
+    let scheduledTimers = windowTimers(store).subtracting(timers).count
+    await waitUntil { clock.parks >= parks + scheduledTimers }
     return task
   }
 

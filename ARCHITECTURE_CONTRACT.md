@@ -217,9 +217,11 @@ expose the same tiered read contract:
   the state that row was scoped from; the store retains the rows of the
   active family until their elements are removed or the signature changes,
   so that key path is read for as long. A refresh pass compares the states
-  before and after an action only for projections that existed when it
-  began; one an observer callback creates during the pass is first compared
-  by the next pass. A positional subscript of an element the reducer can
+  before and after an action only under the dependency keys and collections
+  registered when it began: a projection an observer callback creates during
+  the pass under a new key is first compared by the next pass, and one under
+  a key registered before can be refreshed in that pass with the projections
+  the key already had. A positional subscript of an element the reducer can
   remove (`\.items[2]`, `\.sections[2].rows`) traps once the element is
   removed while its key path is read; resolve such elements by identity.
 - A dependency bucket's change predicate is determined by its key. Key-path

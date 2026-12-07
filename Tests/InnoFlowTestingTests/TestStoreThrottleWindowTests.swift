@@ -199,8 +199,11 @@ struct TestStoreThrottleWindowTests {
     let clock = ManualTestClock()
     let store = makeStore(clock: clock)
     await store.send(.request("A", leading: false, trailing: true))
-    // The window's timer task has not run yet: it starts sleeping half a
-    // second late and wakes at t = 1.5, after the deadline at t = 1.
+    // `send` walks A's effect in this task and returns in the job in which
+    // that walk scheduled the window's timer, a MainActor task. This test
+    // holds the main actor until `waitForSleepers` suspends,
+    // so the timer starts sleeping half a second late and wakes at t = 1.5,
+    // after the deadline at t = 1.
     advanceHoldingMainActor(clock, by: .milliseconds(500))
     try await clock.waitForSleepers(atLeast: 1)
     await store.send(.request("B", leading: false, trailing: true))

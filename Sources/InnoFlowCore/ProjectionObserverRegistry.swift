@@ -353,13 +353,17 @@ package final class ProjectionObserverRegistry<Snapshot> {
     refreshPassCount &+= 1
     guard !alwaysObservers.isEmpty || !dependencyBuckets.isEmpty || !collectionBuckets.isEmpty
     else { return }
-    // The pass compares `oldSnapshot` with `newSnapshot` only for the
-    // projections that existed when it began, read from these copies. A
-    // projection that a callback of this pass creates already shows
-    // `newSnapshot`, and its key path may not be valid for `oldSnapshot` — an
-    // element the reduction appended, an optional it set — so the pass
-    // neither evaluates nor refreshes it. The copies also keep the weak
-    // references the pass loads apart from the storage it mutates.
+    // The pass compares `oldSnapshot` with `newSnapshot` only under the
+    // dependency keys and collections registered when it began, read from
+    // these copies. A projection that a callback of this pass creates already
+    // shows `newSnapshot`, and its key path may not be valid for
+    // `oldSnapshot` — an element the reduction appended, an optional it set —
+    // so the pass never evaluates a key that only such a projection brings:
+    // one under a new key is first compared by the next pass. One that joins
+    // a key registered before is collected from the current storage with the
+    // projections already there when that key changed, and refreshed with
+    // them. The copies also keep the weak references the pass loads apart
+    // from the storage it mutates.
     let passDependencyBuckets = dependencyBuckets
     let passCollectionBuckets = collectionBuckets
     let enclosingPass =

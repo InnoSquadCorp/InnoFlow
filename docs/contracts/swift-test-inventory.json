@@ -36,7 +36,7 @@
     "Tests/InnoFlowCoreTests/ProjectionLifetimeConsistencyTests.swift": "7268a6d71beca0aeb9f93cec47ea523ccd4401086e4d5b7b92ebdaae45925541",
     "Tests/InnoFlowCoreTests/ProjectionObserverRegistryPerfTests.swift": "5d5b8d4d67266c0e06bd76eb86522ededa022e361a2887441bc36242a9b69faa",
     "Tests/InnoFlowCoreTests/ProjectionRegistrationBoundaryTests.swift": "af0de33dc011a489094e0ea59bfbb642fda8d0501a66840deb74d03e75841b73",
-    "Tests/InnoFlowCoreTests/ProjectionReleaseEvaluationTests.swift": "93f00045a9a6708d894c1fd7c85024d097b42578e1c650dd8ec0d63386a12f2f",
+    "Tests/InnoFlowCoreTests/ProjectionReleaseEvaluationTests.swift": "b604ee48f3f0f776910b94fa809fc3235cbfee904608fb54f6e2ac9a58e94b2d",
     "Tests/InnoFlowCoreTests/ProjectionReleaseScalingTests.swift": "f2824201b30660b6c985e6feee59b3a34a3084a689c524fd8f367fd53ffa6bd8",
     "Tests/InnoFlowCoreTests/ProjectionRetentionTests.swift": "8be09c09c0a3d232607c1503a481759fad52533f8830ee09803bd9d25638d47b",
     "Tests/InnoFlowCoreTests/ReducerCancellationAcceptanceTests.swift": "5242a0b1f807d1b1f55db03298d7ea155979979e8977b6a15fbe87e041d22b21",
@@ -49,7 +49,7 @@
     "Tests/InnoFlowCoreTests/StoreRootInterpreterHandoffTests.swift": "e7e80d06c8c7eeed64180cb18ea2480fbc36ea65f38978e671ccbd27774e0d05",
     "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift": "b3809b4870633b471549e2895a7e9a8df832738e4e2d6f81195d06cbc22c0113",
     "Tests/InnoFlowCoreTests/ThrottleTrailingFallbackTests.swift": "655bce1c97e48cedc91a9a9e76a1682f5f756091756b77c667841ded90be61e8",
-    "Tests/InnoFlowCoreTests/ThrottleWindowEndTests.swift": "48db795f4b7385baece1339c3ee50e349bcfa5cc2ef2c8cc2958854fce255354",
+    "Tests/InnoFlowCoreTests/ThrottleWindowEndTests.swift": "35df954c446d23b38500059c9b7e2493f5ad4649c82e1b7a7bd5402e6959a456",
     "Tests/InnoFlowCoreTests/ViewDispatchLifetimeConsistencyTests.swift": "b394bd9f9742e86e56d861aea705bdc29410713cdcb589e48cde5b095c9366eb",
     "Tests/InnoFlowInspectorTests/InspectorGraphConsistencyTests.swift": "d148769d0ff1f9f00fb48fe7881f0e1b9f9ec942d5270eab52ba5bb2188dd19d",
     "Tests/InnoFlowMacrosTests/ActionPathShapeMacroTests.swift": "6bcae763052694347a658f2436de1a7e882f92bed02df035fa10144b88650c21",
@@ -65,7 +65,7 @@
     "Tests/InnoFlowMacrosTests/LogicalNameMacroTests.swift": "90d448dcb19a6b6521b00e621fa8978b4019f7102dd72864086659aeec1bffc0",
     "Tests/InnoFlowMacrosTests/MacroExpansionTesting.swift": "ccb8197ae7541b4f64449825f0697584022123325409de7d89a935fc8306aa47",
     "Tests/InnoFlowMacrosTests/OutputGenericMigrationMacroTests.swift": "d20f6256ed2c798426b6db85bd85aa450b667c4aa5694a42e60781b0a46b5735",
-    "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift": "98652c01e06bc2bf443c03a36ba7c1d5dfe9eba5fcc253f2d8cc44749740ca9f",
+    "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift": "50fbabcb0b87c106132b9cdec2a0b0271ee9691e50806bc575b4c285c54372da",
     "Tests/InnoFlowMacrosTests/StrictPhaseTotalityMacroTests.swift": "bcff11bda89ff43af4a4c75ffb9054fafe3e2b152b23d5bf2997777977614713",
     "Tests/InnoFlowSwiftUIIntegrationTests/EffectTaskTests.swift": "cc8c1de7c9bd46ff6718fa8daee9aa32de6004d00e226dedb6a3c8fc8c252bd2",
     "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift": "d7b4c9dc72ff8e6a48455e9fcd3e4e9bb551c19eab68aced2966213beb7e9b2f",
@@ -116,7 +116,7 @@
     "Tests/InnoFlowTestingTests/TestStoreReceiveTests.swift": "f86b4b0a0769d9ec468813f91a06cc5432a6a5379fac5ad9035fb0699cc84eec",
     "Tests/InnoFlowTestingTests/TestStoreReductionTurnCancellationTests.swift": "d8fc7f9a8961beae99e64603b5e02cd73cddeeddf4ddea23edc2b9789c24d0e4",
     "Tests/InnoFlowTestingTests/TestStoreTerminalVerificationTests.swift": "4926a48338f468b90835c4dd47fa4afa0fea67cb70c349a8fd640ab215c0566e",
-    "Tests/InnoFlowTestingTests/TestStoreThrottleWindowTests.swift": "c24d92ef1989cee3b54ebc4c4c85daca88853bbaf0c51b20be0c16961abca9da",
+    "Tests/InnoFlowTestingTests/TestStoreThrottleWindowTests.swift": "797ecdfa8dd537b42a7f1b2a34033041a4016c6ae52893d1bac468a2860c4f7d",
     "Tests/InnoFlowTestingTests/TestWaitScaleTests.swift": "3eef94677a232f49a8aac699703ffc3fb41b542a314a49810448b263111f0606",
     "Tests/InnoFlowTestingTests/TestingLocationConsistencyTests.swift": "c1e567af5968687209c6cab1157fe9d7ca114a87935945244cd134a1e2866fee",
     "Tests/InnoFlowTests/CapturedProcessTests.swift": "f409704038d014a67162e071c43ca0c87abcd6bcf97e52b3da3b0bd5c68626fb",
@@ -1392,7 +1392,7 @@
       "displayName": "Removed rows that a caller still holds do not keep their collection's key path evaluated",
       "file": "Tests/InnoFlowCoreTests/ProjectionReleaseEvaluationTests.swift",
       "identifier": "ProjectionReleaseEvaluationTests/deactivatedHeldRowsAreNotEvaluated()",
-      "line": 468,
+      "line": 472,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -1401,7 +1401,7 @@
       "displayName": "Rows evicted with their removed elements are not evaluated again",
       "file": "Tests/InnoFlowCoreTests/ProjectionReleaseEvaluationTests.swift",
       "identifier": "ProjectionReleaseEvaluationTests/evictedCollectionRowsAreNotEvaluated()",
-      "line": 447,
+      "line": 451,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -1410,7 +1410,7 @@
       "displayName": "A row family first scoped by a callback of a pass is not compared with the state before it",
       "file": "Tests/InnoFlowCoreTests/ProjectionReleaseEvaluationTests.swift",
       "identifier": "ProjectionReleaseEvaluationTests/familyFirstScopedDuringAPassIsNotComparedWithThePreviousState(phase:)",
-      "line": 514,
+      "line": 518,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -1428,7 +1428,7 @@
       "displayName": "Control: rows scoped through an identity lookup outlive their section's removal",
       "file": "Tests/InnoFlowCoreTests/ProjectionReleaseEvaluationTests.swift",
       "identifier": "ProjectionReleaseEvaluationTests/identityResolvedNestedRowsOutliveTheirSectionsRemoval()",
-      "line": 576,
+      "line": 580,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -1437,7 +1437,7 @@
       "displayName": "Control: an open optional child below an identity lookup closes when its element goes",
       "file": "Tests/InnoFlowCoreTests/ProjectionReleaseEvaluationTests.swift",
       "identifier": "ProjectionReleaseEvaluationTests/openChildBelowAnIdentityLookupClosesOnRemoval()",
-      "line": 591,
+      "line": 595,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -1464,7 +1464,7 @@
       "displayName": "Releasing a scope notifies no reader of the scope or of its selections",
       "file": "Tests/InnoFlowCoreTests/ProjectionReleaseEvaluationTests.swift",
       "identifier": "ProjectionReleaseEvaluationTests/releasingAScopeNotifiesNoOne()",
-      "line": 419,
+      "line": 423,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -1473,7 +1473,7 @@
       "displayName": "A scope created by a callback before the pass compares dependencies is not compared with the previous state",
       "file": "Tests/InnoFlowCoreTests/ProjectionReleaseEvaluationTests.swift",
       "identifier": "ProjectionReleaseEvaluationTests/scopeCreatedDuringAPassIsNotComparedWithThePreviousState()",
-      "line": 550,
+      "line": 554,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2541,7 +2541,7 @@
       "displayName": "An awaiting frame of a request the window did not fire waits for the fired work",
       "file": "Tests/InnoFlowCoreTests/ThrottleWindowEndTests.swift",
       "identifier": "ThrottleWindowEndTests/awaitingFrameWaitsForFiredWork()",
-      "line": 465,
+      "line": 486,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2550,7 +2550,7 @@
       "displayName": "Awaiting frames continue in the order the window took their requests",
       "file": "Tests/InnoFlowCoreTests/ThrottleWindowEndTests.swift",
       "identifier": "ThrottleWindowEndTests/awaitingFramesResumeInHoldOrder()",
-      "line": 517,
+      "line": 538,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2559,7 +2559,7 @@
       "displayName": "Cancelling a dispatch whose frame awaits the window stops the wait",
       "file": "Tests/InnoFlowCoreTests/ThrottleWindowEndTests.swift",
       "identifier": "ThrottleWindowEndTests/cancelledAwaitingFrameStopsWaiting(afterTheFire:)",
-      "line": 486,
+      "line": 507,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2568,7 +2568,7 @@
       "displayName": "Cancelling the fired request stops its walk, and frames awaiting the window continue",
       "file": "Tests/InnoFlowCoreTests/ThrottleWindowEndTests.swift",
       "identifier": "ThrottleWindowEndTests/cancelledFiredRequestReleasesAwaitingFrames(innerWindowHoldsAnotherRequest:)",
-      "line": 545,
+      "line": 566,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2577,7 +2577,7 @@
       "displayName": "Cancelling a request that joined the window late fires the request it replaced",
       "file": "Tests/InnoFlowCoreTests/ThrottleWindowEndTests.swift",
       "identifier": "ThrottleWindowEndTests/cancelledLateRequestFallsBack()",
-      "line": 323,
+      "line": 344,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2586,7 +2586,7 @@
       "displayName": "A window past its deadline with nothing to fire ends without a drop report",
       "file": "Tests/InnoFlowCoreTests/ThrottleWindowEndTests.swift",
       "identifier": "ThrottleWindowEndTests/expiredWindowEndsWithoutDropReport(withCancelledTrailingRequest:)",
-      "line": 365,
+      "line": 386,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2595,7 +2595,7 @@
       "displayName": "The fired request's dispatch waits for its inner window's work only when its walk is awaited",
       "file": "Tests/InnoFlowCoreTests/ThrottleWindowEndTests.swift",
       "identifier": "ThrottleWindowEndTests/firedRequestWaitsForInnerWindowWhenWalkedAwaited(openerAwaits:)",
-      "line": 585,
+      "line": 606,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2604,7 +2604,7 @@
       "displayName": "The fired request's dispatch waits for the work fired on its behalf",
       "file": "Tests/InnoFlowCoreTests/ThrottleWindowEndTests.swift",
       "identifier": "ThrottleWindowEndTests/firedRequestWaitsForItsWork()",
-      "line": 442,
+      "line": 463,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2613,7 +2613,7 @@
       "displayName": "A leading-only request past the deadline does not discard the window's trailing request",
       "file": "Tests/InnoFlowCoreTests/ThrottleWindowEndTests.swift",
       "identifier": "ThrottleWindowEndTests/lateLeadingOnlyRequestKeepsTrailingRequest()",
-      "line": 344,
+      "line": 365,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2622,7 +2622,7 @@
       "displayName": "A request past the deadline joins the window whose timer has not fired",
       "file": "Tests/InnoFlowCoreTests/ThrottleWindowEndTests.swift",
       "identifier": "ThrottleWindowEndTests/lateRequestJoinsUnfiredWindow()",
-      "line": 300,
+      "line": 321,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2631,7 +2631,7 @@
       "displayName": "A leading opener's dispatch does not wait for another request's fired work",
       "file": "Tests/InnoFlowCoreTests/ThrottleWindowEndTests.swift",
       "identifier": "ThrottleWindowEndTests/leadingOpenerDoesNotWaitForFiredWork()",
-      "line": 399,
+      "line": 420,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2640,7 +2640,7 @@
       "displayName": "Control: a request after the timer fired opens a new window",
       "file": "Tests/InnoFlowCoreTests/ThrottleWindowEndTests.swift",
       "identifier": "ThrottleWindowEndTests/requestAfterTimerOpensNewWindow()",
-      "line": 283,
+      "line": 304,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2649,7 +2649,7 @@
       "displayName": "A superseded trailing request's dispatch does not wait for the fired work",
       "file": "Tests/InnoFlowCoreTests/ThrottleWindowEndTests.swift",
       "identifier": "ThrottleWindowEndTests/supersededRequestDoesNotWaitForFiredWork()",
-      "line": 421,
+      "line": 442,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -3873,7 +3873,7 @@
       "displayName": "a feature that declares names spelled InnoFlowCore expands with module selectors",
       "file": "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift",
       "identifier": "SourceCompatibilityMacroTests/featureWithModuleNamedMembersExpandsWithModuleSelectors()",
-      "line": 326,
+      "line": 369,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -3882,7 +3882,7 @@
       "displayName": "generated code names runtime types through the module selector",
       "file": "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift",
       "identifier": "SourceCompatibilityMacroTests/generatedCodeNamesRuntimeTypesThroughTheModuleSelector()",
-      "line": 294,
+      "line": 337,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -3891,7 +3891,7 @@
       "displayName": "a path 6.0.x synthesized is not blocked by a member declared inside #if",
       "file": "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift",
       "identifier": "SourceCompatibilityMacroTests/legacyActionPathIgnoresConditionalMembers(members:)",
-      "line": 227,
+      "line": 270,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -3900,7 +3900,7 @@
       "displayName": "a path 6.0.x synthesized still diagnoses a collision",
       "file": "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift",
       "identifier": "SourceCompatibilityMacroTests/legacyActionPathStillDiagnosesACollision(members:)",
-      "line": 206,
+      "line": 249,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -3909,7 +3909,7 @@
       "displayName": "a path 6.0.x synthesized keeps a copy of availability the macro cannot evaluate",
       "file": "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift",
       "identifier": "SourceCompatibilityMacroTests/legacyPathKeepsUnevaluableAvailability()",
-      "line": 429,
+      "line": 472,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -3927,7 +3927,16 @@
       "displayName": "a new path still carries availability the macro can copy",
       "file": "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift",
       "identifier": "SourceCompatibilityMacroTests/newPathKeepsCopyableAvailability()",
-      "line": 174,
+      "line": 217,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
+      "attribute": "@Test(\n    \"a new path's identity marker leaves a later case its path name\",\n    arguments: [\n      (\n        \"enum Action<Value> {\\n#if DEBUG\\n  case child(Int)\\n#endif\\n\"\n          + \"case ___InnoFlowGeneratedActionPathIdentity_child(String)\\n}\",\n        \"Action\"\n      ),\n      (\n        \"enum Action<Value> {\\ncase child(_ value: Int)\\n\"\n          + \"case ___InnoFlowGeneratedActionPathIdentity_child(String)\\n}\",\n        \"Action\"\n      ),\n      (\n        \"enum Output<Value> {\\ncase child(_ value: Int)\\n\"\n          + \"case ___InnoFlowGeneratedOutputPathIdentity_child(String)\\n}\",\n        \"Output\"\n      ),\n    ])",
+      "conditionalContexts": [],
+      "displayName": "a new path's identity marker leaves a later case its path name",
+      "file": "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift",
+      "identifier": "SourceCompatibilityMacroTests/newPathMarkerLeavesALaterCaseItsPathName(source:enumName:)",
+      "line": 108,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -3936,7 +3945,7 @@
       "displayName": "a new path is left out when a payload is @autoclosure",
       "file": "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift",
       "identifier": "SourceCompatibilityMacroTests/newPathWithAutoclosurePayloadIsLeftOut()",
-      "line": 147,
+      "line": 190,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -3945,7 +3954,7 @@
       "displayName": "a new path is left out when its case's availability cannot be evaluated",
       "file": "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift",
       "identifier": "SourceCompatibilityMacroTests/newPathWithUnevaluableAvailabilityIsLeftOut(availability:)",
-      "line": 107,
+      "line": 150,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -3954,7 +3963,7 @@
       "displayName": "an Output case with a local payload name still diagnoses a collision",
       "file": "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift",
       "identifier": "SourceCompatibilityMacroTests/outputLocalNameStillDiagnosesACollision(members:)",
-      "line": 451,
+      "line": 494,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -3963,7 +3972,7 @@
       "displayName": "an Output path still diagnoses a member declared inside an overlapping #if",
       "file": "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift",
       "identifier": "SourceCompatibilityMacroTests/outputPathStillDiagnosesConditionalMembers()",
-      "line": 252,
+      "line": 295,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -3981,7 +3990,7 @@
       "displayName": "a static property bound in a tuple pattern takes the path's name",
       "file": "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift",
       "identifier": "SourceCompatibilityMacroTests/tuplePatternPropertyTakesThePathName(property:)",
-      "line": 266,
+      "line": 309,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -10542,7 +10551,7 @@
       "displayName": "Awaiting frames continue in the order the window took their requests",
       "file": "Tests/InnoFlowTestingTests/TestStoreThrottleWindowTests.swift",
       "identifier": "TestStoreThrottleWindowTests/awaitingFramesResumeInHoldOrder()",
-      "line": 278,
+      "line": 281,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10551,7 +10560,7 @@
       "displayName": "Cancelling a dispatch whose frame awaits the window stops the wait",
       "file": "Tests/InnoFlowTestingTests/TestStoreThrottleWindowTests.swift",
       "identifier": "TestStoreThrottleWindowTests/cancelledAwaitingFrameStopsWaiting(afterTheFire:)",
-      "line": 248,
+      "line": 251,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10560,7 +10569,7 @@
       "displayName": "Cancelling the fired request stops its walk, and frames awaiting the window continue",
       "file": "Tests/InnoFlowTestingTests/TestStoreThrottleWindowTests.swift",
       "identifier": "TestStoreThrottleWindowTests/cancelledFiredRequestReleasesAwaitingFrames(cancelsFiredRequest:)",
-      "line": 301,
+      "line": 304,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10578,7 +10587,7 @@
       "displayName": "A request the window did not fire does not wait for the fired work",
       "file": "Tests/InnoFlowTestingTests/TestStoreThrottleWindowTests.swift",
       "identifier": "TestStoreThrottleWindowTests/unfiredRequestDoesNotWaitForFiredWork(leadingOpener:)",
-      "line": 220,
+      "line": 223,
       "target": "InnoFlowTestingTests"
     },
     {

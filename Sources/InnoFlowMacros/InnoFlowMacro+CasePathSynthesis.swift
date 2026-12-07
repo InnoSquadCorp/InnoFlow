@@ -33,13 +33,17 @@ extension InnoFlowMacro {
 
     // Helpers 6.0.x synthesized are known before any helper is emitted, so a
     // helper 6.0.x did not synthesize yields to them wherever it is declared.
+    // Every case's path name is known as well, so a generic feature's identity
+    // marker never takes one, whichever of the two is declared first.
     var legacyHelperNames = OutputNameTable()
+    var casePathNames = OutputNameTable()
     forEachCasePathElementSite(in: actionEnum.memberBlock.members) { site in
-      guard let shape = actionPathShape(of: site.element),
-        synthesizesHelper(shape),
-        !isNewlySynthesizedActionShape(shape, at: site)
-      else { return }
+      guard let shape = actionPathShape(of: site.element), synthesizesHelper(shape) else {
+        return
+      }
       let helperName = actionPathMemberName(for: site.element, shape: shape)
+      casePathNames.insert(helperName, context: site.conditionalContext)
+      guard !isNewlySynthesizedActionShape(shape, at: site) else { return }
       let manualConditions = manualPathNames.contexts(
         helperName,
         overlapping: site.conditionalContext
@@ -68,6 +72,7 @@ extension InnoFlowMacro {
         bodyMemberNames: bodyMemberNames,
         manualPathNames: manualPathNames,
         legacyHelperNames: legacyHelperNames,
+        casePathNames: casePathNames,
         seenGeneratedNames: &seenGeneratedNames,
         context: context
       )
@@ -153,6 +158,7 @@ extension InnoFlowMacro {
     bodyMemberNames: OutputNameTable,
     manualPathNames: OutputNameTable,
     legacyHelperNames: OutputNameTable,
+    casePathNames: OutputNameTable,
     seenGeneratedNames: inout OutputNameTable,
     context: some MacroExpansionContext
   ) -> [String] {
@@ -319,6 +325,7 @@ extension InnoFlowMacro {
         for: memberName,
         conditionalContext: scope.generationContext,
         existingNames: existingNames,
+        casePathNames: casePathNames,
         seenGeneratedNames: &seenGeneratedNames
       )
       let declaration =
@@ -393,14 +400,19 @@ extension InnoFlowMacro {
       || description.contains(".Optional<")
   }
 
+  /// The name of the private type that gives a generic feature's path its
+  /// identity. It takes no name a member, an earlier generated declaration or
+  /// any case's path holds, so a path declared after it keeps its name.
   private static func generatedActionPathIdentityMarkerName(
     for memberName: String,
     conditionalContext: OutputConditionalContext,
     existingNames: OutputNameTable,
+    casePathNames: OutputNameTable,
     seenGeneratedNames: inout OutputNameTable
   ) -> String {
     var markerName = "__InnoFlowGeneratedActionPathIdentity_\(memberName)"
     while existingNames.contains(markerName, overlapping: conditionalContext)
+      || casePathNames.contains(markerName, overlapping: conditionalContext)
       || seenGeneratedNames.contains(markerName, overlapping: conditionalContext)
     {
       markerName.append("_")

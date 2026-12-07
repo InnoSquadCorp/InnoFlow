@@ -101,6 +101,49 @@ struct SourceCompatibilityMacroTests {
     #endif
   }
 
+  // In a generic context a path names a private identity marker,
+  // `__InnoFlowGenerated…PathIdentity_<path name>`. A marker never takes the
+  // name of a case's path, so a path 6.0.x did not synthesize, declared
+  // first, leaves a path 6.0.x synthesized after it its name.
+  @Test(
+    "a new path's identity marker leaves a later case its path name",
+    arguments: [
+      (
+        "enum Action<Value> {\n#if DEBUG\n  case child(Int)\n#endif\n"
+          + "case ___InnoFlowGeneratedActionPathIdentity_child(String)\n}",
+        "Action"
+      ),
+      (
+        "enum Action<Value> {\ncase child(_ value: Int)\n"
+          + "case ___InnoFlowGeneratedActionPathIdentity_child(String)\n}",
+        "Action"
+      ),
+      (
+        "enum Output<Value> {\ncase child(_ value: Int)\n"
+          + "case ___InnoFlowGeneratedOutputPathIdentity_child(String)\n}",
+        "Output"
+      ),
+    ])
+  func newPathMarkerLeavesALaterCaseItsPathName(source: String, enumName: String) throws {
+    #if canImport(InnoFlowMacros)
+      let result = try paths(source, output: enumName == "Output")
+      #expect(result.diagnostics.isEmpty)
+      #expect(result.parses)
+      #expect(result.source.contains("static var childCasePath:"))
+      #expect(
+        result.source.contains(
+          "static var __InnoFlowGenerated\(enumName)PathIdentity_childCasePath:"))
+      let declaredNames = result.source.split(separator: "\n").compactMap { line in
+        ["private enum ", "static var "].lazy.compactMap { keyword in
+          line.range(of: keyword).map { range in
+            line[range.upperBound...].prefix { $0.isLetter || $0.isNumber || $0 == "_" }
+          }
+        }.first
+      }
+      #expect(Set(declaredNames).count == declaredNames.count, "\(declaredNames)")
+    #endif
+  }
+
   // Availability in a language-mode domain, and `obsoleted:` in any domain,
   // depends on settings the macro cannot see. A path carrying the copied
   // attribute still cannot reference a case such availability removes.

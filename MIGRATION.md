@@ -399,9 +399,12 @@ spellings that differ only in backticks or comments, such as `` os(`iOS`) ``
 and `os(iOS)` or `arch(arm64 /* … */)` and `arch(arm64)` — now report their
 collision in every configuration. 6.0.x compiled such a declaration only
 where that value was inactive and failed with a redeclaration where it was
-active. Rename one case, or use one spelling.
+active. Writing both conditions the same way keeps the collision, since
+both cases still generate one path name under one condition: rename one
+case so that the generated path names differ, or mark one
+`@InnoFlowCasePathIgnored`.
 
-`@InnoFlow(`phaseManaged`: true)` and a backticked `strictPhaseTotality:`
+``@InnoFlow(`phaseManaged`: true)`` and a backticked `strictPhaseTotality:`
 label now mean what their plain spellings mean. 6.0.x ignored them (the
 compiler warned that the label need not be escaped): such a feature now gets
 `.phaseMap(Self.phaseMap)` applied and the phase-managed checks, so a missing

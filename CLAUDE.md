@@ -270,10 +270,12 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
 21. A projection dependency key determines its change predicate. Key-path
     selections and single scopes compare values; collection scopes compare
     element identity in their own registry storage. A refresh pass compares
-    the states before and after an action only for projections that existed
-    when it began; one that an observer callback creates during the pass is
-    first compared by the next pass. A projection retires when it
-    deactivates and when its deinitializer runs, on the thread that
+    the states before and after an action only under the dependency keys and
+    collections registered when it began: a projection that an observer
+    callback creates during the pass under a new key is first compared by
+    the next pass, and one under a key registered before can be refreshed in
+    that pass with the projections the key already had. A projection retires
+    when it deactivates and when its deinitializer runs, on the thread that
     released its last reference, right after that release. A pass
     evaluates a bucket's predicate only while an observer of the bucket is
     not retired and prunes the bucket otherwise, so no pass that begins
