@@ -1182,7 +1182,7 @@ canonical sample.
 
 ### Keyword and raw case names
 
-Phase totality treats optional backticks as the same logical identifier. Action and Output case paths preserve spaces, punctuation, and Unicode; use Swift backticks when referencing a generated raw-name member. Ordinary names and the removal of exactly one leading underscore are unchanged. Real missing cases and member collisions still diagnose, except that a path 6.0.x did not synthesize is left out where it would collide.
+Phase totality treats optional backticks as the same logical identifier. Action and Output case paths preserve spaces, punctuation, and Unicode; use Swift backticks when referencing a generated raw-name member. Ordinary names and the removal of exactly one leading underscore are unchanged. Real missing cases and member collisions still diagnose, except that an `Action` path 6.0.x did not synthesize (a case inside `#if` or written `(_ name: Payload)`) is left out where it would collide, and an `Action` path 6.0.x synthesized ignores members declared inside `#if`, as 6.0.x did.
 
 ## InnoFlow 6.0.2
 

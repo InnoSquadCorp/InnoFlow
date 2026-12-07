@@ -473,14 +473,28 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   field, `` @available(*, `unavailable`) `` and backticked identifiers in
   `#if` conditions behave like their plain spellings; a payload label
   `` `_` `` is spelled in generated paths. Before, a backticked
-  `phaseManaged: true` silently left the phase map unapplied (also in
-  6.0.x).
+  `phaseManaged: true` left the phase map unapplied without a macro
+  diagnostic (also in 6.0.x); only the compiler warned that the label need
+  not be escaped.
 - A `//` comment inside a multi-line `#if` condition no longer makes a
   generated path condition unparsable (`Action` and `Output`).
-- Paths 6.0.x did not synthesize no longer break declarations 6.0.x
-  compiled: they are left out when the name is taken (`Action`), when the
-  case carries language-mode availability or `obsoleted:`, or when a payload
-  is `@autoclosure`.
+- Paths 6.0.x did not synthesize are left out where they would break a
+  declaration 6.0.x compiled: when the name is taken in the enum (`Action`),
+  when the case carries language-mode availability or `obsoleted:`, or when
+  a payload is `@autoclosure`. A member with the path's name declared in an
+  extension is invisible to the macro and still conflicts.
+- The path of an `Action` case 6.0.x synthesized is again checked only
+  against members declared directly in the enum body. A member inside `#if`
+  that Swift accepts next to it, such as a function with parameters or a
+  case with a payload, no longer makes the macro report a collision in every
+  configuration, and one that really conflicts fails only where it is
+  active, as in 6.0.x.
+- A static property bound in a tuple pattern counts as a declared member and
+  a manual path; the paths added since 6.0.x no longer redeclare it.
+- Generated code names `InnoFlowCore.CasePath`,
+  `InnoFlowCore.CollectionActionPath`, `InnoFlowCore.EffectTask` and
+  `InnoFlowCore.ReducerEffect`, so a type of the same name visible from the
+  feature no longer captures it.
 - The `@InnoFlow(phaseManaged:)` DocC example declares payloads so its
   `loadedCasePath`/`failedCasePath` exist.
 - Never evaluate the key path of a released projection. A `ScopedStore`

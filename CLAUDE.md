@@ -476,31 +476,42 @@ with every string literal kept exactly), skip a case that is unavailable everywh
 recursively mirrored `#if` / `#elseif` / `#else` structure. Every condition the
 macro generates, a mirrored directive or an exclusion, is built from the
 condition's syntax on one line without comments; comments, whitespace and
-optional backticks never change a condition. A canonical static
-path declared in the enum body takes precedence over synthesis for every shape
-of both enums; in a narrower condition than its case it leaves the helper
-synthesized under the complement. Helpers with one name diagnose when their
-cases can be active together, except a helper 6.0.x did not synthesize: an
-`Action` case inside `#if` or written `(_ name: Payload)` gets no helper where
-its name is taken by a member, by a helper of a shape 6.0.x synthesized, or by
-a helper emitted before it. Cases that redeclare each other (same name and
-argument labels, or a payload-free case of that name) never can, so each keeps
-its helper inside its own clause. A payload written `_ name: Payload` has no
-argument label and synthesizes like an unlabeled payload in both enums. A
-helper 6.0.x did not synthesize (the two `Action` shapes above, an `Output`
-case with a `_ name:` payload) is also skipped when its case carries
-language-mode availability (`swift`, `_PackageDescription` with `introduced:`,
-a version or `unavailable`) or `obsoleted:`, or an `@autoclosure` payload. For
-the shapes 6.0.x synthesized, a case such availability makes unavailable needs
-`@InnoFlowCasePathIgnored`. The condition
-model treats `os(xrOS)`/`os(visionOS)` and `targetEnvironment(macabi)`/
-`targetEnvironment(macCatalyst)` as one value each. Within 6.x the macro emits
-no warning for a declaration that 6.0.x accepted without one, and adds no
-error to a declaration 6.0.x compiled in every configuration: an unsupported
-`Action` shape inside `#if` is skipped silently, a `_ name: T?` payload is
-synthesized without the optional-payload warning, and the skip rule above
-leaves out helpers 6.0.x did not have. A manual path declared in an extension
-is invisible to the macro and remains the one exception.
+optional backticks never change a condition. A canonical static path declared in the enum body, whatever pattern binds
+its name, takes precedence over synthesis for every shape of both enums; in
+a narrower condition than its case it leaves the helper synthesized under
+the complement. Generated code names the runtime types it uses through their
+module (`InnoFlowCore.CasePath`, `InnoFlowCore.CollectionActionPath`,
+`InnoFlowCore.EffectTask`, `InnoFlowCore.ReducerEffect`), so a type of the
+same name visible from the feature cannot capture it. Helpers with one name
+diagnose when their cases can be active together, and a helper diagnoses a
+member of the enum that takes its name, with two exceptions that keep 6.0.x
+behavior: the helper of an `Action` shape 6.0.x synthesized counts only
+members declared directly in the enum body (a member inside `#if` that really
+conflicts is reported by the compiler in that configuration), and a helper
+6.0.x did not synthesize, an `Action` case inside `#if` or written
+`(_ name: Payload)`, is left out where its name is taken by a member, by a
+helper of a shape 6.0.x synthesized, or by a helper emitted before it. Cases
+that redeclare each other (same name and argument labels, or a payload-free
+case of that name) never can, so each keeps its helper inside its own clause.
+A payload written `_ name: Payload` has no argument label and synthesizes like
+an unlabeled payload in both enums. A helper 6.0.x did not synthesize (the two
+`Action` shapes above, an `Output` case with a `_ name:` payload) is also
+skipped when its case carries language-mode availability (`swift`,
+`_PackageDescription` with `introduced:`, a version or `unavailable`) or
+`obsoleted:`, or an `@autoclosure` payload. For the shapes 6.0.x synthesized,
+a case such availability makes unavailable needs `@InnoFlowCasePathIgnored`.
+The condition model treats `os(xrOS)`/`os(visionOS)`,
+`targetEnvironment(macabi)`/`targetEnvironment(macCatalyst)`, and spellings
+that differ only in backticks or comments as one value each. Within 6.x the
+macro emits no warning for a declaration that 6.0.x accepted without one, and
+adds no error to a declaration 6.0.x compiled in every configuration: an
+unsupported `Action` shape inside `#if` is skipped silently, a `_ name: T?`
+payload is synthesized without the optional-payload warning, and the rules
+above keep helpers where 6.0.x had them and leave out those it did not have.
+Two exceptions: a member with a generated path's name declared in an
+extension, which the attached macro cannot see; and a backticked
+`phaseManaged:`/`strictPhaseTotality:` label, which the compiler already
+warned about and which now takes effect.
 
 `@InnoFlow` adds `Reducer` conformance only when the feature does not state
 it; `struct Feature: Reducer` is accepted. Under `phaseManaged: true`, a

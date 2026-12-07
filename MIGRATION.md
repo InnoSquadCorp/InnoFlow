@@ -335,10 +335,12 @@ order was arbitrary.
 `Action` path synthesis now also covers a payload written `_ name: Payload` and
 cases inside `#if`; `Output` now covers `_ name: Payload`. A manual canonical
 path declared in the enum body keeps working and replaces the synthesized one.
-The one source-affecting case is a manual path declared in an *extension* for
-such a case: the attached macro cannot see it, so it now redeclares the
-generated member (`invalid redeclaration of '<name>CasePath'`). Move the path
-into the enum body, delete it, or mark the case `@InnoFlowCasePathIgnored`.
+One source-affecting case is a member with a generated path's name declared
+in an *extension* — a manual path, a static function, a nested type or a
+property: the attached macro cannot see it, so next to such a case it now
+redeclares the generated member (`invalid redeclaration of '<name>CasePath'`).
+Move a manual path into the enum body, rename or delete the member, or mark
+the case `@InnoFlowCasePathIgnored`.
 
 The macro emits no new warning for a declaration that 6.0.x accepted without
 one, so builds with warnings treated as errors keep compiling: an unsupported
@@ -354,14 +356,23 @@ carries `@available(swift, …)` with `introduced:`, a version or
 `unavailable`, `obsoleted:` in any domain, or an `@autoclosure` payload. For
 the shapes 6.0.x synthesized nothing changes: a case made unavailable by
 `@available(swift, obsoleted: …)` still needs `@InnoFlowCasePathIgnored`.
+As in 6.0.x, the path of an `Action` case 6.0.x synthesized is checked only
+against members declared directly in the enum body; a member inside `#if`
+that conflicts is reported by the compiler where it is active. A static
+property bound in a tuple pattern, `static let (childCasePath, other) = …`,
+counts as a manual path. Generated code now spells `InnoFlowCore.CasePath`,
+`InnoFlowCore.CollectionActionPath`, `InnoFlowCore.EffectTask` and
+`InnoFlowCore.ReducerEffect`, so a type named `CasePath` visible from the
+feature no longer captures it.
 
-Two declarations that 6.0.x compiled only in some configurations now report
-their collision in every configuration: an `Action` case 6.0.x synthesized
-whose path name a member declared only inside `#if` also uses (6.0.x failed
-where that member was active), and `Output` paths whose `#if` conditions name
-`os(xrOS)` and `os(visionOS)`, or `targetEnvironment(macabi)` and
-`targetEnvironment(macCatalyst)`, as two values (6.0.x failed on visionOS or
-Mac Catalyst). Rename the member, or use one spelling of the platform.
+`Output` paths whose `#if` conditions spell one platform, architecture or
+target-environment value in two ways — `os(xrOS)` and `os(visionOS)`,
+`targetEnvironment(macabi)` and `targetEnvironment(macCatalyst)`, or two
+spellings that differ only in backticks or comments, such as `` os(`iOS`) ``
+and `os(iOS)` or `arch(arm64 /* … */)` and `arch(arm64)` — now report their
+collision in every configuration. 6.0.x compiled such a declaration only
+where that value was inactive and failed with a redeclaration where it was
+active. Rename one case, or use one spelling.
 
 `@InnoFlow(`phaseManaged`: true)` and a backticked `strictPhaseTotality:`
 label now mean what their plain spellings mean. 6.0.x ignored them (the
