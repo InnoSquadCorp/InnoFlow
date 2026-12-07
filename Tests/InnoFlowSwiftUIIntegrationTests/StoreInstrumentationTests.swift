@@ -68,6 +68,19 @@ private final class CallbackProjectionObserver: ProjectionObserver {
   }
 }
 
+/// An observer with a retirement mark, like the framework's projections,
+/// that a test retires by hand.
+@MainActor
+private final class RetiringProjectionObserverProbe: ProjectionObserver {
+  nonisolated let retirement: ProjectionRetirement? = ProjectionRetirement()
+  private(set) var refreshCount = 0
+
+  func refreshFromParentStore() -> Bool {
+    refreshCount += 1
+    return false
+  }
+}
+
 @Suite("Store Instrumentation Tests", .serialized, .timeLimit(.minutes(5)))
 @MainActor
 struct StoreInstrumentationTests {
@@ -1045,21 +1058,25 @@ struct StoreInstrumentationTests {
       compactionDeadObserverThreshold: 1,
       periodicCompactionInterval: 100
     )
+    let registration = ProjectionObserverRegistration<ProjectionObserverSnapshot>.dependency(
+      .keyPath(\ProjectionObserverSnapshot.tracked),
+      hasChanged: { previous, next in
+        previous.tracked != next.tracked
+      }
+    )
 
+    // A pass prunes a bucket none of whose observers is left before it would
+    // evaluate the bucket. The live observer keeps this one, so only the
+    // compaction that the released always-refresh observer's stale hint
+    // starts can prune the released observer of the untouched bucket.
+    let live = ProjectionObserverTestProbe()
+    registry.register(live, registration: registration)
     do {
       let doomedAlways = ProjectionObserverTestProbe()
       registry.register(doomedAlways)
 
       let doomedDependency = ProjectionObserverTestProbe()
-      registry.register(
-        doomedDependency,
-        registration: .dependency(
-          .keyPath(\ProjectionObserverSnapshot.tracked),
-          hasChanged: { previous, next in
-            previous.tracked != next.tracked
-          }
-        )
-      )
+      registry.register(doomedDependency, registration: registration)
     }
 
     registry.refresh(
@@ -1068,9 +1085,75 @@ struct StoreInstrumentationTests {
     )
 
     let stats = registry.statsSnapshot
-    #expect(stats.registeredObservers == 0)
+    #expect(stats.registeredObservers == 1)
     #expect(stats.compactionPassCount == 1)
     #expect(stats.prunedObservers == 2)
+    #expect(live.refreshCount == 0)
+  }
+
+  @Test("Projection observer registry hands a retired sentinel over to a live observer")
+  func projectionObserverRegistryRetiredSentinelHandsOver() {
+    let registry = ProjectionObserverRegistry<ProjectionObserverSnapshot>(
+      compactionDeadObserverThreshold: 99,
+      periodicCompactionInterval: 100
+    )
+    let evaluations = OSAllocatedUnfairLock(initialState: 0)
+    let registration = ProjectionObserverRegistration<ProjectionObserverSnapshot>.dependency(
+      .keyPath(\ProjectionObserverSnapshot.tracked),
+      hasChanged: { previous, next in
+        evaluations.withLock { $0 += 1 }
+        return previous.tracked != next.tracked
+      }
+    )
+    // Registered first, so its mark answers for the bucket.
+    let first = RetiringProjectionObserverProbe()
+    let second = RetiringProjectionObserverProbe()
+    registry.register(first, registration: registration)
+    registry.register(second, registration: registration)
+
+    first.retirement?.retire()
+    registry.refresh(from: .init(tracked: 0, other: 0), to: .init(tracked: 1, other: 0))
+    #expect(evaluations.withLock { $0 } == 1)
+    #expect(first.refreshCount == 0)
+    #expect(second.refreshCount == 1)
+    #expect(registry.statsSnapshot.registeredObservers == 1)
+
+    second.retirement?.retire()
+    registry.refresh(from: .init(tracked: 1, other: 0), to: .init(tracked: 2, other: 0))
+    #expect(evaluations.withLock { $0 } == 1)
+    #expect(second.refreshCount == 1)
+    #expect(registry.statsSnapshot.registeredObservers == 0)
+  }
+
+  @Test("Projection observer registry never lets a sentinel answer for an observer that left")
+  func projectionObserverRegistrySentinelLeavesWithItsObserver() {
+    let registry = ProjectionObserverRegistry<ProjectionObserverSnapshot>(
+      compactionDeadObserverThreshold: 99,
+      periodicCompactionInterval: 100
+    )
+    let evaluations = OSAllocatedUnfairLock(initialState: 0)
+    let registration = ProjectionObserverRegistration<ProjectionObserverSnapshot>.dependency(
+      .keyPath(\ProjectionObserverSnapshot.tracked),
+      hasChanged: { previous, next in
+        evaluations.withLock { $0 += 1 }
+        return previous.tracked != next.tracked
+      }
+    )
+    let sentinel = RetiringProjectionObserverProbe()
+    let retired = RetiringProjectionObserverProbe()
+    registry.register(sentinel, registration: registration)
+    registry.register(retired, registration: registration)
+    retired.retirement?.retire()
+
+    // The observer whose mark answered for the bucket leaves without
+    // retiring; the one that stays is retired.
+    registry.unregister(ObjectIdentifier(sentinel))
+    registry.refresh(from: .init(tracked: 0, other: 0), to: .init(tracked: 1, other: 0))
+
+    #expect(evaluations.withLock { $0 } == 0)
+    #expect(retired.refreshCount == 0)
+    #expect(registry.statsSnapshot.registeredObservers == 0)
+    withExtendedLifetime((sentinel, retired)) {}
   }
 
   @Test("Optional performance benchmarks print baselines when enabled")

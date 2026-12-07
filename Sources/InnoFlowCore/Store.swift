@@ -422,10 +422,6 @@ public final class Store<R: Reducer> {
     observerRegistry.register(observer, registration: registration)
   }
 
-  package func unregisterProjectionObserver(_ observerID: ObjectIdentifier) {
-    observerRegistry.unregister(observerID)
-  }
-
   /// Whether the projection refresh of the latest reduction has yet to
   /// classify the change of `collection`; see
   /// ``ProjectionObserverRegistry/isAwaitingClassification(of:)``.
