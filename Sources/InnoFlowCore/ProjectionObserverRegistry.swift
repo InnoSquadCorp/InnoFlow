@@ -332,11 +332,10 @@ package final class ProjectionObserverRegistry<Snapshot> {
   /// change lets the rows resolve their new positions once, together, and
   /// then refreshes the rows whose element changed or was removed.
   private func refreshCollectionBuckets(from oldSnapshot: Snapshot, to newSnapshot: Snapshot) {
-    for collection in Array(collectionBuckets.keys) {
-      // Read each bucket when its turn comes: a callback of an earlier
-      // collection's row can release this collection's rows. The copy is read
-      // outside any access to the storage, like the dependency buckets above.
-      guard let bucket = collectionBuckets[collection] else { continue }
+    // A copy of the storage, as for the dependency buckets. Its weak
+    // references follow the rows, so a row that a callback of an earlier
+    // collection released is seen as gone.
+    for (collection, bucket) in collectionBuckets {
       // As for a dependency bucket, the classification reads the collection
       // key path, which only live rows vouch for.
       guard Self.containsLiveRow(bucket.observersByElement) else {
