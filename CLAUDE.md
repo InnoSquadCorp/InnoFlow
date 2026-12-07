@@ -268,7 +268,16 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     but it never drops a strong reference it loaded.
 21. A projection dependency key determines its change predicate. Key-path
     selections and single scopes compare values; collection scopes compare
-    element identity in their own registry storage. Registry storage is never
+    element identity in their own registry storage. A refresh pass
+    evaluates a bucket's predicate only while one of its observers still
+    exists and prunes a bucket with none unevaluated, so the key path of a
+    released selection or scope is never evaluated again, also before a
+    main-actor deinitializer of it has run. Releasing a single scope runs
+    no framework code and notifies no one. A single scope's key path is read
+    while the scope is referenced and a collection key path while any row
+    scoped from it exists — the store retains the rows of the active family
+    until their elements are removed or the signature changes — so they must
+    stay valid for every state reached meanwhile. Registry storage is never
     accessed while an observer callback runs or an observer reference is
     released.
 22. A collection scope refreshes only the rows a change can affect: the
@@ -324,9 +333,10 @@ that inventory: `ReducerCancellationAcceptanceTests`,
 `TestStoreOwnerFrameworkReportingTests`,
 `StoreRootInterpreterHandoffTests` (contract 23),
 `StoreRootTurnCancellationTests` with `FlowTaskUnstartedActivityTests`
-(contracts 8 and 13 for a walk waiting for its turn) and
+(contracts 8 and 13 for a walk waiting for its turn),
 `ThrottleWindowEndTests` with `TestStoreThrottleWindowTests` (the end of a
-throttle window, "Runtime completion and result mapping"). Run
+throttle window, "Runtime completion and result mapping") and
+`ProjectionReleaseEvaluationTests` (contract 21 for released projections). Run
 targeted local tests when changing them; the full release/runtime matrix
 remains CI-only.
 
@@ -452,7 +462,7 @@ honors exhaustivity and one total deadline; cancellation is not a test timeout.
 
 ### CasePath auto-synthesis
 
-Macro identifier comparison uses logical names, independent of optional backticks. Generated members preserve raw identifier spelling (with source escaping), strip exactly one leading underscore, and never replace spaces or punctuation. Phase totality and collision/manual-path checks use the same logical identity. Actual compiler consumers and negative diagnostics enforce this contract.
+Macro identifier comparison uses logical names, independent of optional backticks: type, case and member names, argument labels such as `` `phaseManaged`: ``, payload labels, availability domains and kinds such as `` `unavailable` ``, and compilation-condition identifiers. Generated members preserve raw identifier spelling (with source escaping), strip exactly one leading underscore, and never replace spaces or punctuation; `` `_` `` is a label, not the wildcard. Phase totality and collision/manual-path checks use the same logical identity. The `@BindableField` setter warning, the direct `BindableProperty` warning and the optional-payload warning keep matching the spellings 6.0.x matched, because another spelling would add a warning. Actual compiler consumers and negative diagnostics enforce this contract.
 
 `@InnoFlow` auto-generates CasePath for standard patterns:
 - `case child(ChildAction)` → `Action.childCasePath`
@@ -463,20 +473,34 @@ Macro identifier comparison uses logical names, independent of optional backtick
 `Action` and `Output` helper declarations share one traversal: both copy the
 case's availability attributes (on one line, without comments or `renamed:`,
 with every string literal kept exactly), skip a case that is unavailable everywhere, and are emitted inside the same
-recursively mirrored `#if` / `#elseif` / `#else` structure. A canonical static
+recursively mirrored `#if` / `#elseif` / `#else` structure. Every condition the
+macro generates, a mirrored directive or an exclusion, is built from the
+condition's syntax on one line without comments; comments, whitespace and
+optional backticks never change a condition. A canonical static
 path declared in the enum body takes precedence over synthesis for every shape
 of both enums; in a narrower condition than its case it leaves the helper
 synthesized under the complement. Helpers with one name diagnose when their
-cases can be active together. Cases that redeclare each other (same name and
+cases can be active together, except a helper 6.0.x did not synthesize: an
+`Action` case inside `#if` or written `(_ name: Payload)` gets no helper where
+its name is taken by a member, by a helper of a shape 6.0.x synthesized, or by
+a helper emitted before it. Cases that redeclare each other (same name and
 argument labels, or a payload-free case of that name) never can, so each keeps
 its helper inside its own clause. A payload written `_ name: Payload` has no
-argument label and synthesizes like an unlabeled payload in both enums. A case
-made unavailable by `obsoleted:` needs `@InnoFlowCasePathIgnored`. The condition
+argument label and synthesizes like an unlabeled payload in both enums. A
+helper 6.0.x did not synthesize (the two `Action` shapes above, an `Output`
+case with a `_ name:` payload) is also skipped when its case carries
+language-mode availability (`swift`, `_PackageDescription` with `introduced:`,
+a version or `unavailable`) or `obsoleted:`, or an `@autoclosure` payload. For
+the shapes 6.0.x synthesized, a case such availability makes unavailable needs
+`@InnoFlowCasePathIgnored`. The condition
 model treats `os(xrOS)`/`os(visionOS)` and `targetEnvironment(macabi)`/
 `targetEnvironment(macCatalyst)` as one value each. Within 6.x the macro emits
-no warning for a declaration that 6.0.x accepted without one: an unsupported
-`Action` shape inside `#if` is skipped silently, and a `_ name: T?` payload is
-synthesized without the optional-payload warning.
+no warning for a declaration that 6.0.x accepted without one, and adds no
+error to a declaration 6.0.x compiled in every configuration: an unsupported
+`Action` shape inside `#if` is skipped silently, a `_ name: T?` payload is
+synthesized without the optional-payload warning, and the skip rule above
+leaves out helpers 6.0.x did not have. A manual path declared in an extension
+is invisible to the macro and remains the one exception.
 
 `@InnoFlow` adds `Reducer` conformance only when the feature does not state
 it; `struct Feature: Reducer` is accepted. Under `phaseManaged: true`, a
@@ -793,7 +817,7 @@ A throttle window fires the newest trailing request that can still proceed: canc
 
 ### Optional child ownership
 
-Use opt-in `OptionalChildLifetime` / `.optionalChild(state:action:instanceID:reducer:)` to bind child effects to an explicit instance ID. Child reduction precedes the complete parent; all owner invalidations apply before effect execution. Instance IDs must change on reopening. Slots, collection elements, nested owners and Stores isolate equal raw effect IDs. Final composed state revalidates active ownership after parent collection removal or replacement. Instance-ID projections must be pure and stable. IfCaseLet lifetime identity uses declaration source coordinates; same-helper overlapping paths require distinct stable lifetimeID values. Parent/sibling work survives child closure, and noncooperative tasks remain physically active until return. Existing IfLet runtime behavior is unchanged; its state key-path input, like Scope, ForEachReducer, ForEachIdentifiedReducer, optionalChild and PhaseMap, must preserve Sendable. Hoisted key paths use `any WritableKeyPath<...> & Sendable`; captured subscript indices must be Sendable. Lifetime projections execute as MainActor Sendable closures without unchecked lock storage. See docs/OPTIONAL_CHILD_LIFETIME.md and MIGRATION.md.
+Use opt-in `OptionalChildLifetime` / `.optionalChild(state:action:instanceID:reducer:)` to bind child effects to an explicit instance ID. Child reduction precedes the complete parent; all owner invalidations apply before effect execution. Instance IDs must change on reopening. Slots, collection elements, nested owners and Stores isolate equal raw effect IDs. Final composed state revalidates active ownership after parent collection removal or replacement. Instance-ID projections must be pure and stable. While a child is open, that revalidation reads every enclosing Scope/IfLet state key path, IfCaseLet case path and collection key path, the optionalChild state key path and the instance-ID projection after every action, so each must be evaluable on every state the parent reaches meanwhile. A positional subscript (`\.sections[2]`) traps once its element is removed and cannot be detected without evaluating it; reach elements through ForEachReducer/ForEachIdentifiedReducer or a nil-yielding identity lookup such as `IdentifiedArray`'s `[id:]` under IfLet. IfCaseLet lifetime identity uses declaration source coordinates; same-helper overlapping paths require distinct stable lifetimeID values. Parent/sibling work survives child closure, and noncooperative tasks remain physically active until return. Existing IfLet runtime behavior is unchanged; its state key-path input, like Scope, ForEachReducer, ForEachIdentifiedReducer, optionalChild and PhaseMap, must preserve Sendable. Hoisted key paths use `any WritableKeyPath<...> & Sendable`; captured subscript indices must be Sendable. Lifetime projections execute as MainActor Sendable closures without unchecked lock storage. See docs/OPTIONAL_CHILD_LIFETIME.md and MIGRATION.md.
 
 ### Macro migration diagnostics
 

@@ -50,7 +50,16 @@ What to check:
   released. A selection that was read stays registered until its value has
   changed twice, whether or not the read was tracked, so a key path that can
   trap for some states (for example an `Array` index) is still evaluated for
-  that long, and while a reader holds or observes the selection.
+  that long, and while a reader holds or observes the selection. A single
+  `ScopedStore`'s key path is no longer evaluated once the scope is released
+  either, also when its last reference goes away on another thread; 6.0.x
+  evaluated it at least once more and trapped when an `Array` index it read
+  had been removed. A collection scope's key path is still read while any of
+  its rows exists, and the store keeps the rows of its active family until
+  their elements are removed or the action path changes: resolve nested
+  collections by identity (a subscript that looks the section up by its ID
+  and yields an empty collection once it is gone) instead of by position
+  (`\.sections[2].rows`).
 - Selecting on a `ScopedStore` whose collection element was removed, or whose
   parent store was released, returns a selection that is not alive:
   `optionalValue` is `nil` and `requireAlive()` traps. In 6.0.x the same call
@@ -70,6 +79,16 @@ selection. Key-path selections no longer record that read.
 
 No source changes are required for selections that are held or read in a view
 body.
+
+### Key paths around an open optional child
+
+While an `optionalChild` is open, the store reads the slot through every
+enclosing `Scope`, `IfLet`, `IfCaseLet` and collection reducer after every
+action, as in 6.0.x. A `Scope(state: \.sections[2], …)` that is safe without
+an open child traps when the parent removes that section while a child
+below it is open. Lift collection elements with `ForEachReducer` or
+`ForEachIdentifiedReducer`, or use a key path that yields `nil` for a
+missing element. See docs/OPTIONAL_CHILD_LIFETIME.md.
 
 ### Reducer-returned cancellation
 
@@ -327,9 +346,33 @@ case shape inside `#if` is skipped silently as before, and a `_ name: T?`
 payload is synthesized without the optional-payload warning that an unlabeled
 `T?` payload still gets.
 
-A case made unavailable by `@available(swift, obsoleted: …)` needs
-`@InnoFlowCasePathIgnored`; the macro cannot evaluate language-mode or
-deployment-target availability and its helper would reference the case.
+A path 6.0.x did not synthesize is left out wherever it could stop a
+declaration 6.0.x compiled from compiling: an `Action` case inside `#if` or
+written `(_ name: Payload)` gets no path when the name is already taken, and
+such a case, or an `Output` case with a `_ name:` payload, gets none when it
+carries `@available(swift, …)` with `introduced:`, a version or
+`unavailable`, `obsoleted:` in any domain, or an `@autoclosure` payload. For
+the shapes 6.0.x synthesized nothing changes: a case made unavailable by
+`@available(swift, obsoleted: …)` still needs `@InnoFlowCasePathIgnored`.
+
+Two declarations that 6.0.x compiled only in some configurations now report
+their collision in every configuration: an `Action` case 6.0.x synthesized
+whose path name a member declared only inside `#if` also uses (6.0.x failed
+where that member was active), and `Output` paths whose `#if` conditions name
+`os(xrOS)` and `os(visionOS)`, or `targetEnvironment(macabi)` and
+`targetEnvironment(macCatalyst)`, as two values (6.0.x failed on visionOS or
+Mac Catalyst). Rename the member, or use one spelling of the platform.
+
+`@InnoFlow(`phaseManaged`: true)` and a backticked `strictPhaseTotality:`
+label now mean what their plain spellings mean. 6.0.x ignored them (the
+compiler warned that the label need not be escaped): such a feature now gets
+`.phaseMap(Self.phaseMap)` applied and the phase-managed checks, so a missing
+`static var phaseMap` or an explicit `.phaseMap` in `body` is an error, and
+strict totality reports errors. Drop the backticks.
+
+The macro now writes generated compilation conditions on one line without
+comments; a `//` comment inside a multi-line `#if` condition no longer breaks
+the expansion.
 
 ### ManualTestClock wait deadlines
 

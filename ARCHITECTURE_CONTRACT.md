@@ -179,8 +179,13 @@ expose the same tiered read contract:
   it, so a transient view-body read is still invalidated, and for one further
   notification so a reader that reads again keeps the same handle. A key-path
   selection that is never read, or that passes two notifications unread, is
-  released, and a released selection leaves its dependency bucket at once, so
-  the owner stops evaluating its key path. A liveness read (`isAlive`)
+  released, and a released selection leaves its dependency bucket at once.
+  The owner never evaluates the key path of a projection that no longer
+  exists — a released selection or single scope: a refresh pass evaluates a
+  bucket's predicate only while one of its observers still exists and prunes
+  the bucket otherwise, which also covers a projection whose last reference
+  went away on another thread before its main-actor cleanup ran. Releasing a
+  single scope runs no framework code. A liveness read (`isAlive`)
   records its Observation access on the owner's liveness — the parent
   `Store`'s release or the `ScopedStore`'s deactivation — instead of on the
   selection, so it never retains the selection, and its reader is notified
@@ -192,7 +197,14 @@ expose the same tiered read contract:
   selection cannot tell a tracked value read from an untracked one: any value
   read starts the retention above.
   Key paths must therefore be valid for every state reachable while a reader
-  holds the selection or the owner still retains it.
+  holds the selection or the owner still retains it. The same holds for a
+  single scope's key path while the scope is referenced, and for a collection
+  key path while any row scoped from it exists; the store retains the rows of
+  the active family until their elements are removed or the signature
+  changes, so that key path is read for as long. A positional subscript of an
+  element the reducer can remove (`\.items[2]`, `\.sections[2].rows`) traps
+  once the element is removed while its key path is read; resolve such
+  elements by identity.
 - A dependency bucket's change predicate is determined by its key. Key-path
   selections and single scopes compare values; collection scopes compare
   element identity in storage of their own, so neither can replace the
@@ -522,7 +534,7 @@ removes that sleeper and leaves the clock reusable.
 
 ## Macro identifier contract
 
-Phase declarations and references compare the same logical Swift identifier, regardless of optional backticks. Action and Output path names preserve raw spelling and strip exactly one leading underscore. Code emission separately escapes generated members, case references, and payload labels. Missing cases and active-context member collisions remain errors; manual paths and ignored cases keep their existing meaning. Valid language spellings are tested through real consumers, including keywords, spaces, punctuation, numbers, and Unicode.
+Phase declarations and references compare the same logical Swift identifier, regardless of optional backticks. Action and Output path names preserve raw spelling and strip exactly one leading underscore. Code emission separately escapes generated members, case references, and payload labels. Missing cases and active-context member collisions remain errors for the path shapes 6.0.x synthesized; a path 6.0.x did not synthesize is left out instead. Manual paths and ignored cases keep their existing meaning. All name comparisons, including argument labels, availability kinds and compilation conditions, use logical identifiers. Valid language spellings are tested through real consumers, including keywords, spaces, punctuation, numbers, and Unicode.
 
 ### TestStoreDispatch
 
@@ -533,3 +545,5 @@ Root, scoped, and phase helper sends return one discardable TestStoreDispatch. Q
 ### Optional-child lifetime boundary
 
 OptionalChildLifetime is an opt-in composition wrapper around the complete parent reducer. It observes child instance identity before and after child-first/parent-second reduction, resolves all lifetime changes synchronously, and invalidates old owners before action/output admission. Stable business identity does not imply instance lifetime. Namespaced effect IDs and composition paths isolate siblings and nested scopes, including the same reusable reducer under different Scope locations. Parent/sibling work keeps its own lifetime. Owners are reclaimed after outstanding work releases them; no unbounded tombstone history is maintained. Existing IfLet semantics are unchanged.
+
+While a child is open, reconciliation reads every enclosing composition state key path, case path and collection key path, the optionalChild state key path and the instance-ID projection against the final state of every action, so each must be evaluable on every state the parent reaches meanwhile. A positional subscript that went out of range cannot be detected without evaluating it, and neither closing nor keeping a child whose slot cannot be read would be sound.

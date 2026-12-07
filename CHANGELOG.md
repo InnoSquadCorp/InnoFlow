@@ -468,9 +468,38 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   returns. Such steps of several requests now continue in the order the
   window took the requests, in a `Store` and a `TestStore` alike, instead of
   an arbitrary order.
+- `@InnoFlow` compares names by meaning: a backticked `phaseManaged:` or
+  `strictPhaseTotality:` label, a backticked `@BindableField` setter case or
+  field, `` @available(*, `unavailable`) `` and backticked identifiers in
+  `#if` conditions behave like their plain spellings; a payload label
+  `` `_` `` is spelled in generated paths. Before, a backticked
+  `phaseManaged: true` silently left the phase map unapplied (also in
+  6.0.x).
+- A `//` comment inside a multi-line `#if` condition no longer makes a
+  generated path condition unparsable (`Action` and `Output`).
+- Paths 6.0.x did not synthesize no longer break declarations 6.0.x
+  compiled: they are left out when the name is taken (`Action`), when the
+  case carries language-mode availability or `obsoleted:`, or when a payload
+  is `@autoclosure`.
+- The `@InnoFlow(phaseManaged:)` DocC example declares payloads so its
+  `loadedCasePath`/`failedCasePath` exist.
+- Never evaluate the key path of a released projection. A `ScopedStore`
+  released before its store kept its registry entry until a refresh pass
+  pruned it, and that pass first evaluated its key path against the new
+  state: an `Array` subscript whose element the reducer had removed
+  trapped. A selection released on another thread was evaluated the same
+  way until its main-actor deinitializer ran. A refresh pass now checks
+  every dependency and collection bucket for a live observer before it
+  evaluates the bucket, and prunes one with none (also in 6.0.x).
 
 ### Notes
 
+- A collection scope's key path is read while any of its rows exists — the
+  store retains the active family's rows until their elements are removed —
+  and the key paths enclosing an open optional child are read after every
+  action. Both must stay valid for every state reached meanwhile; a
+  positional subscript of a removable element traps. See
+  docs/OPTIONAL_CHILD_LIFETIME.md and docs/SWIFTUI_DX_6_0.md.
 - `SelectedStore.deinit` carries the `@_optimize(none)` workaround for
   swiftlang/swift#88173, like the store deinitializers; see
   `docs/SWIFT_TOOLCHAIN_TRACKING.md`.
