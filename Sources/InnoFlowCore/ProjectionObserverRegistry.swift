@@ -14,7 +14,11 @@ import Synchronization
 /// still vouched for: it costs a load, where loading a weak reference to a
 /// class-bound existential costs a trip through the runtime's weak reference
 /// handling on every pass. A pass that begins after the mark was set sees
-/// it; a release that races with a running pass may be seen by the next one.
+/// it. Until then the observer counts as live: a release on the main actor
+/// sets it before any later pass, but one on another thread sets it only
+/// when the deinitializer runs there, and passes that run meanwhile can
+/// still evaluate the observer's dependency, also for states reached after
+/// the release.
 package final class ProjectionRetirement: Sendable {
   private let retired = Atomic<Bool>(false)
 
@@ -124,6 +128,12 @@ package struct ProjectionObserverRegistryStats: Sendable, Equatable {
   package let refreshedObservers: UInt64
   package let prunedObservers: UInt64
   package let compactionPassCount: UInt64
+  /// The buckets a refresh pass looked through for a live observer because
+  /// their sentinel had retired or left. A bucket whose sentinel is live is
+  /// vouched for without that look, and a look that finds a live observer
+  /// with a retirement mark makes that mark the sentinel, so the bucket is
+  /// looked through again only once that observer retires or leaves too.
+  package let livenessSearches: UInt64
 }
 
 package struct WeakProjectionObserver {
@@ -199,6 +209,7 @@ package final class ProjectionObserverRegistry<Snapshot> {
   private var refreshedObservers: UInt64 = 0
   private var prunedObservers: UInt64 = 0
   private var compactionPassCount: UInt64 = 0
+  private var livenessSearches: UInt64 = 0
   private var staleObserverHints: Int = 0
   private var registrationCount: UInt64 = 0
   /// Whether ``refresh(from:to:)`` is running, the collections it has
@@ -223,7 +234,8 @@ package final class ProjectionObserverRegistry<Snapshot> {
       evaluatedObservers: evaluatedObservers,
       refreshedObservers: refreshedObservers,
       prunedObservers: prunedObservers,
-      compactionPassCount: compactionPassCount
+      compactionPassCount: compactionPassCount,
+      livenessSearches: livenessSearches
     )
   }
 
@@ -378,6 +390,7 @@ package final class ProjectionObserverRegistry<Snapshot> {
       // answers for the bucket in one load; only when it retired does the
       // pass look for another live observer.
       if !Self.isLive(bucket.sentinel) {
+        livenessSearches &+= 1
         switch Self.searchLiveObserver(in: bucket.observers) {
         case .none:
           releasedDependencyKeys.append(dependencyKey)
@@ -446,6 +459,7 @@ package final class ProjectionObserverRegistry<Snapshot> {
       // As for a dependency bucket, the classification reads the collection
       // key path, which only live rows vouch for.
       if !Self.isLive(bucket.sentinel) {
+        livenessSearches &+= 1
         switch Self.searchLiveRow(in: bucket.observersByElement) {
         case .none:
           staleObserverHints &+= removeReleasedCollectionBucket(collection)
