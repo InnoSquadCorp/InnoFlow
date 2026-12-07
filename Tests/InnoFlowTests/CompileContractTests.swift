@@ -966,6 +966,59 @@ struct CompileContractTests {
           }
       }
 
+      // `_plain` inside `#if` would take `plainCasePath`, which 6.0.x
+      // synthesized for `plain`: it gets no path. The conditions carry
+      // comments; the ones the macro derives from them must parse in every
+      // flag combination.
+      @InnoFlow
+      public struct PublicSourceCompatibilityFeature {
+          public struct State: Equatable, Sendable, DefaultInitializable {
+              public init() {}
+          }
+
+          public enum Action: Equatable, Sendable {
+              case plain(Int)
+              #if FEATURE_B
+              case _plain(String)
+              #endif
+              case commented(Int)
+              #if (FEATURE_A  // a comment inside the condition
+                  || FEATURE_C)
+              public static let commentedCasePath = CasePath<Self, Int>(
+                  embed: { .commented($0) },
+                  extract: { action in
+                      guard case .commented(let value) = action else { return nil }
+                      return value
+                  }
+              )
+              #endif
+              #if (FEATURE_B  /* a block comment */
+                  && !FEATURE_C)
+              case flagged(Int)
+              #endif
+          }
+
+          public enum Output: Equatable, Sendable {
+              case commented(Int)
+              #if (FEATURE_A  // a comment inside the condition
+                  || FEATURE_C)
+              public static let commentedCasePath = CasePath<Self, Int>(
+                  embed: { .commented($0) },
+                  extract: { output in
+                      guard case .commented(let value) = output else { return nil }
+                      return value
+                  }
+              )
+              #endif
+          }
+
+          public init() {}
+
+          var body: some Reducer<State, Action, Output> {
+              Reduce { _, _ in .none }
+          }
+      }
+
       public enum PublicNamespace {}
 
       public extension PublicNamespace {
@@ -1044,6 +1097,13 @@ struct CompileContractTests {
       let _ = PublicFeature.Action.manualCasePath.embed(manualPayload)
       let _ = PublicFeature.Action.factoryCasePath.embed(manualPayload)
       let _: PublicFeature.Action = .ignored(stepID: UUID(), at: Date())
+
+      let _ = PublicSourceCompatibilityFeature.Action.plainCasePath.embed(1)
+      let _ = PublicSourceCompatibilityFeature.Action.commentedCasePath.embed(2)
+      let _ = PublicSourceCompatibilityFeature.Output.commentedCasePath.embed(3)
+      #if FEATURE_B && !FEATURE_C
+      let _ = PublicSourceCompatibilityFeature.Action.flaggedCasePath.embed(4)
+      #endif
 
       var genericState = GenericFeature<Int>.State()
       let genericFeature = GenericFeature<Int>()
