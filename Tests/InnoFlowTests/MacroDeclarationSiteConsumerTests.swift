@@ -13,6 +13,13 @@ import Testing
 // detection was limited to the feature's own domain. That they compile is
 // the evidence; the tests then exercise what was generated.
 
+/// A type named like the runtime module, visible from every feature in this
+/// file, as a type of the feature's module or of another imported library
+/// would be. 6.0.x compiled features next to such a type; generated code
+/// names runtime types through the module selector `InnoFlowCore::`, which
+/// it does not capture (`InnoFlowCore.CasePath` would resolve to it).
+private enum InnoFlowCore {}
+
 @InnoFlow
 struct DeclarationSiteChild {
   struct State: Equatable, Sendable, DefaultInitializable {
@@ -231,6 +238,221 @@ struct WarningFreeCompatibilityFeature {
   }
 
   var body: some Reducer<State, Action, Never> {
+    Reduce { _, _ in .none }
+  }
+}
+
+/// Declarations that compiled with 6.0.x, which synthesized no path for an
+/// `Action` case inside `#if` or written `(_ name: Payload)`, nor for an
+/// `Output` case with a `_ name:` payload. The paths added since are left out
+/// wherever they would not compile: a name already taken, availability that
+/// depends on the language mode, or an `@autoclosure` payload. Each of these
+/// declarations failed to compile when the paths were added unconditionally.
+@InnoFlow
+struct SixZeroCompatibleFeature {
+  struct State: Equatable, Sendable, DefaultInitializable {}
+
+  enum Action: Sendable {
+    case plain(Int)
+    #if canImport(Swift)
+      case _plain(String)
+    #endif
+    case named(_ value: Int)
+    #if canImport(Swift)
+      @available(swift, introduced: 99)
+      case future(Int)
+    #endif
+    @available(swift, introduced: 99)
+    case futureNamed(_ value: Int)
+    case deferred(_ value: @autoclosure @Sendable () -> Int)
+
+    static func namedCasePath() -> String { "declared by the author" }
+  }
+
+  enum Output: Sendable {
+    case done
+    @available(swift, introduced: 99)
+    case future(_ value: Int)
+  }
+
+  var body: some Reducer<State, Action, Output> {
+    Reduce { _, _ in .none }
+  }
+}
+
+/// Members 6.0.x compiled next to the paths it synthesized: members inside
+/// `#if` that Swift accepts next to a `static let` of the same base name
+/// (a function with parameters, a case with a payload), a member inside an
+/// inactive `#if` that would conflict, and a static property bound in a
+/// tuple pattern. The macro once reported a collision for the first group in
+/// every configuration, and the paths added since redeclared the last.
+@InnoFlow
+struct SixZeroMemberFeature {
+  struct State: Equatable, Sendable, DefaultInitializable {}
+
+  enum Action: Equatable, Sendable {
+    case child(Int)
+    case rows(id: Int, action: Int)
+    case named(_ value: Int)
+    #if canImport(Swift)
+      case conditional(Int)
+      case childCasePath(String)
+      case rowsActionPath(Int)
+      static func childCasePath(prefix: String) -> String { prefix + "child" }
+    #endif
+    #if INNOFLOW_UNDEFINED_CONFLICTING_MEMBER
+      static func childCasePath() {}
+    #endif
+    static let (namedCasePath, namedCount) = ("declared by the author", 1)
+  }
+
+  enum Output: Equatable, Sendable {
+    case done
+    case value(_ value: Int)
+    static let (other, valueCasePath) = (0, "declared by the author")
+  }
+
+  var body: some Reducer<State, Action, Output> {
+    Reduce { _, _ in .none }
+  }
+}
+
+/// Declares types named like the runtime types generated code uses. The
+/// generated code names them through the module selector `InnoFlowCore::`, so
+/// the nested types do not capture it, for the paths 6.0.x synthesized, the
+/// paths added since, and the `reduce(into:action:)` witness.
+@InnoFlow
+struct RuntimeNameShadowingFeature {
+  struct State: Equatable, Sendable, DefaultInitializable {}
+
+  enum Action: Equatable, Sendable {
+    case child(Int)
+    case rows(id: Int, action: Int)
+    case named(_ value: Int)
+    #if canImport(Swift)
+      case conditional(Int)
+    #endif
+  }
+
+  enum Output: Equatable, Sendable {
+    case done
+    case value(_ value: Int)
+  }
+
+  enum CasePath {}
+  enum CollectionActionPath {}
+  enum EffectTask {}
+  enum ReducerEffect {}
+
+  var body: some Reducer<State, Action, Output> {
+    Reduce { _, _ in .none }
+  }
+}
+
+/// Declares a type, `Action` cases and `Output` cases named like the runtime
+/// module, in addition to the file-scope `InnoFlowCore` above. Generated code
+/// names runtime types through the module selector, so none of them captures
+/// it: not the paths 6.0.x synthesized, the paths added since, or the
+/// `reduce(into:action:)` witness.
+@InnoFlow
+struct ModuleNamedMembersFeature {
+  enum InnoFlowCore {}
+
+  struct State: Equatable, Sendable, DefaultInitializable {
+    var total = 0
+  }
+
+  enum Action: Equatable, Sendable {
+    // swift-format-ignore: AlwaysUseLowerCamelCase
+    case InnoFlowCore
+    case child(Int)
+    case rows(id: Int, action: Int)
+    case named(_ value: Int)
+    #if canImport(Swift)
+      case conditional(Int)
+    #endif
+  }
+
+  enum Output: Equatable, Sendable {
+    // swift-format-ignore: AlwaysUseLowerCamelCase
+    case InnoFlowCore
+    case value(Int)
+  }
+
+  var body: some Reducer<State, Action, Output> {
+    Reduce { state, action in
+      if case .child(let value) = action {
+        state.total += value
+      }
+      return .none
+    }
+  }
+}
+
+/// A type named like the runtime module that encloses the feature.
+enum ModuleNamedNamespace {
+  enum InnoFlowCore {}
+
+  /// Generic, so its paths are computed properties.
+  @InnoFlow
+  struct Feature<Value: Equatable & Sendable> {
+    struct State: Equatable, Sendable, DefaultInitializable {}
+
+    enum Action: Equatable, Sendable {
+      case child(Value)
+      case rows(id: Int, action: Value)
+    }
+
+    var body: some Reducer<State, Action, Never> {
+      Reduce { _, _ in .none }
+    }
+  }
+}
+
+/// Compilation conditions that span lines and carry comments. The macro
+/// writes conditions derived from them into generated code, which must parse
+/// in every configuration. Joining such a condition onto one line with its
+/// line comment made the generated exclusion unparsable.
+@InnoFlow
+struct CommentedConditionFeature {
+  struct State: Equatable, Sendable, DefaultInitializable {}
+
+  enum Action: Equatable, Sendable {
+    case manual(Int)
+    case kept(Int)
+    #if (canImport(Swift)  // active: the manual path replaces the helper
+      || INNOFLOW_UNDEFINED_COMMENTED_CONDITION)
+      static let manualCasePath = CasePath<Self, Int>(
+        embed: { .manual($0) },
+        extract: { if case .manual(let value) = $0 { value } else { nil } }
+      )
+      case conditional(Int)
+    #endif
+    #if (INNOFLOW_UNDEFINED_COMMENTED_CONDITION  // inactive: the helper stays
+      || INNOFLOW_OTHER_UNDEFINED_COMMENTED_CONDITION)
+      @InnoFlowCasePathIgnored
+    #endif
+    case unignored(Int)
+  }
+
+  enum Output: Equatable, Sendable {
+    case manual(Int)
+    #if (canImport(Swift)  // active: the manual path replaces the helper
+      || INNOFLOW_UNDEFINED_COMMENTED_CONDITION)
+      static let manualCasePath = CasePath<Self, Int>(
+        embed: { .manual($0) },
+        extract: { if case .manual(let value) = $0 { value } else { nil } }
+      )
+      case conditional(Int)
+    #endif
+    #if (INNOFLOW_UNDEFINED_COMMENTED_CONDITION  // inactive: the helper stays
+      || INNOFLOW_OTHER_UNDEFINED_COMMENTED_CONDITION)
+      @InnoFlowCasePathIgnored
+    #endif
+    case unignored(Int)
+  }
+
+  var body: some Reducer<State, Action, Output> {
     Reduce { _, _ in .none }
   }
 }
@@ -472,6 +694,118 @@ struct MacroDeclarationSiteConsumerTests {
     #expect(mixed.embed((code: 404, "missing")) == .mixed(code: 404, "missing"))
     #expect(mixed.extract(.mixed(code: 404, "missing"))?.code == 404)
     #expect(mixed.extract(.finished(5)) == nil)
+  }
+
+  @Test("Declarations 6.0.x compiled keep compiling, with the paths 6.0.x provided")
+  func sixZeroDeclarationsKeepCompiling() {
+    typealias Action = SixZeroCompatibleFeature.Action
+
+    // The case declared in the enum body keeps its path; the case inside
+    // `#if` whose path would take the same name has none.
+    let plain: CasePath<Action, Int> = Action.plainCasePath
+    guard case .plain(let value) = plain.embed(3) else {
+      Issue.record("plainCasePath must embed .plain")
+      return
+    }
+    #expect(value == 3)
+    #expect(plain.extract(._plain("other")) == nil)
+
+    // The author's member keeps the name a path would have taken.
+    let declared: String = Action.namedCasePath()
+    #expect(declared == "declared by the author")
+
+    let done: CasePath<SixZeroCompatibleFeature.Output, Void> =
+      SixZeroCompatibleFeature.Output.doneCasePath
+    #expect(done.extract(.done) != nil)
+  }
+
+  @Test("Members 6.0.x compiled next to its paths keep compiling, with the same paths")
+  func sixZeroMembersKeepCompiling() {
+    typealias Action = SixZeroMemberFeature.Action
+    typealias Output = SixZeroMemberFeature.Output
+
+    let child: CasePath<Action, Int> = Action.childCasePath
+    #expect(child.extract(child.embed(3)) == 3)
+    #expect(child.extract(.conditional(3)) == nil)
+    #expect(Action.childCasePath(prefix: "a ") == "a child")
+    #expect(Action.childCasePath("payload") != .child(1))
+
+    let rows: CollectionActionPath<Action, Int, Int> = Action.rowsActionPath
+    let extracted = rows.extract(rows.embed(4, 5))
+    #expect(extracted?.0 == 4)
+    #expect(extracted?.1 == 5)
+
+    // The tuple-bound properties are the author's: no path was generated.
+    #expect(Action.namedCasePath == "declared by the author")
+    #expect(Action.namedCount == 1)
+    #expect(Output.valueCasePath == "declared by the author")
+    #expect(Output.doneCasePath.extract(.done) != nil)
+  }
+
+  @Test("Nested types named like runtime types do not capture generated code")
+  func nestedRuntimeNamesDoNotCaptureGeneratedCode() {
+    typealias Action = RuntimeNameShadowingFeature.Action
+    typealias Output = RuntimeNameShadowingFeature.Output
+
+    let child: CasePath<Action, Int> = Action.childCasePath
+    #expect(child.extract(child.embed(1)) == 1)
+    let named: CasePath<Action, Int> = Action.namedCasePath
+    #expect(named.extract(.named(2)) == 2)
+    let conditional: CasePath<Action, Int> = Action.conditionalCasePath
+    #expect(conditional.extract(.conditional(3)) == 3)
+    let rows: CollectionActionPath<Action, Int, Int> = Action.rowsActionPath
+    #expect(rows.extract(rows.embed(4, 5))?.1 == 5)
+
+    let value: CasePath<Output, Int> = Output.valueCasePath
+    #expect(value.extract(.value(6)) == 6)
+
+    let store = Store(reducer: RuntimeNameShadowingFeature())
+    store.send(.child(1))
+    #expect(store.state == RuntimeNameShadowingFeature.State())
+  }
+
+  @Test("Declarations named like the runtime module do not capture generated code")
+  func moduleNamedDeclarationsDoNotCaptureGeneratedCode() {
+    typealias Action = ModuleNamedMembersFeature.Action
+    typealias Output = ModuleNamedMembersFeature.Output
+
+    let child: CasePath<Action, Int> = Action.childCasePath
+    #expect(child.extract(child.embed(1)) == 1)
+    #expect(child.extract(.InnoFlowCore) == nil)
+    #expect(Action.namedCasePath.extract(.named(2)) == 2)
+    #expect(Action.conditionalCasePath.extract(.conditional(3)) == 3)
+    let rows: CollectionActionPath<Action, Int, Int> = Action.rowsActionPath
+    #expect(rows.extract(rows.embed(4, 5))?.1 == 5)
+    #expect(Output.InnoFlowCoreCasePath.extract(.InnoFlowCore) != nil)
+    #expect(Output.valueCasePath.extract(.value(6)) == 6)
+
+    let store = Store(reducer: ModuleNamedMembersFeature())
+    store.send(.child(7))
+    #expect(store.state.total == 7)
+
+    typealias GenericAction = ModuleNamedNamespace.Feature<String>.Action
+    let generic: CasePath<GenericAction, String> = GenericAction.childCasePath
+    #expect(generic.extract(.child("a")) == "a")
+    #expect(GenericAction.rowsActionPath.extract(.rows(id: 1, action: "b"))?.1 == "b")
+    let genericStore = Store(reducer: ModuleNamedNamespace.Feature<String>())
+    genericStore.send(.child("c"))
+    #expect(genericStore.state == ModuleNamedNamespace.Feature<String>.State())
+  }
+
+  @Test("Commented multi-line conditions leave working Action and Output paths")
+  func commentedConditionsLeaveWorkingPaths() {
+    typealias Action = CommentedConditionFeature.Action
+    typealias Output = CommentedConditionFeature.Output
+
+    #expect(Action.manualCasePath.extract(.manual(1)) == 1)
+    #expect(Action.keptCasePath.extract(Action.keptCasePath.embed(2)) == 2)
+    #expect(Action.conditionalCasePath.extract(.conditional(3)) == 3)
+    #expect(Action.unignoredCasePath.extract(.unignored(4)) == 4)
+    #expect(Action.unignoredCasePath.extract(.kept(4)) == nil)
+
+    #expect(Output.manualCasePath.extract(.manual(1)) == 1)
+    #expect(Output.conditionalCasePath.extract(.conditional(3)) == 3)
+    #expect(Output.unignoredCasePath.extract(.unignored(4)) == 4)
   }
 
   @Test("Parent and child each apply their own phase map")

@@ -50,7 +50,26 @@ What to check:
   released. A selection that was read stays registered until its value has
   changed twice, whether or not the read was tracked, so a key path that can
   trap for some states (for example an `Array` index) is still evaluated for
-  that long, and while a reader holds or observes the selection.
+  that long, and while a reader holds or observes the selection. A single
+  `ScopedStore`'s key path is no longer evaluated after the scope is released
+  either. A release takes effect when the projection's deinitializer runs,
+  on the thread that released the last reference: on the main actor before
+  any later refresh pass, while after a release on another thread the
+  passes that run before that deinitializer can still evaluate the key
+  path, also for states reached after the release. In 6.0.x
+  a released scope, like a released selection, stayed registered until the
+  store pruned its entry: in the first pass in which its value changed,
+  after evaluating it, or in a compaction, which ran every 64 registrations
+  or refresh passes and once 16 released observers had been seen. Every
+  refresh pass until then evaluated its key path, so one whose `Array` index
+  had been removed trapped unless a compaction came first. A collection
+  scope's key path is still read while a row scoped from it has not
+  retired (its deinitializer has not run, and the removal of its element
+  has not deactivated it), and the store keeps the rows of its active family until
+  their elements are removed or the action path changes: resolve nested
+  collections by identity (a subscript that looks the section up by its ID
+  and yields an empty collection once it is gone) instead of by position
+  (`\.sections[2].rows`).
 - Selecting on a `ScopedStore` whose collection element was removed, or whose
   parent store was released, returns a selection that is not alive:
   `optionalValue` is `nil` and `requireAlive()` traps. In 6.0.x the same call
@@ -70,6 +89,16 @@ selection. Key-path selections no longer record that read.
 
 No source changes are required for selections that are held or read in a view
 body.
+
+### Key paths around an open optional child
+
+While an `optionalChild` is open, the store reads the slot through every
+enclosing `Scope`, `IfLet`, `IfCaseLet` and collection reducer after every
+action, as in 6.0.x. A `Scope(state: \.sections[2], …)` that is safe without
+an open child traps when the parent removes that section while a child
+below it is open. Lift collection elements with `ForEachReducer` or
+`ForEachIdentifiedReducer`, or use a key path that yields `nil` for a
+missing element. See docs/OPTIONAL_CHILD_LIFETIME.md.
 
 ### Reducer-returned cancellation
 
@@ -299,15 +328,41 @@ cancelled dispatch's effect had already been interpreted, and the replaced
 request otherwise. A window keeps the newest request and up to seven it
 replaced.
 
+A window now ends when its timer fires. A request that reads the clock after
+the window's deadline, before a late timer has fired, joins the window
+instead of opening a new one while the window holds a trailing request that
+can still proceed; in 6.0.x it discarded the window's pending trailing
+request. A window without such a request is still replaced by the next
+request. A request's hold on its window ends when the window fires: the
+`FlowTask` of a request the window does not fire finishes then, unless a
+step of its own still awaits the window (the next step of a `concatenate`
+after an awaited throttle), which waits for the fired work as before; in
+6.0.x every dispatch the window held waited for the fired request's work
+whenever a request in the window was awaited. A test that awaited a
+superseded request's `finish()` to know that the trailing work was done
+should await the fired request's dispatch, or receive the actions of that
+work, instead. Cancelling the fired request's dispatch now stops the work the
+window fired for it, and its `FlowTask` finishes once that work has returned
+rather than within `cancel()`: a fired walk suspended in a custom clock's
+read that does not return keeps it open until the read returns. In 6.0.x
+that `FlowTask` finished within `cancel()` while the work went on. The steps
+after awaited throttle requests
+(`concatenate` steps) continue in the order the window took the requests; in
+6.0.x their order was arbitrary.
+
 ### Case-path synthesis
 
 `Action` path synthesis now also covers a payload written `_ name: Payload` and
 cases inside `#if`; `Output` now covers `_ name: Payload`. A manual canonical
 path declared in the enum body keeps working and replaces the synthesized one.
-The one source-affecting case is a manual path declared in an *extension* for
-such a case: the attached macro cannot see it, so it now redeclares the
-generated member (`invalid redeclaration of '<name>CasePath'`). Move the path
-into the enum body, delete it, or mark the case `@InnoFlowCasePathIgnored`.
+One source-affecting case is a member with a generated path's name declared
+in an *extension* — a manual path or another static property, a static
+function without parameters, or a nested type or type alias: the attached
+macro cannot see it, so next to such a case it now redeclares the generated
+member (`invalid redeclaration of '<name>CasePath'`). A static function with
+parameters or an instance member of that name keeps compiling. Move a manual
+path into the enum body, rename or delete the member, or mark the case
+`@InnoFlowCasePathIgnored`.
 
 The macro emits no new warning for a declaration that 6.0.x accepted without
 one, so builds with warnings treated as errors keep compiling: an unsupported
@@ -315,9 +370,50 @@ case shape inside `#if` is skipped silently as before, and a `_ name: T?`
 payload is synthesized without the optional-payload warning that an unlabeled
 `T?` payload still gets.
 
-A case made unavailable by `@available(swift, obsoleted: …)` needs
-`@InnoFlowCasePathIgnored`; the macro cannot evaluate language-mode or
-deployment-target availability and its helper would reference the case.
+A path 6.0.x did not synthesize is left out wherever it could stop a
+declaration 6.0.x compiled from compiling: an `Action` case inside `#if` or
+written `(_ name: Payload)` gets no path when the name is already taken, and
+such a case, or an `Output` case with a `_ name:` payload, gets none when it
+carries `@available(swift, …)` with `introduced:`, a version or
+`unavailable`, `obsoleted:` in any domain, or an `@autoclosure` payload. For
+the shapes 6.0.x synthesized nothing changes: a case made unavailable by
+`@available(swift, obsoleted: …)` still needs `@InnoFlowCasePathIgnored`.
+As in 6.0.x, the path of an `Action` case 6.0.x synthesized is checked only
+against members declared directly in the enum body; a member inside `#if`
+that conflicts is reported by the compiler where it is active. A static
+property bound in a tuple pattern, `static let (childCasePath, other) = …`,
+now counts as a manual path; 6.0.x did not read the pattern, so its own path
+redeclared the property. Generated code now names the runtime types it uses
+through the module selector `InnoFlowCore::` (`InnoFlowCore::CasePath`,
+`InnoFlowCore::CollectionActionPath`, `InnoFlowCore::EffectTask`,
+`InnoFlowCore::ReducerEffect`), so a type named `CasePath` visible from the
+feature no longer captures it, and a declaration named `InnoFlowCore` does
+not affect it. A feature whose module sees another top-level `Reducer` did
+not compile with 6.0.x; it now compiles when it states the conformance
+itself: `struct Feature: InnoFlow.Reducer`.
+
+`Output` paths whose `#if` conditions spell one platform, architecture or
+target-environment value in two ways — `os(xrOS)` and `os(visionOS)`,
+`targetEnvironment(macabi)` and `targetEnvironment(macCatalyst)`, or two
+spellings that differ only in backticks or comments, such as `` os(`iOS`) ``
+and `os(iOS)` or `arch(arm64 /* … */)` and `arch(arm64)` — now report their
+collision in every configuration. 6.0.x compiled such a declaration only
+where that value was inactive and failed with a redeclaration where it was
+active. Writing both conditions the same way keeps the collision, since
+both cases still generate one path name under one condition: rename one
+case so that the generated path names differ, or mark one
+`@InnoFlowCasePathIgnored`.
+
+``@InnoFlow(`phaseManaged`: true)`` and a backticked `strictPhaseTotality:`
+label now mean what their plain spellings mean. 6.0.x ignored them (the
+compiler warned that the label need not be escaped): such a feature now gets
+`.phaseMap(Self.phaseMap)` applied and the phase-managed checks, so a missing
+`static var phaseMap` or an explicit `.phaseMap` in `body` is an error, and
+strict totality reports errors. Drop the backticks.
+
+The macro now writes generated compilation conditions on one line without
+comments; a `//` comment inside a multi-line `#if` condition no longer breaks
+the expansion.
 
 ### ManualTestClock wait deadlines
 

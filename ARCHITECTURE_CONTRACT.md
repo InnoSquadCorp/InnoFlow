@@ -179,8 +179,24 @@ expose the same tiered read contract:
   it, so a transient view-body read is still invalidated, and for one further
   notification so a reader that reads again keeps the same handle. A key-path
   selection that is never read, or that passes two notifications unread, is
-  released, and a released selection leaves its dependency bucket at once, so
-  the owner stops evaluating its key path. A liveness read (`isAlive`)
+  released. A released projection — a selection or a scope — retires in its
+  deinitializer, which runs on the thread that released its last reference,
+  right after that release, and a deactivated one retires too. No refresh
+  pass that begins after a projection retired evaluates its key path on its
+  behalf: after a release on the MainActor no later pass does, while a
+  release on another thread whose deinitializer has not yet run can let the
+  passes that run meanwhile evaluate it, also for states reached after the
+  release. The
+  owner prunes a retired projection's entry when a pass finds no live
+  observer left in its bucket, when a pass would refresh the projection
+  (its dependency changed or, for a row, the collection change reaches its
+  row), or at the next compaction (at every 64th registration or refresh
+  pass, and at the end of a pass once passes have pruned 16 stale entries
+  since the last one); an owner that runs no pass, such as a scope whose
+  state does not change, keeps the entry until a compaction on
+  registration, its deactivation or its release. Releasing a single scope
+  notifies no one; the
+  selections it retained after a read are released with it. A liveness read (`isAlive`)
   records its Observation access on the owner's liveness — the parent
   `Store`'s release or the `ScopedStore`'s deactivation — instead of on the
   selection, so it never retains the selection, and its reader is notified
@@ -191,8 +207,23 @@ expose the same tiered read contract:
   needs one holds the scope. The
   selection cannot tell a tracked value read from an untracked one: any value
   read starts the retention above.
-  Key paths must therefore be valid for every state reachable while a reader
-  holds the selection or the owner still retains it.
+  Key paths must therefore be valid for every state reachable until the
+  selection retires: while a reader holds it or the owner still retains it,
+  and after a release on another thread until its deinitializer has run.
+  The same holds for a single scope's key path from the state the scope was
+  created from until the scope retires, and for a collection key path while
+  a row scoped from it has not retired — a row retires when its
+  deinitializer runs or the removal of its element deactivates it — from
+  the state that row was scoped from; the store retains the rows of the
+  active family until their elements are removed or the signature changes,
+  so that key path is read for as long. A refresh pass compares the states
+  before and after an action only under the dependency keys and collections
+  registered when it began: a projection an observer callback creates during
+  the pass under a new key is first compared by the next pass, and one under
+  a key registered before can be refreshed in that pass with the projections
+  the key already had. A positional subscript of an element the reducer can
+  remove (`\.items[2]`, `\.sections[2].rows`) traps once the element is
+  removed while its key path is read; resolve such elements by identity.
 - A dependency bucket's change predicate is determined by its key. Key-path
   selections and single scopes compare values; collection scopes compare
   element identity in storage of their own, so neither can replace the
@@ -404,7 +435,7 @@ children, and derived `SelectedStore` projections.
   walk that starts first is cancelled as running work. Where a
   suspended walk resumes still depends on how soon the global executor hands
   it back to the MainActor.
-- Every throttle window owns one generation-scoped drain through its original deadline, including leading-only windows with no pending value. This bounds per-ID scope/window state, lets a later trailing request reuse the same deadline, and makes the active window visible to TestStore terminal verification without delaying leading-only effect ordering.
+- Every throttle window owns one generation-scoped drain through its original deadline, including leading-only windows with no pending value. This bounds per-ID scope/window state, lets a later trailing request reuse the same deadline, and makes the active window visible to TestStore terminal verification without delaying leading-only effect ordering. The window ends when its drain fires, in the MainActor turn in which the drain selects the request to fire or finds none. A request that reads the clock after the deadline but before a late drain has fired still belongs to the window while the window holds a trailing request that can still proceed — it becomes the window's newest trailing request, or is dropped when it is leading-only — so a late drain never loses that request to a new window. A window past its deadline that holds no such request has ended: the next request opens a new window and releases the old one, whose stopped drain records no `throttledOrDebouncedCancellation` drop.
 - A reused trailing-throttle drain adopts the latest pending effect sequence
   and cancellation-ID ownership. Its timer is runtime-owned; each `FlowTask`
   observes completion without receiving authority to cancel another
@@ -416,6 +447,30 @@ children, and derived `SelectedStore` projections.
   it covers and hands the window, with its timer, to the newest remaining
   request that can still proceed (a window retains the newest request and up
   to seven it replaced); the window resets only when none remains.
+- The hold of each request a throttle window holds keeps its `FlowTask`
+  waiting until the window ends, and no longer: when the drain fires, every
+  request's hold ends, in the order the window took the requests. From the
+  fire on, and never before, the fired request's dispatch owns the drain's
+  task, which walks that request's effect: the dispatch waits for the walk,
+  and its cancellation cancels the task, so no single dispatch's cancellation
+  stops the shared timer of a window that has not fired. The interpreter
+  frame of an awaited trailing request (the next step of a `concatenate`, for
+  example) keeps waiting until the fired work returns, also another
+  request's, which preserves awaited ordering behind trailing work, and keeps
+  its own dispatch waiting meanwhile. Apart from waits that do not come from
+  a window, such as a scheduled run's admission behind work running in its
+  lane, such frames are the only way a dispatch waits for work a window
+  fired for another request: the step after one of
+  its awaited trailing requests, and a throttle inside its own fired effect
+  when the drain walks that effect awaited because a request in the window
+  is awaited. Cancelling the dispatch releases such a frame at once, before
+  or after the fire, by cancelling the frame's task — for a frame inside a
+  fired walk, the drain's task, so that walk stops and the frames waiting on
+  its window continue; a cancellation that stops the frame's composite
+  releases it too. The frames one window releases together continue one at
+  a time, in the order the window took their requests: each resumes the next
+  once it runs on the MainActor, because continuations resumed together
+  reach the MainActor in no particular order.
 - A `FlowTask` retains cancellation scopes weakly. Live effect contexts keep
   their own scopes alive, while completed descendants do not accumulate behind
   one long-running sibling.
@@ -446,7 +501,10 @@ from that dispatch becomes idle. `FlowTask.cancel()` requests cancellation only
 for that tree; it does not cancel work started by another send. Cancellation
 remains cooperative inside user operations. A cancelled dispatch finishes once
 the work it started returns: an effect whose walk is still waiting for its
-turn behind another dispatch's walk is released by the cancellation itself.
+turn behind another dispatch's walk is released by the cancellation itself,
+and so is an effect frame that awaits a throttle window for work fired on
+another request's behalf, also a frame inside the walk of the dispatch's own
+fired request, whose drain task the cancellation stops.
 
 Reaching the first `await` inside an effect's operation requires scheduler
 turns — the root interpreter `Task`, the run `Task` it starts, and the hop
@@ -506,7 +564,7 @@ removes that sleeper and leaves the clock reusable.
 
 ## Macro identifier contract
 
-Phase declarations and references compare the same logical Swift identifier, regardless of optional backticks. Action and Output path names preserve raw spelling and strip exactly one leading underscore. Code emission separately escapes generated members, case references, and payload labels. Missing cases and active-context member collisions remain errors; manual paths and ignored cases keep their existing meaning. Valid language spellings are tested through real consumers, including keywords, spaces, punctuation, numbers, and Unicode.
+Phase declarations and references compare the same logical Swift identifier, regardless of optional backticks. Action and Output path names preserve raw spelling and strip exactly one leading underscore. Code emission separately escapes generated members, case references, and payload labels. Missing cases remain errors. A generated path whose name a case, a static member, a nested type, a type alias or another path takes in a configuration where both exist is an error (an instance member takes no name), with the exceptions 6.0.x compatibility requires: an `Action` path of a shape 6.0.x synthesized counts only members declared directly in the enum body, and an `Action` path 6.0.x did not synthesize is left out instead. `Output` paths, including those of `_ name:` payloads, still report the collision, as in 6.0.x. Manual paths and ignored cases keep their existing meaning. All name comparisons, including argument labels, availability kinds and compilation conditions, use logical identifiers. Valid language spellings are tested through real consumers, including keywords, spaces, punctuation, numbers, and Unicode.
 
 ### TestStoreDispatch
 
@@ -517,3 +575,5 @@ Root, scoped, and phase helper sends return one discardable TestStoreDispatch. Q
 ### Optional-child lifetime boundary
 
 OptionalChildLifetime is an opt-in composition wrapper around the complete parent reducer. It observes child instance identity before and after child-first/parent-second reduction, resolves all lifetime changes synchronously, and invalidates old owners before action/output admission. Stable business identity does not imply instance lifetime. Namespaced effect IDs and composition paths isolate siblings and nested scopes, including the same reusable reducer under different Scope locations. Parent/sibling work keeps its own lifetime. Owners are reclaimed after outstanding work releases them; no unbounded tombstone history is maintained. Existing IfLet semantics are unchanged.
+
+While a child is open, reconciliation reads every enclosing composition state key path, case path and collection key path, the optionalChild state key path and the instance-ID projection against the final state of every action, so each must be evaluable on every state the parent reaches meanwhile. A positional subscript that went out of range cannot be detected without evaluating it, and neither closing nor keeping a child whose slot cannot be read would be sound.

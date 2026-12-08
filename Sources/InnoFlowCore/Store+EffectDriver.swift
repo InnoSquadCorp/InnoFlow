@@ -530,6 +530,9 @@ extension Store: EffectDriver {
           if self.throttleState.generation(for: id) == generation {
             self.throttleState.finishState(for: id, generation: generation)
           }
+          // A later request replaced the window past its deadline, when it
+          // held nothing left to fire: no work was dropped.
+          guard !completion.isExpired else { return }
           self.recordDrop(
             nil,
             reason: .throttledOrDebouncedCancellation,
@@ -548,7 +551,7 @@ extension Store: EffectDriver {
               self.throttleState.finishState(for: id, generation: generation)
             }
           }
-          guard let pending = self.throttleState.pendingToFire(for: id) else { return nil }
+          guard let pending = self.throttleState.fire(for: id) else { return nil }
           guard self.shouldProceed(context: pending.context) else { return nil }
           return pending
         }
@@ -561,10 +564,12 @@ extension Store: EffectDriver {
       )
     }
 
-    // A trailing timer can outlive and serve more than one dispatch. The
-    // runtime owns the shared timer; each dispatch waits only for the window
-    // on behalf of its own request (`ThrottleStateMap.holdWindow`), so
-    // cancelling an older FlowTask cannot cancel a newer pending effect.
+    // A trailing timer can outlive and serve more than one dispatch. Until it
+    // fires, the runtime owns the shared timer and each dispatch waits only
+    // for the window on behalf of its own request
+    // (`ThrottleStateMap.holdWindow`), so cancelling an older FlowTask cannot
+    // cancel a newer pending effect. From the fire on, the fired request's
+    // dispatch owns this task (`ThrottleWindowCompletion.didFire`).
     throttleState.setTrailingTask(task, completion: completion, for: id)
     return task
   }

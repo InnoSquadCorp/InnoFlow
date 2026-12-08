@@ -3,10 +3,47 @@
 // Copyright © 2025 InnoSquad. All rights reserved.
 
 import Foundation
+import Synchronization
+
+/// Marks an observer that will never need another refresh: it was released,
+/// or it deactivated for good.
+///
+/// A projection retires itself when it deactivates, and from its
+/// deinitializer, which runs on whichever thread released its last
+/// reference. A refresh pass checks this mark to tell whether a dependency is
+/// still vouched for: it costs a load, where loading a weak reference to a
+/// class-bound existential costs a trip through the runtime's weak reference
+/// handling on every pass. A pass that begins after the mark was set sees
+/// it. Until then the observer counts as live: a release on the main actor
+/// sets it before any later pass, but one on another thread sets it only
+/// when the deinitializer runs there, and passes that run meanwhile can
+/// still evaluate the observer's dependency, also for states reached after
+/// the release.
+package final class ProjectionRetirement: Sendable {
+  private let retired = Atomic<Bool>(false)
+
+  package init() {}
+
+  package func retire() {
+    retired.store(true, ordering: .releasing)
+  }
+
+  package var isRetired: Bool {
+    retired.load(ordering: .acquiring)
+  }
+}
 
 package protocol ProjectionObserver: AnyObject {
   @MainActor
   func refreshFromParentStore() -> Bool
+
+  /// The observer's retirement mark, or `nil` when the registry has to load a
+  /// weak reference to the observer to learn whether it still exists.
+  var retirement: ProjectionRetirement? { get }
+}
+
+extension ProjectionObserver {
+  package var retirement: ProjectionRetirement? { nil }
 }
 
 /// Identifies one dependency bucket.
@@ -91,10 +128,36 @@ package struct ProjectionObserverRegistryStats: Sendable, Equatable {
   package let refreshedObservers: UInt64
   package let prunedObservers: UInt64
   package let compactionPassCount: UInt64
+  /// The buckets a refresh pass looked through for a live observer because
+  /// their sentinel had retired or left. A bucket whose sentinel is live is
+  /// vouched for without that look, and a look that finds a live observer
+  /// with a retirement mark makes that mark the sentinel, so the bucket is
+  /// looked through again only once that observer retires or leaves too.
+  package let livenessSearches: UInt64
 }
 
 package struct WeakProjectionObserver {
   weak var observer: (any ProjectionObserver)?
+  /// The observer's ``ProjectionObserver/retirement``, read once.
+  let retirement: ProjectionRetirement?
+
+  init(_ observer: any ProjectionObserver) {
+    self.observer = observer
+    self.retirement = observer.retirement
+  }
+
+  /// Whether the observer may still need a refresh. With a retirement mark,
+  /// that is the mark, which costs no weak load.
+  var isLive: Bool {
+    guard let retirement else { return observer != nil }
+    return !retirement.isRetired
+  }
+
+  /// The observer, unless it is gone or retired: the one to refresh.
+  var liveObserver: (any ProjectionObserver)? {
+    guard retirement?.isRetired != true else { return nil }
+    return observer
+  }
 }
 
 private let projectionObserverCompactionDeadObserverThresholdDefault = 16
@@ -105,6 +168,10 @@ package final class ProjectionObserverRegistry<Snapshot> {
   private struct DependencyBucket {
     var observers: [ObjectIdentifier: WeakProjectionObserver]
     let hasChanged: (Snapshot, Snapshot) -> Bool
+    /// The retirement mark of one of `observers`. While it is not retired the
+    /// bucket is live without a look at its observers; it is cleared when its
+    /// observer leaves the bucket.
+    var sentinel: ProjectionRetirement?
   }
 
   private let compactionDeadObserverThreshold: Int
@@ -113,6 +180,17 @@ package final class ProjectionObserverRegistry<Snapshot> {
     var observersByElement: [AnyHashable: [ObjectIdentifier: WeakProjectionObserver]] = [:]
     let change: (Snapshot, Snapshot) -> ProjectionCollectionChange
     let prepareStructuralRefresh: (Snapshot, Snapshot) -> [AnyHashable]?
+    /// As for ``DependencyBucket/sentinel``.
+    var sentinel: ProjectionRetirement?
+  }
+
+  /// What a look at a bucket's observers found.
+  private enum LiveObserverSearch {
+    /// No observer may still need a refresh.
+    case none
+    /// One may: where it is, and its retirement mark, which can become the
+    /// bucket's sentinel.
+    case live(elementID: AnyHashable?, observerID: ObjectIdentifier, ProjectionRetirement?)
   }
 
   private struct CollectionMembership {
@@ -131,12 +209,15 @@ package final class ProjectionObserverRegistry<Snapshot> {
   private var refreshedObservers: UInt64 = 0
   private var prunedObservers: UInt64 = 0
   private var compactionPassCount: UInt64 = 0
+  private var livenessSearches: UInt64 = 0
   private var staleObserverHints: Int = 0
   private var registrationCount: UInt64 = 0
-  /// Whether ``refresh(from:to:)`` is running, and the collections it has
-  /// classified so far.
+  /// Whether ``refresh(from:to:)`` is running, the collections it has
+  /// classified so far, and those first scoped during it, which it does not
+  /// classify.
   private var isClassifyingPass = false
   private var classifiedCollections: [AnyKeyPath] = []
+  private var collectionsFirstScopedDuringPass: [AnyKeyPath] = []
 
   package init(
     compactionDeadObserverThreshold: Int = projectionObserverCompactionDeadObserverThresholdDefault,
@@ -153,7 +234,8 @@ package final class ProjectionObserverRegistry<Snapshot> {
       evaluatedObservers: evaluatedObservers,
       refreshedObservers: refreshedObservers,
       prunedObservers: prunedObservers,
-      compactionPassCount: compactionPassCount
+      compactionPassCount: compactionPassCount,
+      livenessSearches: livenessSearches
     )
   }
 
@@ -170,7 +252,7 @@ package final class ProjectionObserverRegistry<Snapshot> {
     }
     let observerID = ObjectIdentifier(observer)
     removeObserver(observerID)
-    let weakObserver = WeakProjectionObserver(observer: observer)
+    let weakObserver = WeakProjectionObserver(observer)
 
     switch registration {
     case .alwaysRefresh:
@@ -202,6 +284,9 @@ package final class ProjectionObserverRegistry<Snapshot> {
       }
 
     case .collectionElement(let registration):
+      if isClassifyingPass, collectionBuckets[registration.collection] == nil {
+        collectionsFirstScopedDuringPass.append(registration.collection)
+      }
       // The first row's classification serves the whole bucket. That is
       // sound because the collection key path determines it: every row of
       // one collection compares the same collection the same way.
@@ -212,6 +297,11 @@ package final class ProjectionObserverRegistry<Snapshot> {
           prepareStructuralRefresh: registration.prepareStructuralRefresh
         )
       ].observersByElement[registration.elementID, default: [:]][observerID] = weakObserver
+      if let retirement = weakObserver.retirement,
+        collectionBuckets[registration.collection]?.sentinel?.isRetired ?? true
+      {
+        collectionBuckets[registration.collection]?.sentinel = retirement
+      }
       collectionMembershipByObserver[observerID] = .init(
         collection: registration.collection,
         elementID: registration.elementID
@@ -219,12 +309,11 @@ package final class ProjectionObserverRegistry<Snapshot> {
     }
   }
 
-  /// Removes an observer that is being deallocated.
+  /// Removes an observer.
   ///
-  /// Projections call this from their MainActor deinitializer so a bucket
-  /// never evaluates a dependency on behalf of an observer that no longer
-  /// exists. Lazily pruned weak entries remain the fallback for observers
-  /// without a deinitializer hook.
+  /// Projections do not call this when they are released: they retire
+  /// instead (see ``ProjectionRetirement``), and a pass prunes a bucket that
+  /// has no live observer left before it would evaluate the bucket.
   package func unregister(_ observerID: ObjectIdentifier) {
     removeObserver(observerID)
   }
@@ -243,37 +332,79 @@ package final class ProjectionObserverRegistry<Snapshot> {
     staleObserverHints = 0
   }
 
-  /// Whether a refresh pass is running that has not classified the change of
-  /// `collection` yet.
+  /// Whether a refresh pass is running that classifies the change of
+  /// `collection` and has not done so yet.
   ///
   /// Observer callbacks run during the pass, after the owner's state already
   /// holds `newSnapshot`. A collection scoped from such a callback before its
   /// classification indexes a collection that the pass has yet to compare
-  /// with the one in `oldSnapshot`.
+  /// with the one in `oldSnapshot`. A pass classifies only the collections
+  /// that had rows when it began; one first scoped during the pass is never
+  /// compared with `oldSnapshot`, so its rows index the collection that the
+  /// next pass compares from.
   package func isAwaitingClassification(of collection: AnyKeyPath) -> Bool {
-    isClassifyingPass && !classifiedCollections.contains(collection)
+    // Without a bucket yet, the collection is first scoped now.
+    isClassifyingPass && collectionBuckets[collection] != nil
+      && !classifiedCollections.contains(collection)
+      && !collectionsFirstScopedDuringPass.contains(collection)
   }
 
   package func refresh(from oldSnapshot: Snapshot, to newSnapshot: Snapshot) {
     refreshPassCount &+= 1
     guard !alwaysObservers.isEmpty || !dependencyBuckets.isEmpty || !collectionBuckets.isEmpty
     else { return }
-    let enclosingPassClassifications = isClassifyingPass ? classifiedCollections : nil
+    // The pass compares `oldSnapshot` with `newSnapshot` only under the
+    // dependency keys and collections registered when it began, read from
+    // these copies. A projection that a callback of this pass creates already
+    // shows `newSnapshot`, and its key path may not be valid for
+    // `oldSnapshot` — an element the reduction appended, an optional it set —
+    // so the pass never evaluates a key that only such a projection brings:
+    // one under a new key is first compared by the next pass. One that joins
+    // a key registered before is collected from the current storage with the
+    // projections already there when that key changed, and refreshed with
+    // them. The copies also keep the weak references the pass loads apart
+    // from the storage it mutates.
+    let passDependencyBuckets = dependencyBuckets
+    let passCollectionBuckets = collectionBuckets
+    let enclosingPass =
+      isClassifyingPass ? (classifiedCollections, collectionsFirstScopedDuringPass) : nil
     isClassifyingPass = true
     classifiedCollections.removeAll(keepingCapacity: true)
+    collectionsFirstScopedDuringPass.removeAll(keepingCapacity: true)
     defer {
-      if let enclosingPassClassifications {
-        classifiedCollections = enclosingPassClassifications
+      if let enclosingPass {
+        (classifiedCollections, collectionsFirstScopedDuringPass) = enclosingPass
       } else {
         isClassifyingPass = false
         classifiedCollections.removeAll(keepingCapacity: true)
+        collectionsFirstScopedDuringPass.removeAll(keepingCapacity: true)
       }
     }
     staleObserverHints &+= refreshAlwaysObservers()
 
     var firstChangedDependencyKey: ProjectionDependencyKey?
     var multipleChangedDependencyKeys: [ProjectionDependencyKey]?
-    for (dependencyKey, bucket) in dependencyBuckets {
+    var releasedDependencyKeys: [ProjectionDependencyKey] = []
+    var replacedSentinels: [(ProjectionDependencyKey, ObjectIdentifier, ProjectionRetirement)] = []
+    for (dependencyKey, bucket) in passDependencyBuckets {
+      // A predicate reads the state through key paths that only the bucket's
+      // observers vouch for; once none of them is live, the key paths may no
+      // longer be valid for the new state (an array subscript whose element
+      // the reducer removed). Never evaluate it on their behalf. The sentinel
+      // answers for the bucket in one load; only when it retired does the
+      // pass look for another live observer.
+      if !Self.isLive(bucket.sentinel) {
+        livenessSearches &+= 1
+        switch Self.searchLiveObserver(in: bucket.observers) {
+        case .none:
+          releasedDependencyKeys.append(dependencyKey)
+          continue
+        case .live(_, let observerID, let retirement):
+          if let retirement {
+            replacedSentinels.append((dependencyKey, observerID, retirement))
+          }
+        }
+      }
       guard bucket.hasChanged(oldSnapshot, newSnapshot) else { continue }
 
       if let firstChangedDependencyKey {
@@ -284,6 +415,14 @@ package final class ProjectionObserverRegistry<Snapshot> {
       } else {
         firstChangedDependencyKey = dependencyKey
       }
+    }
+
+    for (dependencyKey, observerID, retirement) in replacedSentinels
+    where dependencyBuckets[dependencyKey]?.observers[observerID]?.retirement === retirement {
+      dependencyBuckets[dependencyKey]?.sentinel = retirement
+    }
+    if !releasedDependencyKeys.isEmpty {
+      staleObserverHints &+= removeReleasedDependencyBuckets(releasedDependencyKeys)
     }
 
     if let multipleChangedDependencyKeys {
@@ -300,8 +439,8 @@ package final class ProjectionObserverRegistry<Snapshot> {
       refresh(pendingObserverArray: pendingDependencyObservers)
     }
 
-    if !collectionBuckets.isEmpty {
-      refreshCollectionBuckets(from: oldSnapshot, to: newSnapshot)
+    if !passCollectionBuckets.isEmpty {
+      refreshCollectionBuckets(passCollectionBuckets, from: oldSnapshot, to: newSnapshot)
     }
 
     compactIfNeeded()
@@ -312,8 +451,34 @@ package final class ProjectionObserverRegistry<Snapshot> {
   /// A value change inside a row refreshes that row only. A structural
   /// change lets the rows resolve their new positions once, together, and
   /// then refreshes the rows whose element changed or was removed.
-  private func refreshCollectionBuckets(from oldSnapshot: Snapshot, to newSnapshot: Snapshot) {
-    for (collection, bucket) in collectionBuckets {
+  private func refreshCollectionBuckets(
+    _ passCollectionBuckets: [AnyKeyPath: CollectionBucket],
+    from oldSnapshot: Snapshot,
+    to newSnapshot: Snapshot
+  ) {
+    // The collections that had rows when the pass began, from the copy taken
+    // then. Its retirement marks and weak references follow the rows, so a
+    // row that a callback of an earlier collection released is seen as gone.
+    for (collection, bucket) in passCollectionBuckets {
+      // As for a dependency bucket, the classification reads the collection
+      // key path, which only live rows vouch for.
+      if !Self.isLive(bucket.sentinel) {
+        livenessSearches &+= 1
+        switch Self.searchLiveRow(in: bucket.observersByElement) {
+        case .none:
+          staleObserverHints &+= removeReleasedCollectionBucket(collection)
+          // Nothing of this collection is left to classify in this pass.
+          classifiedCollections.append(collection)
+          continue
+        case .live(let elementID, let observerID, let retirement):
+          if let retirement, let elementID,
+            collectionBuckets[collection]?.observersByElement[elementID]?[observerID]?
+              .retirement === retirement
+          {
+            collectionBuckets[collection]?.sentinel = retirement
+          }
+        }
+      }
       let pendingObservers: ContiguousArray<any ProjectionObserver>
       switch bucket.change(oldSnapshot, newSnapshot) {
       case .none:
@@ -338,6 +503,88 @@ package final class ProjectionObserverRegistry<Snapshot> {
     }
   }
 
+  private static func isLive(_ sentinel: ProjectionRetirement?) -> Bool {
+    guard let sentinel else { return false }
+    return !sentinel.isRetired
+  }
+
+  /// Looks for an observer that may still need a refresh.
+  ///
+  /// `observers` must be a copy, never the registry storage itself: an
+  /// observer without a retirement mark is checked through its weak
+  /// reference, which makes a strong one, and releasing that can run the
+  /// observer's deinitializer.
+  private static func searchLiveObserver(
+    in observers: [ObjectIdentifier: WeakProjectionObserver],
+    elementID: AnyHashable? = nil
+  ) -> LiveObserverSearch {
+    for (observerID, box) in observers where box.isLive {
+      return .live(elementID: elementID, observerID: observerID, box.retirement)
+    }
+    return .none
+  }
+
+  /// ``searchLiveObserver(in:elementID:)`` over the rows of a collection.
+  private static func searchLiveRow(
+    in observersByElement: [AnyHashable: [ObjectIdentifier: WeakProjectionObserver]]
+  ) -> LiveObserverSearch {
+    for (elementID, observers) in observersByElement {
+      let search = searchLiveObserver(in: observers, elementID: elementID)
+      if case .live = search { return search }
+    }
+    return .none
+  }
+
+  private static func hasLiveObserver(_ bucket: DependencyBucket) -> Bool {
+    if isLive(bucket.sentinel) { return true }
+    if case .live = searchLiveObserver(in: bucket.observers) { return true }
+    return false
+  }
+
+  private static func hasLiveRow(_ bucket: CollectionBucket) -> Bool {
+    if isLive(bucket.sentinel) { return true }
+    if case .live = searchLiveRow(in: bucket.observersByElement) { return true }
+    return false
+  }
+
+  /// Removes the dependency buckets among `dependencyKeys` that still have no
+  /// live observer, and returns how many observer entries that pruned.
+  private func removeReleasedDependencyBuckets(
+    _ dependencyKeys: [ProjectionDependencyKey]
+  ) -> Int {
+    var prunedCount = 0
+    for dependencyKey in dependencyKeys {
+      // Read the storage again: a callback of this pass can have registered
+      // an observer in the bucket since the pass copied it.
+      guard let bucket = dependencyBuckets[dependencyKey], !Self.hasLiveObserver(bucket)
+      else { continue }
+      dependencyBuckets.removeValue(forKey: dependencyKey)
+      for observerID in bucket.observers.keys {
+        forgetDependencyKey(dependencyKey, for: observerID)
+      }
+      prunedCount += bucket.observers.count
+    }
+    prunedObservers &+= UInt64(prunedCount)
+    return prunedCount
+  }
+
+  /// Removes a collection bucket that still has no live row, and returns how
+  /// many row entries that pruned.
+  private func removeReleasedCollectionBucket(_ collection: AnyKeyPath) -> Int {
+    guard let bucket = collectionBuckets[collection], !Self.hasLiveRow(bucket)
+    else { return 0 }
+    collectionBuckets.removeValue(forKey: collection)
+    var prunedCount = 0
+    for observers in bucket.observersByElement.values {
+      for observerID in observers.keys {
+        collectionMembershipByObserver.removeValue(forKey: observerID)
+        prunedCount += 1
+      }
+    }
+    prunedObservers &+= UInt64(prunedCount)
+    return prunedCount
+  }
+
   /// Strong references to the live rows of a collection, for the given
   /// elements or for all of them, pruning rows that were released.
   private func collectCollectionObservers(
@@ -351,7 +598,7 @@ package final class ProjectionObserverRegistry<Snapshot> {
     func collect(_ elementID: AnyHashable) {
       guard let observers = bucket.observersByElement[elementID] else { return }
       for (observerID, box) in observers {
-        if let observer = box.observer {
+        if let observer = box.liveObserver {
           pendingObservers.append(observer)
         } else {
           staleObservers.append((elementID, observerID))
@@ -371,8 +618,13 @@ package final class ProjectionObserverRegistry<Snapshot> {
 
     guard !staleObservers.isEmpty else { return pendingObservers }
     for stale in staleObservers {
-      guard bucket.observersByElement[stale.elementID]?.removeValue(forKey: stale.observerID) != nil
+      guard
+        let removed = bucket.observersByElement[stale.elementID]?
+          .removeValue(forKey: stale.observerID)
       else { continue }
+      if let retirement = removed.retirement, bucket.sentinel === retirement {
+        bucket.sentinel = nil
+      }
       if bucket.observersByElement[stale.elementID]?.isEmpty == true {
         bucket.observersByElement.removeValue(forKey: stale.elementID)
       }
@@ -403,12 +655,24 @@ package final class ProjectionObserverRegistry<Snapshot> {
     staleObserverHints = 0
   }
 
+  /// The observers the registry still serves: a retired one is not counted,
+  /// although its entry stays until a pass or maintenance prunes it.
   private var registeredObserverCount: Int {
-    var ids = Set(alwaysObservers.keys)
-    for bucket in dependencyBuckets.values {
-      ids.formUnion(bucket.observers.keys)
+    var ids = Set<ObjectIdentifier>()
+    func insert(_ observers: [ObjectIdentifier: WeakProjectionObserver]) {
+      for (observerID, box) in observers where box.retirement?.isRetired != true {
+        ids.insert(observerID)
+      }
     }
-    ids.formUnion(collectionMembershipByObserver.keys)
+    insert(alwaysObservers)
+    for bucket in dependencyBuckets.values {
+      insert(bucket.observers)
+    }
+    for bucket in collectionBuckets.values {
+      for observers in bucket.observersByElement.values {
+        insert(observers)
+      }
+    }
     return ids.count
   }
 
@@ -416,8 +680,8 @@ package final class ProjectionObserverRegistry<Snapshot> {
   ///
   /// Storage is never accessed while a callback runs or while a strong
   /// observer reference is released: a callback may register another
-  /// projection, and releasing the last reference runs a deinitializer that
-  /// unregisters. Either would overlap an in-progress access to the storage.
+  /// projection, and releasing the last reference runs the observer's
+  /// deinitializer. Either would overlap an in-progress access to the storage.
   @discardableResult
   private func refreshAlwaysObservers() -> Int {
     guard !alwaysObservers.isEmpty else { return 0 }
@@ -427,7 +691,7 @@ package final class ProjectionObserverRegistry<Snapshot> {
       let snapshot = alwaysObservers
       liveObservers.reserveCapacity(snapshot.count)
       for (observerID, box) in snapshot {
-        if let observer = box.observer {
+        if let observer = box.liveObserver {
           liveObservers.append(observer)
         } else {
           staleObserverIDs.append(observerID)
@@ -444,7 +708,7 @@ package final class ProjectionObserverRegistry<Snapshot> {
 
     for observerID in staleObserverIDs {
       // A callback can register a new object at a recycled address.
-      guard let box = alwaysObservers[observerID], box.observer == nil else { continue }
+      guard let box = alwaysObservers[observerID], box.liveObserver == nil else { continue }
       alwaysObservers.removeValue(forKey: observerID)
       prunedObservers &+= 1
     }
@@ -482,7 +746,7 @@ package final class ProjectionObserverRegistry<Snapshot> {
     var staleObserverIDs: [ObjectIdentifier]?
 
     for (observerID, box) in bucket.observers {
-      guard let observer = box.observer else {
+      guard let observer = box.liveObserver else {
         if staleObserverIDs == nil {
           staleObserverIDs = []
         }
@@ -495,7 +759,10 @@ package final class ProjectionObserverRegistry<Snapshot> {
     guard let staleObserverIDs else { return (pendingObservers, 0) }
 
     for observerID in staleObserverIDs {
-      bucket.observers.removeValue(forKey: observerID)
+      let removed = bucket.observers.removeValue(forKey: observerID)
+      if let retirement = removed?.retirement, bucket.sentinel === retirement {
+        bucket.sentinel = nil
+      }
       forgetDependencyKey(dependencyKey, for: observerID)
     }
     prunedObservers &+= UInt64(staleObserverIDs.count)
@@ -521,7 +788,7 @@ package final class ProjectionObserverRegistry<Snapshot> {
     for dependencyKey in dependencyKeys {
       guard let bucket = dependencyBuckets[dependencyKey] else { continue }
       for (observerID, box) in bucket.observers {
-        guard let observer = box.observer else {
+        guard let observer = box.liveObserver else {
           staleObserversByDependency[dependencyKey, default: []].append(observerID)
           continue
         }
@@ -542,11 +809,17 @@ package final class ProjectionObserverRegistry<Snapshot> {
     alwaysObservers.removeValue(forKey: observerID)
 
     if let membership = collectionMembershipByObserver.removeValue(forKey: observerID) {
-      // In place, for the same reason as the dependency buckets below.
+      // In place, for the same reason as the dependency buckets below. A
+      // sentinel never answers for an observer that left its bucket.
       let collection = membership.collection
       let elementID = membership.elementID
-      collectionBuckets[collection]?.observersByElement[elementID]?
+      let removed = collectionBuckets[collection]?.observersByElement[elementID]?
         .removeValue(forKey: observerID)
+      if let retirement = removed?.retirement,
+        collectionBuckets[collection]?.sentinel === retirement
+      {
+        collectionBuckets[collection]?.sentinel = nil
+      }
       if collectionBuckets[collection]?.observersByElement[elementID]?.isEmpty == true {
         collectionBuckets[collection]?.observersByElement.removeValue(forKey: elementID)
       }
@@ -561,8 +834,13 @@ package final class ProjectionObserverRegistry<Snapshot> {
     for dependencyKey in dependencyKeys {
       // Mutate the bucket where it is stored. Copying it out first makes its
       // observer table shared, so removing one observer would copy the whole
-      // table: releasing N selections of one dependency would cost O(N²).
-      dependencyBuckets[dependencyKey]?.observers.removeValue(forKey: observerID)
+      // table: removing N observers of one dependency would cost O(N²).
+      let removed = dependencyBuckets[dependencyKey]?.observers.removeValue(forKey: observerID)
+      if let retirement = removed?.retirement,
+        dependencyBuckets[dependencyKey]?.sentinel === retirement
+      {
+        dependencyBuckets[dependencyKey]?.sentinel = nil
+      }
       if dependencyBuckets[dependencyKey]?.observers.isEmpty == true {
         dependencyBuckets.removeValue(forKey: dependencyKey)
       }
@@ -585,7 +863,10 @@ package final class ProjectionObserverRegistry<Snapshot> {
     guard var bucket = dependencyBuckets[dependencyKey] else { return }
 
     for observerID in observerIDs {
-      if bucket.observers.removeValue(forKey: observerID) != nil {
+      if let removed = bucket.observers.removeValue(forKey: observerID) {
+        if let retirement = removed.retirement, bucket.sentinel === retirement {
+          bucket.sentinel = nil
+        }
         prunedObservers &+= 1
         forgetDependencyKey(dependencyKey, for: observerID)
       }
@@ -614,6 +895,11 @@ package final class ProjectionObserverRegistry<Snapshot> {
       dependencyKey,
       default: DependencyBucket(observers: [:], hasChanged: hasChanged)
     ].observers[observerID] = weakObserver
+    if let retirement = weakObserver.retirement,
+      dependencyBuckets[dependencyKey]?.sentinel?.isRetired ?? true
+    {
+      dependencyBuckets[dependencyKey]?.sentinel = retirement
+    }
     dependencyKeysByObserver[observerID, default: []].append(dependencyKey)
   }
 
@@ -636,9 +922,14 @@ package final class ProjectionObserverRegistry<Snapshot> {
       if liveObservers.isEmpty {
         dependencyBuckets.removeValue(forKey: dependencyKey)
       } else {
+        // The sentinel stays only while its observer does.
+        let sentinel = bucket.sentinel.flatMap { sentinel in
+          liveObservers.values.contains { $0.retirement === sentinel } ? sentinel : nil
+        }
         dependencyBuckets[dependencyKey] = DependencyBucket(
           observers: liveObservers,
-          hasChanged: bucket.hasChanged
+          hasChanged: bucket.hasChanged,
+          sentinel: sentinel
         )
       }
     }
@@ -651,15 +942,15 @@ package final class ProjectionObserverRegistry<Snapshot> {
     staleObserverHints = 0
   }
 
-  /// Returns the live subset of a detached observer snapshot. The snapshot is
-  /// a value copy, so no registry storage is accessed while weak references
-  /// are loaded.
+  /// Returns the live subset of a detached observer snapshot: without the
+  /// observers that were released or retired. The snapshot is a value copy,
+  /// so no registry storage is accessed while weak references are loaded.
   private func compacted(
     _ observers: [ObjectIdentifier: WeakProjectionObserver],
     dependencyKey: ProjectionDependencyKey?
   ) -> [ObjectIdentifier: WeakProjectionObserver] {
     var liveObservers = observers
-    for (observerID, box) in observers where box.observer == nil {
+    for (observerID, box) in observers where box.liveObserver == nil {
       liveObservers.removeValue(forKey: observerID)
       prunedObservers &+= 1
       if let dependencyKey {

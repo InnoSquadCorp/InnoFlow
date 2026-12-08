@@ -81,7 +81,9 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   variable. An explicit `TestStore(effectTimeout:)` above one day is clamped
   the same way; in 6.0.x an extreme value such as `.seconds(Int64.max)`
   trapped at the first wait.
-- `@InnoFlow` accepts a feature that states `Reducer` conformance itself.
+- `@InnoFlow` accepts a feature that states `Reducer` conformance itself. A
+  feature whose module sees another top-level `Reducer`, which 6.0.x could
+  not compile, declares `struct Feature: InnoFlow.Reducer`.
 - `Action` path synthesis follows the declaration site like `Output`: cases
   inside `#if`, cases carrying `@available`, and payloads written
   `_ name: Payload` synthesize paths; a case that is unavailable everywhere
@@ -125,10 +127,10 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   to seven it replaced) instead of firing nothing, and keeps its timer. A
   request an ID cancellation removed
   no longer holds its dispatch, which finishes once its own work is done; a
-  request removed through its dispatch while an interpreter frame awaits it,
-  and a leading opener another request superseded as owner, still wait for
-  the window to end, as in 6.0.x. Before, an ID cancellation always
-  reset the window, and the outcome of a dispatch cancellation depended on
+  leading opener another request superseded as owner, and a request past the
+  bound, still hold their dispatches until the window ends, as in 6.0.x, and
+  a window now ends when its timer fires (see Fixed). Before, an ID
+  cancellation always reset the window, and the outcome of a dispatch cancellation depended on
   whether the cancelled dispatch's effect had been interpreted yet. In a
   `TestStore`, as in a `Store`, only the IDs of the request the window fires
   can stop the work it fires; cancelling an ID that only a cancelled newer
@@ -224,7 +226,10 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   of every row on any change, and rows resolve their positions once per
   structural change instead of each scanning the collection, also when an
   observation callback scopes the collection again during the refresh pass.
-  On the local
+  A pass classifies only the collections that had rows when it began: a
+  collection that a callback scopes for the first time during the pass is
+  first compared by the next pass, so its key path is never evaluated for a
+  state from before it was scoped. On the local
   benchmark with 1,000 retained rows, one row update dropped from 4.0 ms to
   0.06 ms and a structural change from 297 ms to about 1 ms. Elements whose
   stored bytes are identical are treated as unchanged without calling `==`.
@@ -362,16 +367,21 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   `IdentifiedArray` replacements.
 - Stop retaining key-path selections for the owner's whole lifetime. The owner
   now keeps a key-path selection from a tracked read until its notification
-  (plus one more), releases selections that are never read, and removes a
-  released selection from its dependency bucket immediately. A selection
+  (plus one more), releases selections that are never read, and stops
+  evaluating a released selection: the selection retires in its
+  deinitializer, on the thread that releases it, and no refresh pass that
+  begins afterwards evaluates it (passes that run between a release on
+  another thread and that deinitializer still can). The owner prunes its
+  entry later: in a pass that finds no live observer left in its bucket or
+  in which that bucket's dependency changed, in a compaction, or when the
+  owner deactivates or is released. A selection
   that was never read costs nothing after it is dropped; one that was read is
   released after two further value changes. Reading `isAlive` observes the
   owner's liveness and never keeps a selection alive; its reader is notified
   when its owner — the store, or a scope — is deactivated, even after the
   selection was released. A selection whose `ScopedStore` was released first
-  turns dead without a notification, as in 6.0.x. Releasing a selection removes it from its
-  dependency bucket in place, so releasing many selections of one dependency
-  stays linear.
+  turns dead without a notification, as in 6.0.x. Releasing many
+  selections of one dependency stays linear.
 - Selecting on a `ScopedStore` whose collection element was removed, or whose
   parent store was released, returns a new selection that is not alive —
   `optionalValue` is `nil` and `requireAlive()` traps — instead of the cached,
@@ -388,7 +398,11 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   reader stopped updating once the holder released the selection.
 - Never access projection registry storage while an observer callback runs.
   An always-refresh observer that registered another observer during a pass
-  trapped with an exclusivity violation.
+  trapped with an exclusivity violation. A pass compares only under the keys
+  registered when it began, so a projection that such a callback creates is
+  never compared with a state from before it was created: under a new key
+  it is first compared by the next pass, and under a key registered before
+  it can be refreshed with the projections the key already had.
 - Report `TestStore` deinitialization diagnostics under Swift Testing. The
   isolated deinitializer cannot see `Test.current`, so an omitted `finish()`
   fell through to XCTest and was silently dropped.
@@ -446,18 +460,97 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   finishes right after, and `FlowTask.isFinished`, `FlowTask.finish()` and
   a captured output stream report the completion only then. A `Store`
   without diagnostics records no cancellation and is unchanged.
+- A throttle window no longer discards its trailing request when a request
+  reads the clock after the window's deadline but before the window's timer,
+  which can wake late, has fired. The window ends when its timer fires: such
+  a request joins the window — as its newest trailing request, or dropped as
+  an in-window leading-only request — and the timer fires the newest trailing
+  request that can still proceed. Before, the late request opened a new
+  window, stopped the timer without firing the pending request, and recorded
+  a `throttledOrDebouncedCancellation` drop against the window opener's
+  dispatch (also in 6.0.x). A window past its deadline with nothing left to
+  fire is still replaced by the next request, now without a drop record.
+- A dispatch whose request a throttle window holds no longer waits for work
+  the window fires on behalf of another request merely because the window
+  held it: when the window fires, every request's hold ends, and the fired
+  request's dispatch then waits for the walk of its own effect, which
+  cancelling that dispatch now stops. Before, when any request in the window
+  was awaited, every dispatch the window held — a leading opener, a
+  superseded trailing request — waited until the fired work returned; and
+  cancelling the fired request's dispatch did not stop that walk, so when it
+  awaited a throttle inside the fired effect, the window and every frame
+  awaiting it stayed open until that inner window's timer fired or the work
+  it fired for another request returned (both also in 6.0.x). The fired
+  request's `FlowTask` now finishes once that walk has returned, no longer
+  within `cancel()`. Work after an
+  awaited trailing request, such as the next step of a `concatenate`, still
+  waits for the fired work, also another request's, and keeps its own
+  dispatch waiting, but stops waiting when its dispatch is cancelled, so a
+  cancelled dispatch finishes once its own work returns. Such steps of
+  several requests now continue in the order the window took the requests,
+  in a `Store` and a `TestStore` alike, instead of an arbitrary order.
+- `@InnoFlow` compares names by meaning: a backticked `phaseManaged:` or
+  `strictPhaseTotality:` label, a backticked `@BindableField` setter case or
+  field, `` @available(*, `unavailable`) `` and backticked identifiers in
+  `#if` conditions behave like their plain spellings; a payload label
+  `` `_` `` is spelled in generated paths. Before, a backticked
+  `phaseManaged: true` left the phase map unapplied without a macro
+  diagnostic (also in 6.0.x); only the compiler warned that the label need
+  not be escaped.
+- A `//` comment inside a multi-line `#if` condition no longer makes a
+  generated path condition unparsable (`Action` and `Output`).
+- Paths 6.0.x did not synthesize are left out where they would break a
+  declaration 6.0.x compiled: when the name is taken in the enum (`Action`),
+  when the case carries language-mode availability or `obsoleted:`, or when
+  a payload is `@autoclosure`. A static property, a static function without
+  parameters, a nested type or a type alias with the path's name declared
+  in an extension is invisible to the macro, so it conflicts with such a
+  path (see Notes).
+- A static property bound in a tuple pattern, `static let (childCasePath,
+  other) = …`, counts as a manual path and as a declared member. 6.0.x did
+  not read the pattern, so the path it synthesized redeclared such a
+  property.
+- Generated code names the runtime types it uses through the module
+  selector `InnoFlowCore::` (`InnoFlowCore::CasePath`,
+  `InnoFlowCore::CollectionActionPath`, `InnoFlowCore::EffectTask`,
+  `InnoFlowCore::ReducerEffect`), so a type of the same name visible from
+  the feature no longer captures it, and a declaration named `InnoFlowCore`
+  does not affect it.
+- The `@InnoFlow(phaseManaged:)` DocC example declares payloads so its
+  `loadedCasePath`/`failedCasePath` exist.
+- Stop evaluating the key path of a released projection. In 6.0.x a
+  released scope or selection stayed registered until the store pruned
+  its entry — in the first pass in which its value changed, after
+  evaluating it, or in a compaction — and every refresh pass evaluated
+  its key path until then, so an `Array` subscript whose element the
+  reducer had removed trapped. A projection now retires from its
+  deinitializer, on the thread that releases it, and when it deactivates,
+  and a refresh pass evaluates a bucket only while one of its observers
+  is not retired, so no pass that begins after a projection retired
+  evaluates its key path; passes that run between a release on another
+  thread and that deinitializer still can. A row a caller still holds
+  after its element was removed therefore no longer keeps its
+  collection's key path evaluated either.
 
 ### Notes
 
-- `SelectedStore.deinit` carries the `@_optimize(none)` workaround for
-  swiftlang/swift#88173, like the store deinitializers; see
-  `docs/SWIFT_TOOLCHAIN_TRACKING.md`.
+- A collection scope's key path is read while a row scoped from it has
+  not retired — a row retires when its deinitializer runs, on the thread
+  that released it, or when the removal of its element deactivates it;
+  the store retains the active family's rows until their elements are
+  removed — and the key paths enclosing an open optional child are read
+  after every action. Both must stay valid for every such state, starting
+  with the one the projection was created from; a positional subscript of
+  a removable element traps. See docs/OPTIONAL_CHILD_LIFETIME.md and
+  docs/SWIFTUI_DX_6_0.md.
 - Because cancellation is delivered synchronously, a task-cancellation
   handler inside an effect operation can now run on the main thread during
   `send`, `cancelEffects` or `Store.deinit`. A handler that blocks on work the
   main thread is waiting to do deadlocks.
-- A manual case path declared in an *extension* next to a newly synthesized
-  shape (`_ name: Payload`, or a case inside `#if`) redeclares the generated
+- A manual case path, another static property, a static function without
+  parameters, a nested type or a type alias declared in an *extension* with
+  a generated path's name, next to a newly synthesized shape
+  (`_ name: Payload`, or a case inside `#if`), redeclares the generated
   member. See `MIGRATION.md`.
 
 ## [6.0.2] - 2026-10-07

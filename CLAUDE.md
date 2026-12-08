@@ -220,8 +220,9 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     captured inputs and is weakly cached. A key-path-only selection keeps one
     identity while it is referenced, and its owner retains it from a read
     until that read's notification plus one more; a selection that is never
-    read, or goes unread across two notifications, is released and its key
-    path is no longer evaluated. A liveness read (`isAlive`) observes the
+    read, or goes unread across two notifications, is released and, once it
+    retires (contract 21), its key path is no longer evaluated. A liveness
+    read (`isAlive`) observes the
     owner's liveness — the parent `Store`'s release, or the `ScopedStore`'s
     deactivation — and does not retain the selection; its reader is notified
     when the owner is deactivated, even after the selection was released. A
@@ -268,9 +269,30 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     but it never drops a strong reference it loaded.
 21. A projection dependency key determines its change predicate. Key-path
     selections and single scopes compare values; collection scopes compare
-    element identity in their own registry storage. Registry storage is never
-    accessed while an observer callback runs or an observer reference is
-    released.
+    element identity in their own registry storage. A refresh pass compares
+    the states before and after an action only under the dependency keys and
+    collections registered when it began: a projection that an observer
+    callback creates during the pass under a new key is first compared by
+    the next pass, and one under a key registered before can be refreshed in
+    that pass with the projections the key already had. A projection retires
+    when it deactivates and when its deinitializer runs, on the thread that
+    released its last reference, right after that release. A pass
+    evaluates a bucket's predicate only while an observer of the bucket is
+    not retired and prunes the bucket otherwise, so no pass that begins
+    after a projection retired evaluates its key path on its behalf: after
+    a release on the MainActor no later pass does, while a release on
+    another thread whose deinitializer has not yet run can let the passes
+    that run meanwhile evaluate it, also for states reached after the
+    release.
+    Releasing a single scope notifies no one; the selections it retained
+    after a read are released with it. A single scope's key path is read
+    from the state the scope was created from until the scope retires, and
+    a collection key path while a row scoped from it has not retired — a
+    row retires when its deinitializer runs or the removal of its element
+    deactivates it — while the store retains the rows of the active family
+    until their elements are removed or the signature changes; those key
+    paths must stay valid for every such state. Registry storage is never accessed while an
+    observer callback runs or an observer reference is released.
 22. A collection scope refreshes only the rows a change can affect: the
     changed element's row for a value change, the changed or removed
     elements' rows for a structural change, and none when the collection
@@ -322,9 +344,12 @@ that inventory: `ReducerCancellationAcceptanceTests`,
 `CollectionProjectionRefreshTests`, `EffectCancellationScopeTests`,
 `ManualTestClockDeadlineTests`, `ClockStepDeadlineTests`,
 `TestStoreOwnerFrameworkReportingTests`,
-`StoreRootInterpreterHandoffTests` (contract 23) and
+`StoreRootInterpreterHandoffTests` (contract 23),
 `StoreRootTurnCancellationTests` with `FlowTaskUnstartedActivityTests`
-(contracts 8 and 13 for a walk waiting for its turn). Run
+(contracts 8 and 13 for a walk waiting for its turn),
+`ThrottleWindowEndTests` with `TestStoreThrottleWindowTests` (the end of a
+throttle window, "Runtime completion and result mapping") and
+`ProjectionReleaseEvaluationTests` (contract 21 for released projections). Run
 targeted local tests when changing them; the full release/runtime matrix
 remains CI-only.
 
@@ -450,7 +475,7 @@ honors exhaustivity and one total deadline; cancellation is not a test timeout.
 
 ### CasePath auto-synthesis
 
-Macro identifier comparison uses logical names, independent of optional backticks. Generated members preserve raw identifier spelling (with source escaping), strip exactly one leading underscore, and never replace spaces or punctuation. Phase totality and collision/manual-path checks use the same logical identity. Actual compiler consumers and negative diagnostics enforce this contract.
+Macro identifier comparison uses logical names, independent of optional backticks: type, case and member names, argument labels such as `` `phaseManaged`: ``, payload labels, availability domains and kinds such as `` `unavailable` ``, and compilation-condition identifiers. Generated members preserve raw identifier spelling (with source escaping), strip exactly one leading underscore, and never replace spaces or punctuation; `` `_` `` is a label, not the wildcard. Phase totality and collision/manual-path checks use the same logical identity. The `@BindableField` setter warning, the direct `BindableProperty` warning and the optional-payload warning keep matching the spellings 6.0.x matched, because another spelling would add a warning. Actual compiler consumers and negative diagnostics enforce this contract.
 
 `@InnoFlow` auto-generates CasePath for standard patterns:
 - `case child(ChildAction)` → `Action.childCasePath`
@@ -461,20 +486,54 @@ Macro identifier comparison uses logical names, independent of optional backtick
 `Action` and `Output` helper declarations share one traversal: both copy the
 case's availability attributes (on one line, without comments or `renamed:`,
 with every string literal kept exactly), skip a case that is unavailable everywhere, and are emitted inside the same
-recursively mirrored `#if` / `#elseif` / `#else` structure. A canonical static
-path declared in the enum body takes precedence over synthesis for every shape
-of both enums; in a narrower condition than its case it leaves the helper
-synthesized under the complement. Helpers with one name diagnose when their
-cases can be active together. Cases that redeclare each other (same name and
-argument labels, or a payload-free case of that name) never can, so each keeps
-its helper inside its own clause. A payload written `_ name: Payload` has no
-argument label and synthesizes like an unlabeled payload in both enums. A case
-made unavailable by `obsoleted:` needs `@InnoFlowCasePathIgnored`. The condition
-model treats `os(xrOS)`/`os(visionOS)` and `targetEnvironment(macabi)`/
-`targetEnvironment(macCatalyst)` as one value each. Within 6.x the macro emits
-no warning for a declaration that 6.0.x accepted without one: an unsupported
-`Action` shape inside `#if` is skipped silently, and a `_ name: T?` payload is
-synthesized without the optional-payload warning.
+recursively mirrored `#if` / `#elseif` / `#else` structure. Every condition the
+macro generates, a mirrored directive or an exclusion, is built from the
+condition's syntax on one line without comments; comments, whitespace and
+optional backticks never change a condition. A canonical static path declared in the enum body, whatever pattern binds
+its name, takes precedence over synthesis for every shape of both enums; in
+a narrower condition than its case it leaves the helper synthesized under
+the complement. Generated code names the runtime types it uses through the
+module selector `InnoFlowCore::` (`InnoFlowCore::CasePath`,
+`InnoFlowCore::CollectionActionPath`, `InnoFlowCore::EffectTask`,
+`InnoFlowCore::ReducerEffect`), so no declaration visible from the feature
+captures it: neither a type of the same name nor a declaration named
+`InnoFlowCore`. The conformance the macro adds keeps the compiler's spelling
+`Reducer`: a feature whose module sees another top-level `Reducer` states
+`: InnoFlow.Reducer` itself, because Swift 6.3 accepts a generated
+`InnoFlowCore::Reducer` as the macro's conformance without making the
+feature conform to the runtime protocol. Helpers with one name diagnose when
+their cases can be active together, and a helper diagnoses a case, static
+member, nested type or type alias of the enum that takes its name (an
+instance member neither collides nor replaces it), with two exceptions that
+keep 6.0.x behavior: the helper of an `Action` shape 6.0.x synthesized counts only
+members declared directly in the enum body (a member inside `#if` that really
+conflicts is reported by the compiler in that configuration), and a helper
+6.0.x did not synthesize, an `Action` case inside `#if` or written
+`(_ name: Payload)`, is left out where its name is taken by such a member, by
+a helper of a shape 6.0.x synthesized, or by a helper emitted before it. Cases
+that redeclare each other (same name and argument labels, or a payload-free
+case of that name) never can, so each keeps its helper inside its own clause.
+A payload written `_ name: Payload` has no argument label and synthesizes like
+an unlabeled payload in both enums. A helper 6.0.x did not synthesize (the two
+`Action` shapes above, an `Output` case with a `_ name:` payload) is also
+skipped when its case carries language-mode availability (`swift`,
+`_PackageDescription` with `introduced:`, a version or `unavailable`) or
+`obsoleted:`, or an `@autoclosure` payload. For the shapes 6.0.x synthesized,
+a case such availability makes unavailable needs `@InnoFlowCasePathIgnored`.
+The condition model treats `os(xrOS)`/`os(visionOS)`,
+`targetEnvironment(macabi)`/`targetEnvironment(macCatalyst)`, and spellings
+that differ only in backticks or comments as one value each. Within 6.x the
+macro emits no warning for a declaration that 6.0.x accepted without one, and
+adds no error to a declaration 6.0.x compiled in every configuration: an
+unsupported `Action` shape inside `#if` is skipped silently, a `_ name: T?`
+payload is synthesized without the optional-payload warning, and the rules
+above keep helpers where 6.0.x had them and leave out those it did not have.
+Two exceptions: a static property, a static function without parameters, a
+nested type or a type alias with a generated path's name declared in an
+extension, which the attached macro cannot see (a static function with
+parameters or an instance member there keeps compiling); and a backticked
+`phaseManaged:`/`strictPhaseTotality:` label, which the compiler already
+warned about and which now takes effect.
 
 `@InnoFlow` adds `Reducer` conformance only when the feature does not state
 it; `struct Feature: Reducer` is accepted. Under `phaseManaged: true`, a
@@ -783,7 +842,7 @@ Do not leave the rule enforced only by prose.
 
 ### Runtime completion and result mapping
 
-A throttle window fires the newest trailing request that can still proceed: cancelling the newest request — through its dispatch or through an ID only it carries — gives the window, with its timer, back to the newest retained request that can still proceed (a bounded number of superseded requests is retained), independent of whether the cancelled effect had been interpreted; the window resets only when no retained request can still proceed. A request that an ID cancellation removes from a window's retained requests no longer holds its dispatch: the dispatch, and the interpreter frame of an awaited request, are released at once, while the window keeps its timer for the requests it still holds. Two cases still wait for the window to end: a request that its dispatch's cancellation removes while an interpreter frame awaits it, and a request the window holds but no longer retains (a leading opener another request superseded as owner, or one past the bound). The runtime owns shared throttle completion even when callers discard every handle. Dispatch observers detach independently on cancellation; they never cancel another dispatch's shared timer. Completion and cleanup are idempotent. `perform` maps directly thrown CancellationError to failure unless authoritative cancellation was accepted; general run/AsyncSequence cancellation remains a separate contract.
+A throttle window fires the newest trailing request that can still proceed: cancelling the newest request — through its dispatch or through an ID only it carries — gives the window, with its timer, back to the newest retained request that can still proceed (a bounded number of superseded requests is retained), independent of whether the cancelled effect had been interpreted; the window resets only when no retained request can still proceed. A window ends in the MainActor turn in which its timer fires: the timer selects the request to fire there, or finds none. Until then a request belongs to the window, also one that reads the clock after the window's deadline while the window holds a trailing request that can still proceed (a trailing request becomes its newest, a leading-only one is dropped), so a late timer never loses the window's trailing request to a new window; a window past its deadline with no such request has ended, and the request that opens the next window releases it, its stopped timer recording no drop. A request's hold keeps its dispatch waiting until the window ends — a leading opener, a superseded or bounded-out trailing request, the fired request — and ends there. From the fire on, never before, the fired request's dispatch owns the timer's task, which walks that request's effect: the dispatch waits for the walk, and cancelling the dispatch cancels the task. A request that an ID cancellation removes from a window's retained requests no longer holds its dispatch: the dispatch, and the interpreter frame of an awaited request, are released at once, while the window keeps its timer for the requests it still holds. The interpreter frame of an awaited trailing request (such as the next step of a `concatenate`) waits until the window has ended and the work it fired has returned, also another request's work, so awaited work stays ordered behind the window's trailing work, and the frame keeps its own dispatch waiting meanwhile. Apart from waits that do not come from a window, such as a scheduled run's admission behind work running in its lane, such frames are the only way a dispatch waits for work a window fired for another request: the step after one of its awaited trailing requests, and — when a window fires the dispatch's own request and walks its effect awaited because a request in that window is awaited — a throttle inside that fired effect, whose frame waits the same way for the work its own window fires. Cancelling the dispatch stops such a frame at once, before or after the fire, by cancelling the frame's task — for a frame inside a fired walk, the timer's task, so that walk stops and the frames waiting on its window continue; a cancellation that stops the composite a frame runs in stops it too. The frames a window releases together continue one at a time, in the order the window took their requests, in a `Store` and a `TestStore` alike. The runtime owns shared throttle completion even when callers discard every handle. Dispatch observers detach independently on cancellation; they never cancel another dispatch's shared timer. Completion and cleanup are idempotent. `perform` maps directly thrown CancellationError to failure unless authoritative cancellation was accepted; general run/AsyncSequence cancellation remains a separate contract.
 
 ### Testing dispatch ownership
 
@@ -791,7 +850,7 @@ A throttle window fires the newest trailing request that can still proceed: canc
 
 ### Optional child ownership
 
-Use opt-in `OptionalChildLifetime` / `.optionalChild(state:action:instanceID:reducer:)` to bind child effects to an explicit instance ID. Child reduction precedes the complete parent; all owner invalidations apply before effect execution. Instance IDs must change on reopening. Slots, collection elements, nested owners and Stores isolate equal raw effect IDs. Final composed state revalidates active ownership after parent collection removal or replacement. Instance-ID projections must be pure and stable. IfCaseLet lifetime identity uses declaration source coordinates; same-helper overlapping paths require distinct stable lifetimeID values. Parent/sibling work survives child closure, and noncooperative tasks remain physically active until return. Existing IfLet runtime behavior is unchanged; its state key-path input, like Scope, ForEachReducer, ForEachIdentifiedReducer, optionalChild and PhaseMap, must preserve Sendable. Hoisted key paths use `any WritableKeyPath<...> & Sendable`; captured subscript indices must be Sendable. Lifetime projections execute as MainActor Sendable closures without unchecked lock storage. See docs/OPTIONAL_CHILD_LIFETIME.md and MIGRATION.md.
+Use opt-in `OptionalChildLifetime` / `.optionalChild(state:action:instanceID:reducer:)` to bind child effects to an explicit instance ID. Child reduction precedes the complete parent; all owner invalidations apply before effect execution. Instance IDs must change on reopening. Slots, collection elements, nested owners and Stores isolate equal raw effect IDs. Final composed state revalidates active ownership after parent collection removal or replacement. Instance-ID projections must be pure and stable. While a child is open, that revalidation reads every enclosing Scope/IfLet state key path, IfCaseLet case path and collection key path, the optionalChild state key path and the instance-ID projection after every action, so each must be evaluable on every state the parent reaches meanwhile. A positional subscript (`\.sections[2]`) traps once its element is removed and cannot be detected without evaluating it; reach elements through ForEachReducer/ForEachIdentifiedReducer or a nil-yielding identity lookup such as `IdentifiedArray`'s `[id:]` under IfLet. IfCaseLet lifetime identity uses declaration source coordinates; same-helper overlapping paths require distinct stable lifetimeID values. Parent/sibling work survives child closure, and noncooperative tasks remain physically active until return. Existing IfLet runtime behavior is unchanged; its state key-path input, like Scope, ForEachReducer, ForEachIdentifiedReducer, optionalChild and PhaseMap, must preserve Sendable. Hoisted key paths use `any WritableKeyPath<...> & Sendable`; captured subscript indices must be Sendable. Lifetime projections execute as MainActor Sendable closures without unchecked lock storage. See docs/OPTIONAL_CHILD_LIFETIME.md and MIGRATION.md.
 
 ### Macro migration diagnostics
 

@@ -48,34 +48,81 @@ package func shouldAdmitDelayedScope(
   return candidate.sequence >= current.sequence
 }
 
-/// The end of one throttle window, which every request the window holds
-/// waits for: through its dispatch, and through the interpreter frame of an
-/// awaited request.
+/// One throttle window, as the requests it holds wait for it: through their
+/// dispatches, and through the interpreter frames of awaited requests.
 ///
 /// The window's timer is shared by the dispatches whose requests it holds,
-/// but each request waits through an entry of its own. A request that an ID
-/// cancellation removes from the window is released at once, so its
-/// dispatch's waiting stays scoped to its own work, while the window keeps
-/// its timer for the requests that remain. The timer's task completes the
-/// window when it returns, which releases every request still held: also a
-/// request the window no longer retains, and one its dispatch's cancellation
-/// removed.
+/// but each request waits through an entry of its own, in the order the
+/// window took the requests:
+///
+/// - A request's hold keeps its dispatch waiting until the window ends: when
+///   its timer fires the newest trailing request that can still proceed
+///   (``didFire(_:walkedBy:owner:)``), or ends the window with nothing to
+///   fire (``complete()``), or a later request replaces the window that
+///   expired with nothing to fire (``expire()``). From the fire on, the
+///   dispatch of the fired request owns the timer's task, which walks that
+///   request's effect, its own work: the dispatch waits for that walk until
+///   ``complete()``, and cancelling the dispatch cancels the task. Until the
+///   fire, no single dispatch owns the shared timer.
+/// - The interpreter frame of an awaited request waits until the window has
+///   ended and the work it fired has completed (``complete()``), so an
+///   awaited request keeps its order behind the window's trailing work, also
+///   when that work is another request's: the frame keeps its own dispatch
+///   waiting for it. A frame stops waiting at once when its task is
+///   cancelled: the dispatch the task belongs to was cancelled — for a frame
+///   inside the fired request's walk, the fired request's dispatch — or a
+///   cancellation stopped the composite it runs in.
+///
+/// A request that an ID cancellation removes from the window is released at
+/// once (``release(_:)``), dispatch and frame, while the window keeps its
+/// timer for the requests that remain.
 package final class ThrottleWindowCompletion: Sendable {
+  private struct Waiter {
+    let id: UInt64
+    /// Resumed with `true` when the frame is released in its turn, and must
+    /// then hand the release to the next frame (``handOverRelease()``).
+    let continuation: CheckedContinuation<Bool, Never>
+  }
+
   private struct Entry {
-    /// The completion the request's dispatch tracks.
+    /// When the window took the request, among its requests.
+    let order: UInt64
+    /// The completion the request's dispatch tracks, until the window
+    /// releases the dispatch.
     var dispatchCompletion: FlowTaskCompletion?
     /// Interpreter frames of the request that await the window.
-    var waiters: [CheckedContinuation<Void, Never>] = []
+    var waiters: [Waiter] = []
   }
 
   private struct State {
     var isComplete = false
+    var isExpired = false
     var entries: [UUID: Entry] = [:]
+    var nextOrder: UInt64 = 0
+    var nextWaiter: UInt64 = 0
+    /// Released frames that have not resumed yet, oldest request first.
+    var releasing: [Waiter] = []
+    /// A released frame is resuming and has not handed the release over.
+    var isHandingOver = false
+    /// The activity through which the fired request's dispatch owns the
+    /// timer's walk of its effect, until ``complete()``.
+    var firedWalk: FiredWalk?
+  }
+
+  private struct FiredWalk {
+    let owner: FlowTaskTracker
+    let activity: FlowTaskActivityID
   }
 
   private let state = Mutex(State())
 
   package init() {}
+
+  /// Whether a later request replaced the window after its deadline, with
+  /// nothing left to fire (``expire()``).
+  package var isExpired: Bool {
+    state.withLock(\.isExpired)
+  }
 
   /// Makes the window hold `request`, and `tracker`'s dispatch wait for it
   /// on that request's behalf. A completed window holds nothing.
@@ -83,7 +130,8 @@ package final class ThrottleWindowCompletion: Sendable {
     let dispatchCompletion = tracker.map { _ in FlowTaskCompletion() }
     let isHeld = state.withLock { state -> Bool in
       guard !state.isComplete, state.entries[request] == nil else { return false }
-      state.entries[request] = Entry(dispatchCompletion: dispatchCompletion)
+      state.nextOrder += 1
+      state.entries[request] = Entry(order: state.nextOrder, dispatchCompletion: dispatchCompletion)
       return true
     }
     // A completion the window completed in between is observed as complete.
@@ -92,46 +140,162 @@ package final class ThrottleWindowCompletion: Sendable {
     }
   }
 
-  /// Suspends until the window releases `request`: when it completes, or
-  /// when a cancellation removes the request first. Returns at once for a
-  /// request the window does not hold.
+  /// Suspends until the window releases the frames of `request`: when the
+  /// window and the work it fired have completed, or when a cancellation
+  /// removes the request first, or when the calling task is cancelled.
+  /// Returns at once for a request the window does not hold.
+  ///
+  /// Frames the window releases together continue one at a time, in the
+  /// order the window took their requests: a released frame resumes the
+  /// next one once it runs on the MainActor, so the next one runs after it.
+  /// Continuations resumed together reach the MainActor in no particular
+  /// order. A frame its task's cancellation releases continues at once.
+  @MainActor
   package func waitForRelease(of request: UUID) async {
-    await withCheckedContinuation { continuation in
-      let isHeld = state.withLock { state -> Bool in
-        guard state.entries[request] != nil else { return false }
-        state.entries[request]?.waiters.append(continuation)
-        return true
-      }
-      if !isHeld {
-        continuation.resume()
-      }
+    let waiter = state.withLock { state -> UInt64 in
+      state.nextWaiter += 1
+      return state.nextWaiter
     }
+    let isReleasedInTurn = await withTaskCancellationHandler {
+      await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+        let isHeld = state.withLock { state -> Bool in
+          guard state.entries[request] != nil else { return false }
+          state.entries[request]?.waiters.append(Waiter(id: waiter, continuation: continuation))
+          return true
+        }
+        guard isHeld else {
+          continuation.resume(returning: false)
+          return
+        }
+        // A cancellation that came before the waiter was registered found
+        // nothing to release.
+        if Task.isCancelled {
+          stopWaiting(waiter, for: request)
+        }
+      }
+    } onCancel: {
+      stopWaiting(waiter, for: request)
+    }
+    if isReleasedInTurn {
+      handOverRelease()
+    }
+  }
+
+  /// Resumes one frame of `request` that its task's cancellation releases,
+  /// at most once: one still waiting, or one released but not in its turn yet.
+  private func stopWaiting(_ waiter: UInt64, for request: UUID) {
+    let continuation = state.withLock { state -> CheckedContinuation<Bool, Never>? in
+      if let index = state.entries[request]?.waiters.firstIndex(where: { $0.id == waiter }) {
+        return state.entries[request]?.waiters.remove(at: index).continuation
+      }
+      if let index = state.releasing.firstIndex(where: { $0.id == waiter }) {
+        return state.releasing.remove(at: index).continuation
+      }
+      return nil
+    }
+    continuation?.resume(returning: false)
   }
 
   /// Releases `request`, which the window no longer holds.
   package func release(_ request: UUID) {
     guard let entry = state.withLock({ $0.entries.removeValue(forKey: request) }) else { return }
-    Self.finish(entry)
+    finish([entry])
   }
 
-  /// Ends the window and releases every request it still holds.
+  /// The window fires `fired`, whose effect `timer` walks from now on: every
+  /// request's hold on the window ends, in the order the window took them,
+  /// while awaiting frames keep waiting for the work it fires.
+  ///
+  /// `owner`, the dispatch of `fired`, owns `timer` from now on, never
+  /// before: it waits for the walk until ``complete()``, and cancelling it
+  /// cancels the task, which stops the fired work, also a frame of that work
+  /// that awaits another window, so that the frames waiting on this window
+  /// continue. Without an owner or a timer, `fired`'s hold lasts until
+  /// ``complete()``.
+  package func didFire(
+    _ fired: UUID?, walkedBy timer: Task<Void, Never>?, owner: FlowTaskTracker?
+  ) {
+    // The walk's activity begins before the hold ends, so the dispatch
+    // never runs out of activity in between.
+    let firedWalk = timer.flatMap { timer in
+      owner.map { owner in
+        let activity = owner.beginActivity()
+        owner.attach(timer, to: activity)
+        return FiredWalk(owner: owner, activity: activity)
+      }
+    }
+    let released = state.withLock {
+      state -> (completions: [FlowTaskCompletion], unowned: FiredWalk?) in
+      guard !state.isComplete else { return ([], firedWalk) }
+      state.firedWalk = firedWalk
+      var released: [(order: UInt64, completion: FlowTaskCompletion)] = []
+      for request in Array(state.entries.keys) where request != fired || firedWalk != nil {
+        guard let completion = state.entries[request]?.dispatchCompletion,
+          let order = state.entries[request]?.order
+        else { continue }
+        state.entries[request]?.dispatchCompletion = nil
+        released.append((order, completion))
+      }
+      return (released.sorted { $0.order < $1.order }.map(\.completion), nil)
+    }
+    for completion in released.completions {
+      completion.complete()
+    }
+    if let unowned = released.unowned {
+      unowned.owner.endActivity(unowned.activity)
+    }
+  }
+
+  /// Ends the window and releases every request it still holds, in the
+  /// order the window took them, and the fired request's walk.
   package func complete() {
-    let entries = state.withLock { state -> [Entry] in
+    let ended = state.withLock { state -> (entries: [Entry], firedWalk: FiredWalk?) in
       state.isComplete = true
-      let entries = Array(state.entries.values)
+      let entries = state.entries.values.sorted { $0.order < $1.order }
       state.entries.removeAll(keepingCapacity: false)
-      return entries
+      defer { state.firedWalk = nil }
+      return (entries, state.firedWalk)
     }
-    for entry in entries {
-      Self.finish(entry)
+    finish(ended.entries)
+    if let firedWalk = ended.firedWalk {
+      firedWalk.owner.endActivity(firedWalk.activity)
     }
   }
 
-  private static func finish(_ entry: Entry) {
-    entry.dispatchCompletion?.complete()
-    for waiter in entry.waiters {
-      waiter.resume()
+  /// Ends a window that a later request replaced after its deadline, with
+  /// nothing left to fire: its requests are released at once, and its timer,
+  /// which the replacement stops, reports no dropped work.
+  package func expire() {
+    state.withLock { $0.isExpired = true }
+    complete()
+  }
+
+  /// Releases the dispatches of `entries` at once, and their frames one at a
+  /// time in order (``waitForRelease(of:)``).
+  private func finish(_ entries: [Entry]) {
+    for entry in entries {
+      entry.dispatchCompletion?.complete()
     }
+    let first = state.withLock { state -> CheckedContinuation<Bool, Never>? in
+      state.releasing.append(contentsOf: entries.flatMap(\.waiters))
+      guard !state.isHandingOver, !state.releasing.isEmpty else { return nil }
+      state.isHandingOver = true
+      return state.releasing.removeFirst().continuation
+    }
+    first?.resume(returning: true)
+  }
+
+  /// A frame released in its turn runs: the next released frame resumes
+  /// after it.
+  private func handOverRelease() {
+    let next = state.withLock { state -> CheckedContinuation<Bool, Never>? in
+      guard !state.releasing.isEmpty else {
+        state.isHandingOver = false
+        return nil
+      }
+      return state.releasing.removeFirst().continuation
+    }
+    next?.resume(returning: true)
   }
 }
 
@@ -199,6 +363,20 @@ package final class ThrottleStateMap<Action: Sendable, Output: Sendable> {
     windowEndByID[id] = instant
   }
 
+  /// Whether a request that read `now` belongs to the window under `id`.
+  ///
+  /// A window ends when its timer fires the newest trailing request that can
+  /// still proceed. Until then a request belongs to it, also one that reads
+  /// the clock after the window's deadline but before the timer, which can
+  /// wake late, has fired: the window's trailing request is not given up for
+  /// a new window. A window past its deadline that holds no such request has
+  /// ended; the request opens a new one.
+  package func isWindowOpen(for id: AnyEffectID, at now: ContinuousClock.Instant) -> Bool {
+    guard let windowEnd = windowEndByID[id] else { return false }
+    if now < windowEnd { return true }
+    return trailingTaskByID[id] != nil && pendingToFire(for: id) != nil
+  }
+
   package func storePending(
     _ effect: ReducerEffect<Action, Output>,
     context: EffectExecutionContext?,
@@ -238,6 +416,20 @@ package final class ThrottleStateMap<Action: Sendable, Output: Sendable> {
     pendingByID[id]?.last { $0.context?.shouldProceed ?? true }
   }
 
+  /// Selects the trailing request the window under `id` fires as its timer
+  /// runs (``pendingToFire(for:)``), in the timer's MainActor turn, before
+  /// the timer walks its effect: every request's hold on the window ends,
+  /// and the fired request's dispatch owns the timer's task from now on
+  /// (``ThrottleWindowCompletion/didFire(_:walkedBy:owner:)``). The caller
+  /// ends the window's state (``finishState(for:generation:)``).
+  package func fire(for id: AnyEffectID) -> PendingTrailing? {
+    let fired = pendingToFire(for: id)
+    trailingCompletionByID[id]?.didFire(
+      fired?.scope?.requestID, walkedBy: trailingTaskByID[id],
+      owner: fired?.context?.flowTaskTracker)
+    return fired
+  }
+
   package func setTrailingTask(
     _ task: Task<Void, Never>,
     completion: ThrottleWindowCompletion? = nil,
@@ -252,8 +444,8 @@ package final class ThrottleStateMap<Action: Sendable, Output: Sendable> {
   }
 
   /// Makes the window under `id` hold `request`: the request's dispatch
-  /// waits for the window until it closes, or until a cancellation removes
-  /// the request from it.
+  /// waits for the window until it ends, or until a cancellation removes
+  /// the request from it (``ThrottleWindowCompletion``).
   ///
   /// - Returns: the window that now holds the request, for an awaited request
   ///   to wait on.
@@ -355,6 +547,15 @@ package final class ThrottleStateMap<Action: Sendable, Output: Sendable> {
     cancelTrailingTask(for: id)
     generationByID.removeValue(forKey: id)
     pendingByID.removeValue(forKey: id)
+  }
+
+  /// Ends the window under `id` before a request opens a new one: the
+  /// window is past its deadline with nothing left to fire
+  /// (``isWindowOpen(for:at:)``), or there is none. Its requests are released
+  /// at once, and its timer stops without reporting dropped work.
+  package func endExpiredWindow(for id: AnyEffectID) {
+    trailingCompletionByID[id]?.expire()
+    resetWindow(for: id)
   }
 
   /// Applies a cancellation to one window.
@@ -590,7 +791,13 @@ package protocol EffectDriver<Action, Output>: AnyObject {
   /// The drain installs a ``ThrottleWindowCompletion`` with its task through
   /// ``ThrottleStateMap/setTrailingTask(_:completion:for:)`` and completes it
   /// when the task returns. The walker makes each request's dispatch wait on
-  /// that window, never on the task itself.
+  /// that window, never on the task itself. The drain selects the request it
+  /// fires through ``ThrottleStateMap/fire(for:)``, in the MainActor turn in
+  /// which it fires, before walking its effect: every request's hold on the
+  /// window ends there, and the fired request's dispatch owns the task from
+  /// then on, so cancelling that dispatch stops the walk. A drain stopped
+  /// because a later request replaced its expired window
+  /// (``ThrottleWindowCompletion/isExpired``) dropped nothing.
   @discardableResult
   func scheduleTrailingDrain(
     for id: AnyEffectID,
