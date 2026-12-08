@@ -90,13 +90,13 @@
     "Tests/InnoFlowTestingTests/ExplorerSafetyConsistencyTests.swift": "115e16b0dd35ef2c0aa388a2e3854f48c244af5ee35a0e0055fccb984d65b877",
     "Tests/InnoFlowTestingTests/FlowTaskCancellationBoundaryTests.swift": "6147c0e3b782f1ab9075950da119e6535928de1eb12156e8aea5f84f971286fc",
     "Tests/InnoFlowTestingTests/FlowTaskTests.swift": "879e21c06a4ce1ef42f1a196659bd523a5fd5bb85b7d84dbf20f3e46adb5d405",
-    "Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift": "610baad34d59c10b0da5b16590d052f105cd5a7ba505a864f16c9a2f7617293e",
+    "Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift": "d3336420c3c482ed6b54031168e0fc9f56dea854d5ae03f0c5ecbd21f8bdffec",
     "Tests/InnoFlowTestingTests/ManualTestClockTests.swift": "6ae36b405a709cb89ef73a67fa35a4303c1d803622e3f616cac79b22054df654",
     "Tests/InnoFlowTestingTests/OnChangeHostConsistencyTests.swift": "25e4841746bc78a84853c2727ff94e921dab00c88d3773e18edee0bb74a87835",
     "Tests/InnoFlowTestingTests/OptionalChildLifetimeConsistencyTests.swift": "693f40812a843c87b947a11d9c3e223f48f74c1bdcaf9f81a163f6beb39ee4fb",
     "Tests/InnoFlowTestingTests/OwnedSynchronousEffectConsistencyTests.swift": "1be868e77d8d59b9bbcb0002018db5acde3aad786eadf0409da801f8af4f1edc",
     "Tests/InnoFlowTestingTests/PhaseExplorationConsistencyTests.swift": "080e4e5d9f89a57c446a52cc7bdc75418637bdd4da0ad2195b3d4db7af062208",
-    "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift": "771d1b95488c161cc15482bd829f23d774f7749b97690a55f71dec218974a1a1",
+    "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift": "7c58df88d4a3f9c0bdfa3f483929af2ced1c0fe1f1f2e13c57e9456d89f2b863",
     "Tests/InnoFlowTestingTests/ReducerCompositionTests.swift": "aaae9837506b648886b77f2e784c7baed62133fff744429e9a13e0e988c9ed46",
     "Tests/InnoFlowTestingTests/ReducerOnChangeTests.swift": "c1efde2f065a25b168b0e3b397d64fd61d689edb50fa4026f70b158e5b8d766b",
     "Tests/InnoFlowTestingTests/RuntimeConsistencyTests.swift": "a777f38bc57eec73e0b89a2816745e7d7f2cbc8e5cd4581b39f8c39417e3d1ef",
@@ -6969,7 +6969,7 @@
       "displayName": "Cancelling a parked wait reports cancellation, not a timeout, and releases it",
       "file": "Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift",
       "identifier": "ManualTestClockDeadlineTests/cancelledParkedWaitThrowsCancellation()",
-      "line": 261,
+      "line": 269,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -6982,12 +6982,21 @@
       "target": "InnoFlowTestingTests"
     },
     {
+      "attribute": "@Test(\"A clock reports its deadline clamped to one day, the deadline its waits apply\")",
+      "conditionalContexts": [],
+      "displayName": "A clock reports its deadline clamped to one day, the deadline its waits apply",
+      "file": "Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift",
+      "identifier": "ManualTestClockDeadlineTests/clockReportsItsClampedWaitDeadline()",
+      "line": 172,
+      "target": "InnoFlowTestingTests"
+    },
+    {
       "attribute": "@Test(\"An explicit timeout overrides the clock's own deadline\")",
       "conditionalContexts": [],
       "displayName": "An explicit timeout overrides the clock's own deadline",
       "file": "Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift",
       "identifier": "ManualTestClockDeadlineTests/explicitTimeoutOverridesTheClockDeadline()",
-      "line": 205,
+      "line": 213,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -7014,7 +7023,7 @@
       "displayName": "A satisfied wait releases its registration, cancels its deadline and stays reusable",
       "file": "Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift",
       "identifier": "ManualTestClockDeadlineTests/satisfiedWaitLeavesNothingBehind()",
-      "line": 237,
+      "line": 245,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -7023,7 +7032,7 @@
       "displayName": "Control: a single advance delivers one tick of a periodic effect",
       "file": "Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift",
       "identifier": "ManualTestClockDeadlineTests/singleAdvanceDeliversOneTick()",
-      "line": 282,
+      "line": 290,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -7032,7 +7041,7 @@
       "displayName": "A stepped advance covers a duration that is not a multiple of its step",
       "file": "Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift",
       "identifier": "ManualTestClockDeadlineTests/steppedAdvanceCoversPartialFinalStep()",
-      "line": 314,
+      "line": 322,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -7041,7 +7050,7 @@
       "displayName": "A stepped advance delivers every tick of a periodic effect",
       "file": "Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift",
       "identifier": "ManualTestClockDeadlineTests/steppedAdvanceDeliversEveryTick()",
-      "line": 299,
+      "line": 307,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -7050,7 +7059,7 @@
       "displayName": "A stepped advance that times out keeps the time of its completed steps",
       "file": "Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift",
       "identifier": "ManualTestClockDeadlineTests/steppedAdvanceTimeoutKeepsCompletedSteps()",
-      "line": 361,
+      "line": 369,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -7059,7 +7068,7 @@
       "displayName": "A stepped advance counts every sleeper that must park before time moves",
       "file": "Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift",
       "identifier": "ManualTestClockDeadlineTests/steppedAdvanceWithLongLivedAndPeriodicSleepers()",
-      "line": 390,
+      "line": 398,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -7068,7 +7077,7 @@
       "displayName": "A timed-out wait releases its registration and the clock stays reusable",
       "file": "Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift",
       "identifier": "ManualTestClockDeadlineTests/timedOutWaitReleasesItsRegistration()",
-      "line": 218,
+      "line": 226,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -7086,7 +7095,7 @@
       "displayName": "Every wait without timeout: is bounded by the clock's own deadline",
       "file": "Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift",
       "identifier": "ManualTestClockDeadlineTests/waitsWithoutTimeoutUseTheClockDeadline()",
-      "line": 172,
+      "line": 180,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -7095,7 +7104,7 @@
       "displayName": "A zero stepped advance waits for the sleeper threshold like a zero gated advance",
       "file": "Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift",
       "identifier": "ManualTestClockDeadlineTests/zeroSteppedAdvanceWaitsForTheThreshold()",
-      "line": 336,
+      "line": 344,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -7519,6 +7528,42 @@
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/dictionaryLiteralGraph()",
       "line": 74,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"Exports number phases by debug description and list edges by their descriptions\")",
+      "conditionalContexts": [],
+      "displayName": "Exports number phases by debug description and list edges by their descriptions",
+      "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
+      "identifier": "PhaseTransitionGraphTests/exportsKeepDescriptionOrder()",
+      "line": 174,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"Exports number phases that their transitions cannot tell apart either canonically\")",
+      "conditionalContexts": [],
+      "displayName": "Exports number phases that their transitions cannot tell apart either canonically",
+      "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
+      "identifier": "PhaseTransitionGraphTests/exportsNumberInterchangeablePhasesCanonically()",
+      "line": 266,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"Exports order phases that share a debug description by their transitions, not hash order\")",
+      "conditionalContexts": [],
+      "displayName": "Exports order phases that share a debug description by their transitions, not hash order",
+      "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
+      "identifier": "PhaseTransitionGraphTests/exportsOrderTiedPhasesByTheirTransitions()",
+      "line": 197,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"Exports refine ties until phases reached only through tied phases are ordered too\")",
+      "conditionalContexts": [],
+      "displayName": "Exports refine ties until phases reached only through tied phases are ordered too",
+      "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
+      "identifier": "PhaseTransitionGraphTests/exportsRefineTiesThroughTiedNeighbours()",
+      "line": 238,
       "target": "InnoFlowTestingTests"
     },
     {
