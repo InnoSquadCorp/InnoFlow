@@ -851,6 +851,53 @@ class DependabotPolicyTests(unittest.TestCase):
             self.assertEqual(stderr.getvalue(), 'Dependabot policy rejected: HTTP Error 403: Forbidden ' + marks + '\n')
             self.assertFalse(output.exists())
 
+    def test_get_is_sent_again_after_a_server_failure_within_the_job_budget(self):
+        # 2026-12-07 03:24Z: one 502 failed the Ready reporter of PR 99, which stayed
+        # blocked until an operator reran it at 09:25Z.
+        class Socket:
+            def __init__(self, raw): self.raw = raw
+            def makefile(self, *args, **kwargs): return io.BytesIO(self.raw)
+        def answer(status, body):
+            def urlopen(request, **kwargs):
+                if status != 200:
+                    raise p.urllib.error.HTTPError(request.full_url, status, 'Server Error', {}, io.BytesIO(b'<html>'))
+                response = http.client.HTTPResponse(Socket(b'HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n' % len(body) + body))
+                response.begin()
+                return response
+            return urlopen
+        def run(call, *statuses, api=None, body=b'{"number": 45}'):
+            api = api or p.GitHub('test-token')
+            replies = [answer(status, body) for status in statuses]
+            with mock.patch.object(p.urllib.request, 'urlopen', side_effect=lambda *a, **k: replies.pop(0)(*a, **k)) as opened, \
+                    mock.patch.object(p.time, 'sleep') as slept, \
+                    mock.patch('sys.stderr', new_callable=io.StringIO) as stderr:
+                try:
+                    result = call(api)
+                except p.urllib.error.HTTPError as error:
+                    result = error.code
+            return result, opened.call_count, [c.args[0] for c in slept.call_args_list], stderr.getvalue()
+        get = lambda api: api.get(p.route('pulls/45'))
+        self.assertEqual(run(get, 502, 200),
+                         (dict(number=45), 2, [5], 'GitHub API GET repos/InnoSquadCorp/InnoFlow/pulls/45 failed: '
+                          'HTTP Error 502: Server Error; sending it again in 5s\n'))
+        self.assertEqual(run(get, 500, 503, 200)[:3], (dict(number=45), 3, [5, 15]))
+        self.assertEqual(run(lambda api: api.pages(p.route('pulls?state=open')), 504, 200, body=b'[{"number": 45}]')[:3],
+                         ([dict(number=45)], 2, [5]))
+        # At most two more tries for one GET, then the same rejection as before.
+        self.assertEqual(run(get, 502, 502, 502)[:3], (502, 3, [5, 15]))
+        # Nothing else is sent again: no mutation, GraphQL query, rate limit or other answer.
+        for call, status in [(lambda api: api.mutate('POST', p.route('actions/jobs/1/rerun'), {}), 502),
+                             (lambda api: api.graphql('query { viewer { login } }', {}), 503),
+                             (get, 403), (get, 429), (get, 404), (get, 501)]:
+            with self.subTest(status=status):
+                self.assertEqual(run(call, status, 200)[:3], (status, 1, []))
+        # One client sends at most four requests again, whatever they were.
+        api = p.GitHub('test-token')
+        self.assertEqual(run(get, 502, 502, 200, api=api)[1:3], (3, [5, 15]))
+        self.assertEqual(run(get, 503, 503, 200, api=api)[1:3], (3, [5, 15]))
+        self.assertEqual(run(get, 502, 200, api=api)[:3], (502, 1, []))
+        self.assertEqual(run(get, 200, api=api)[:2], (dict(number=45), 1))
+
     def test_rate_limit_marks_read_the_same_in_the_coordinator_and_the_metadata_gate(self):
         spec = importlib.util.spec_from_file_location('metadata_gate', ROOT / 'scripts/verify-ci-metadata.py')
         gate = importlib.util.module_from_spec(spec)

@@ -162,6 +162,29 @@ interrupted() {
   record_attempt INTERRUPTED "$code" "{\"signal\":\"$signal\"}" || echo "Failed to preserve INTERRUPTED attempt $attempt_id" >&2
   exit "$code"
 }
+# The command's output reaches only the artifact, which a reader sees only in a
+# diagnostics upload. On failure, also print the end of it, bounded, so the
+# caller's log names the cause. The artifact keeps every byte. A GitHub runner
+# would act on workflow commands in those lines, so their processing stops
+# behind a random token until the tail has been printed.
+failure_tail_lines=40
+failure_tail_width=500
+report_failure_tail() {
+  local token
+  if [[ ! -s "$artifact" ]]; then
+    echo "Evidence command exited with status $exit_code without output" >&2
+    return 0
+  fi
+  token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+  [[ "$token" =~ ^[0-9a-f]{32}$ ]] || return 1
+  {
+    echo "Evidence command exited with status $exit_code; the end of $artifact_relative (at most $failure_tail_lines lines of at most $failure_tail_width bytes each):"
+    echo "::stop-commands::$token"
+    LC_ALL=C tail -c 65536 "$artifact" | LC_ALL=C tail -n "$failure_tail_lines" |
+      LC_ALL=C awk -v width="$failure_tail_width" '{ print substr($0, 1, width) }'
+    echo "::$token::"
+  } >&2
+}
 trap 'interrupted INT 130' INT
 trap 'interrupted TERM 143' TERM
 trap 'interrupted HUP 129' HUP
@@ -172,6 +195,7 @@ set -e
 finished_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 trap - INT TERM HUP
 if [[ $exit_code -ne 0 ]]; then
+  report_failure_tail || echo "Evidence command exited with status $exit_code; see $artifact_relative" >&2
   record_attempt FAIL "$exit_code" '{}'
   exit "$exit_code"
 fi

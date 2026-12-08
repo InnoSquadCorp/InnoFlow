@@ -340,7 +340,13 @@ Use `--check-id <id>` for a focused CI diagnostic attempt; the official workflow
 always executes the complete inventory. Keep the evidence root and its
 adjacent `.work` directory outside the source checkout. Failed attempts stay
 in the evidence root; a modified previously recorded artifact requires a new
-evidence root rather than relabeling or deleting the old receipt. The runner
+evidence root rather than relabeling or deleting the old receipt. A failed
+check also prints the end of its output in the job log, at most 40 lines of at
+most 500 bytes each, with workflow commands stopped meanwhile; the attempt's
+`output.log` keeps all of it. A runtime check deletes a simulator that fails
+`simctl boot` or `simctl bootstatus -b` and creates the next one from the next
+reviewed device type, wrapping around, for at most three boots. It never changes
+the runtime or its OS version. The runner
 does not accept a dirty candidate, create a commit or tag, import historical
 logs, or substitute for the final full verifier. The required local checks
 must all pass in CI for the same frozen candidate before the pre-tag gate can close.

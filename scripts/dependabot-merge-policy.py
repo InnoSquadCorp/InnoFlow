@@ -170,13 +170,41 @@ def reply_evidence(error):
     return "; ".join(part for part in (", ".join(marks), "GitHub: " + text if text else "") if part)
 
 
+# A 5xx reply is a GitHub server failure that says nothing about the resource. On
+# 2026-12-07 one 502 failed the Ready reporter of PR 99, which stayed blocked for
+# six hours until an operator reran it. A GET changes nothing, so it is sent again
+# after each of these pauses. No other request is sent again, GraphQL included
+# because it travels as a POST: a mutation's outcome is unknown and must be read
+# back first. A rate-limit reply (403, 429) is not repeated either. Every job
+# token of the repository draws on one request budget, so one client repeats at
+# most GET_RETRY_BUDGET requests in all, and each script run reads through a
+# single client.
+RETRYABLE_GET_STATUS = frozenset({500, 502, 503, 504})
+GET_RETRY_PAUSES = (5, 15)
+GET_RETRY_BUDGET = 4
+
+
 class GitHub:
     def __init__(self, token=None):
         self.token = token or os.environ.get("GH_TOKEN")
         require(bool(self.token), "missing job token")
+        self.retries_left = GET_RETRY_BUDGET
 
     def request(self, method, path, payload=None):
         require(path == "graphql" or path == f"repos/{REPOSITORY}" or path.startswith(f"repos/{REPOSITORY}/"), "foreign API target")
+        pauses = iter(GET_RETRY_PAUSES if method == "GET" and payload is None else ())
+        while True:
+            try:
+                return self.send(method, path, payload)
+            except urllib.error.HTTPError as error:
+                pause = next(pauses, None) if error.code in RETRYABLE_GET_STATUS and self.retries_left > 0 else None
+                if pause is None:
+                    raise
+                self.retries_left -= 1
+                print(f"GitHub API GET {path} failed: {error}; sending it again in {pause}s", file=sys.stderr)
+                time.sleep(pause)
+
+    def send(self, method, path, payload):
         request = urllib.request.Request("https://api.github.com/" + path,
             data=None if payload is None else json.dumps(payload).encode(), method=method,
             headers={"Authorization": "Bearer " + self.token,
@@ -189,7 +217,7 @@ class GitHub:
                 return (json.loads(raw) if raw else None), response.headers
         except urllib.error.HTTPError as error:
             # Still the same rejection for every caller; only its printed reason gains
-            # the reply's own marks. Nothing here waits or retries.
+            # the reply's own marks. Only request() above repeats a GET.
             detail = reply_evidence(error)
             if detail:
                 error.msg = f"{error.msg} [{detail}]"
