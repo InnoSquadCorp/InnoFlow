@@ -63,7 +63,8 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   clock's own `waitTimeout`: `ManualTestClock.defaultWaitTimeout` (ten
   seconds), or the value given to the new `ManualTestClock(waitTimeout:)`.
   Each wait has an overload with an explicit `timeout:`. A deadline above one
-  day is clamped to one day.
+  day is clamped to one day, and `waitTimeout` and `WaitTimeout.timeout`
+  report the clamped deadline.
 - `ManualTestClock.advance(by:inStepsOf:onceSleepersReach:)` (and its
   `timeout:` overload) drives periodic effects deterministically. The count
   is a threshold for the whole clock: pass the total number of sleepers that
