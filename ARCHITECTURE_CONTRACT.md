@@ -387,7 +387,12 @@ children, and derived `SelectedStore` projections.
   The syntax-only macro does not claim arbitrary predicate, helper-built DSL,
   or payload-domain exhaustiveness; those remain `requireComplete(...)` tests.
 - `PhaseTransitionGraph.mermaidDiagram()` and `dotGraph(name:)` export stable,
-  deterministic documentation source from the same declared topology.
+  deterministic documentation source from the same declared topology. Phases
+  are numbered in `String(reflecting:)` order; phases that share a description
+  are numbered by the phases they come from and lead to, and phases that the
+  transitions cannot tell apart either by the numbering whose edges sort
+  first, so the output depends only on the descriptions and the transitions,
+  never on hash order.
 - `validatePhaseTransitions(...)` still exists for backward compatibility.
 - Guard-bearing transitions remain intentionally out of scope for `PhaseTransitionGraph`; see [ADR-phase-transition-guards](docs/adr/ADR-phase-transition-guards.md).
 - Conditional phase resolution lives in `PhaseMap`; see [ADR-declarative-phase-map](docs/adr/ADR-declarative-phase-map.md).

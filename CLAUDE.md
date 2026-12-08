@@ -647,7 +647,11 @@ Rules:
 - Use `@InnoFlow(phaseManaged: true, strictPhaseTotality: true)` when every
   directly declared `Phase` case must be referenced as a source or target at
   compile time. It does not prove predicate or payload-domain exhaustiveness.
-- Mermaid and DOT exports must stay deterministic for documentation diffs.
+- Mermaid and DOT exports must stay deterministic for documentation diffs:
+  phases sort by `String(reflecting:)`, phases that share a description by
+  the phases they come from and lead to, and phases that the transitions
+  cannot tell apart either by the numbering whose edges sort first, never by
+  hash order.
 - Generated action path members strip one leading underscore, so `_loadedCasePath` becomes `loadedCasePath`.
 
 ## Testing

@@ -535,6 +535,14 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   thread and that deinitializer still can. A row a caller still holds
   after its element was removed therefore no longer keeps its
   collection's key path evaluated either.
+- `PhaseTransitionGraph.mermaidDiagram()` and `dotGraph(name:)` no longer
+  depend on hash order when phases share a `String(reflecting:)`
+  description, through a custom `debugDescription` for example. Such phases
+  are numbered by the phases they come from and lead to, and phases that the
+  transitions cannot tell apart either by the numbering whose edges sort
+  first, so the output depends only on the descriptions and the transitions,
+  and the diagram and the DOT graph of one graph number its phases alike. A
+  graph whose phases have distinct descriptions exports exactly as before.
 
 ### Notes
 
