@@ -116,7 +116,9 @@ This document captures the stable framework guarantees that should not drift wit
   `TestStore`.
 - `finish()` is the terminal assertion. `.on` reports unreceived actions and outputs from one bounded terminal snapshot;
   `.off` reduces buffered, late, and follow-up actions until the harness is
-  idle. It also fails on unreceived reducer outputs. `receiveOutput(_:)`
+  idle and skips unreceived reducer outputs without failing;
+  `.off(showSkippedAssertions: true)` reports each skipped action and output
+  as a warning. `receiveOutput(_:)`
   consumes outputs explicitly. `assertNoBufferedActions()` is an immediate
   intermediate checkpoint. The ambiguous `assertNoMoreActions()` API was
   removed in 6.0.
@@ -478,8 +480,9 @@ children, and derived `SelectedStore` projections.
 
 ### `Store.send(_:)` scheduling contract
 
-`Store.send(_:)` synchronously accepts the action and returns a `FlowTask`. It
-guarantees two things before returning:
+`Store.send(_:)` synchronously accepts the action and returns a `FlowTask`.
+When the store is not already reducing — no action drain is running on it —
+`send` reduces the action itself and guarantees two things before returning:
 
 1. The reducer has finished running against the current state and any
    `.send(...)` follow-up actions returned by the reducer have been drained.
@@ -487,6 +490,13 @@ guarantees two things before returning:
    `.throttle(...)` effect returned by the reducer has been **scheduled** onto
    an unstructured `Task`, but the body of that task has not necessarily started
    yet.
+
+A `send` made while the store is reducing — from an Observation `onChange`
+callback that fires during a state mutation, an instrumentation hook, or other
+code that runs synchronously inside the drain — is queued behind the actions
+already pending and returns before its reducer runs, with its `FlowTask`
+unfinished. The running drain reduces it, drains its follow-ups and schedules
+its effects as above before the call that started that drain returns.
 
 Lifetime ownership metadata does not introduce a scheduling boundary. A bare
 child `.send` or output stays synchronous through `optionalChild`; emitted

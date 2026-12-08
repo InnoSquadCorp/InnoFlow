@@ -6,8 +6,10 @@ Supply a Hashable and Sendable child instance identity. Its projection must be p
 
 The shared host boundary resolves all reduction lifetime metadata before interpreting any effect. Removal/replacement invalidates old owners before same-action output or subsequent queued-action admission. Outstanding events retain their captured owner; they cannot be reassigned to a reopened child. Cancellation requests do not pretend uncooperative work has physically returned.
 
-Ownership is transparent to scheduling: a bare child send is drained before
-Store.send returns, and a bare output is delivered synchronously. Emission and
+Ownership is transparent to scheduling: a bare child send is drained with the
+action that returned it, as a root `.send` is (before Store.send returns,
+unless that send was made during another action's drain), and a bare output is
+delivered synchronously. Emission and
 queue-drop/output-suppression observations remain visible during reentrant
 closure or replacement. Explicit merge/concatenate/run effects keep their normal
 asynchronous boundary. TestStore still requires explicit receives in exhaustive

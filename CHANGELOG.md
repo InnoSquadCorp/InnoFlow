@@ -383,11 +383,14 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   turns dead without a notification, as in 6.0.x. Releasing many
   selections of one dependency stays linear.
 - Selecting on a `ScopedStore` whose collection element was removed, or whose
-  parent store was released, returns a new selection that is not alive —
-  `optionalValue` is `nil` and `requireAlive()` traps — instead of the cached,
-  deactivated handle. In 6.0.x, creating a closure-based selection or the
-  first key-path selection on such a `ScopedStore` trapped in debug builds;
-  it now succeeds and reports the absence through the selection.
+  parent store was released, returns a selection that is not alive —
+  `optionalValue` is `nil` and `requireAlive()` traps. A key-path selection,
+  or one with an `id:`, returns its cached handle, deactivated, while that
+  handle still exists, and a new selection otherwise; a closure-based
+  selection without `id:` is always new. In 6.0.x, creating a closure-based
+  selection or the first key-path selection on such a `ScopedStore` trapped
+  in debug builds; it now succeeds and reports the absence through the
+  selection.
 - Creating a key-path selection no longer records a read of the whole parent
   state, so a view that creates one in its body depends only on that
   selection. A closure-based selection still records that read, as in 6.0.x
@@ -552,6 +555,17 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   a generated path's name, next to a newly synthesized shape
   (`_ name: Payload`, or a case inside `#if`), redeclares the generated
   member. See `MIGRATION.md`.
+- The documentation now states behavior it contradicted, which this release
+  does not change: a `send` made while the store drains its action queue is
+  queued and returns before it is reduced; a base reducer that writes the
+  `PhaseMap`-owned phase loses its state changes and effect in every build;
+  a resolution to the source phase follows the rule's
+  `selfTransitionPolicy` whether or not its targets list that phase;
+  `IfLet` and `IfCaseLet` report a missing child to `didDropAction` only
+  under `.assertOnly`, and `ForEachReducer`, `ForEachIdentifiedReducer` and
+  `optionalChild` never do; `outputWithoutSubscribers` also counts
+  capture-only and cancellation-suppressed outputs; and `.off` `finish()`
+  skips unreceived outputs without failing.
 
 ## [6.0.2] - 2026-10-07
 

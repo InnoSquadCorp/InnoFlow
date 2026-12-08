@@ -100,9 +100,11 @@ Conditional child composition stays explicit:
 
 `IfLet` and `IfCaseLet` accept an optional `onMissing:` policy that controls
 behavior when a child action arrives while child state is unavailable. The
-default `.assertOnly` matches the existing contract (debug `assertionFailure`,
-release silent no-op). Use `.ignore` to drop the action without an assertion in
-either build (useful for late-arriving effects from a dismissed flow), and
+default `.assertOnly` matches the existing contract (debug `assertionFailure`;
+release drops the action and reports it to `didDropAction` with reason
+`.missingChildState`). Use `.ignore` to drop the action without an assertion or
+a drop report in either build (useful for late-arriving effects from a
+dismissed flow), and
 `.crash` to trap with `preconditionFailure` in every build (useful when the
 late action is treated as a programming bug).
 

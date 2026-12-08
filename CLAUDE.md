@@ -101,7 +101,10 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
 6. `BindableProperty` is a low-level storage type — never authored directly in public features.
 7. InnoFlow owns business/domain transitions only.
 8. `Store.send(_:)` returns a `FlowTask`; action-tree waiting and cancellation
-   must remain scoped to the originating dispatch. A cancelled dispatch does
+   must remain scoped to the originating dispatch. A `send` made while the
+   store is draining its action queue (from an Observation callback during a
+   reduction, for example) is queued and returns before it is reduced; that
+   drain reduces it before the call that started the drain returns. A cancelled dispatch does
    not wait for the turn of a root interpreter walk that has not started:
    cancelling the dispatch, from whichever thread, drops that walk's effect
    and context and then ends its activity before `cancel()` returns. A turn
@@ -118,8 +121,9 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
    debounce request, a `latest` lane request) is accepted in the MainActor
    turn of that reduction when the interpreter reaches it without awaiting
    asynchronous work in every order it may run `merge` children: tokens of every earlier effect are marked and their
-   MainActor-owned work is released before `send` returns, so the cancelled
-   work can no longer have an action reduced. The effect that issued the
+   MainActor-owned work is released before the drain that ran the reduction
+   returns (before `send` returns, for a `send` not made during a drain), so
+   the cancelled work can no longer have an action reduced. The effect that issued the
    request keeps its declaration order: an earlier `concatenate` sibling of a
    `.cancel` still runs, and the cancel covers its own effect when the
    interpreter reaches it (`merge` children have no order). A `latest`
@@ -465,9 +469,11 @@ emit them with `Self.output(_:)`, and lift child values with `mapOutput(_:)`.
 Never use output as a replacement for restorable state.
 
 Use `send(_:capturingOutputs:)` when a coordinator needs output correlated to
-one dispatch. The resulting `OutputFlowTask` buffers synchronous output before
-`send` returns, follows descendant effects, and finishes its single-consumer
-stream with the dispatch tree.
+one dispatch. The resulting `OutputFlowTask` installs its stream before the
+action is enqueued, so it buffers the synchronous output of the reduction
+(before `send` returns, unless `send` was made during a drain; see contract
+8), follows descendant effects, and finishes its single-consumer stream with
+the dispatch tree.
 Task cancellation while awaiting the capture cancels its dispatch. A plain
 `break` while retaining the stream requires explicit `cancel()` to abandon work.
 TestStore receives outputs by exact value, predicate, or case path. Each form
@@ -626,7 +632,13 @@ Rules:
 
 - `PhaseMap` is post-reduce and owns the declared phase key path.
 - Base reducers must not mutate that phase directly once `PhaseMap` is active.
-- Same-phase actions are ignored by the phase layer.
+  A direct write is reported as `directPhaseMutation` and asserts in debug
+  builds; in every build the phase layer then restores the pre-reduce state,
+  drops the base reducer's effect and applies the declared transition.
+- A resolution to the source phase follows the rule's `selfTransitionPolicy`
+  (`.ignore`, the default, leaves the phase unchanged), whether or not the
+  rule's targets list that phase; only a resolution to another phase outside
+  the declared targets is an `undeclaredTarget`.
 - Illegal transitions assert in debug builds.
 - Store runtime remains phase-agnostic.
 - `PhaseTransitionGraph` remains topology-only. Guard-bearing graph metadata is still out of scope.

@@ -105,7 +105,12 @@ ordinary `switch action` code when a feature needs them.
 - conditional transitions can read post-action state, including effect-driven values, because
   resolution happens after the reducer has run
 - features that need to reject an action outright still do so in the reducer body; the phase
-  layer never silently swallows the action's non-phase work
+  layer never swallows the action's non-phase work because a transition is illegal or
+  undeclared. The one exception is a base reducer that writes the phase key path itself, which
+  bypasses phase ownership: the decorator reports `directPhaseMutation` (asserting in debug
+  builds), restores the whole pre-reduce state and drops the base reducer's effect, since both
+  were computed against the rejected phase, and then applies the declared transition for the
+  previous phase
 - a future requirement for hard pre-reduce blocking would need a new ADR rather than a quiet
   change to `PhaseMap`'s execution position
 - the post-reduce shape composes cleanly with `validatePhaseTransitions(...)` and

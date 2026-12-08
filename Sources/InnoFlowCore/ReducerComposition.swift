@@ -249,12 +249,14 @@ public struct Scope<ParentState: Sendable, ParentAction: Sendable, Child: Reduce
 /// enum is in a different case).
 ///
 /// - `assertOnly` (default): debug builds emit `assertionFailure`, release
-///   builds drop the action as a silent no-op. Preserves source compatibility
-///   with releases prior to the introduction of this policy.
-/// - `ignore`: silent no-op in every build configuration. Use when the
-///   late-arriving action is a known race (e.g. an effect that fired after a
-///   dismiss completed) and a debug abort would be more disruptive than the
-///   drop itself.
+///   builds drop the action and report it through
+///   `StoreInstrumentation.didDropAction` with reason `.missingChildState`.
+///   Preserves source compatibility with releases prior to the introduction
+///   of this policy.
+/// - `ignore`: silent no-op in every build configuration, without an
+///   assertion or a drop report. Use when the late-arriving action is a known
+///   race (e.g. an effect that fired after a dismiss completed) and a debug
+///   abort would be more disruptive than the drop itself.
 /// - `crash`: traps with `preconditionFailure` in every build configuration.
 ///   Use when receiving the action is treated as a programming bug that must
 ///   never reach production.
