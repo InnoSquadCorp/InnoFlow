@@ -40,7 +40,7 @@ struct InnoFlowBindableFieldDiagnosticsTests {
               enum Action: Sendable {
                   case setStep(Int)
 
-                  static let setStepCasePath = CasePath<Self, Int>(
+                  static let setStepCasePath = InnoFlowCore::CasePath<Self, Int>(
                     embed: { childAction in
                       .setStep(childAction)
                     },
@@ -59,7 +59,7 @@ struct InnoFlowBindableFieldDiagnosticsTests {
                   }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -110,7 +110,7 @@ struct InnoFlowBindableFieldDiagnosticsTests {
                   }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -169,7 +169,7 @@ struct InnoFlowBindableFieldDiagnosticsTests {
                   }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -222,7 +222,7 @@ struct InnoFlowBindableFieldDiagnosticsTests {
               enum Action: Sendable {
                   case setMFACode(String)
 
-                  static let setMFACodeCasePath = CasePath<Self, String>(
+                  static let setMFACodeCasePath = InnoFlowCore::CasePath<Self, String>(
                     embed: { childAction in
                       .setMFACode(childAction)
                     },
@@ -241,7 +241,7 @@ struct InnoFlowBindableFieldDiagnosticsTests {
                   }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -287,7 +287,7 @@ struct InnoFlowBindableFieldDiagnosticsTests {
               enum Action: Sendable {
                   case setName(String)
 
-                  static let setNameCasePath = CasePath<Self, String>(
+                  static let setNameCasePath = InnoFlowCore::CasePath<Self, String>(
                     embed: { childAction in
                       .setName(childAction)
                     },
@@ -306,7 +306,7 @@ struct InnoFlowBindableFieldDiagnosticsTests {
                   }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -350,7 +350,7 @@ struct InnoFlowBindableFieldDiagnosticsTests {
               enum Action: Sendable {
                   case setStep(String)
 
-                  static let setStepCasePath = CasePath<Self, String>(
+                  static let setStepCasePath = InnoFlowCore::CasePath<Self, String>(
                     embed: { childAction in
                       .setStep(childAction)
                     },
@@ -369,7 +369,7 @@ struct InnoFlowBindableFieldDiagnosticsTests {
                   }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -424,7 +424,7 @@ struct InnoFlowBindableFieldDiagnosticsTests {
               enum Action: Sendable {
                   case setName(String)
 
-                  static let setNameCasePath = CasePath<Self, String>(
+                  static let setNameCasePath = InnoFlowCore::CasePath<Self, String>(
                     embed: { childAction in
                       .setName(childAction)
                     },
@@ -443,7 +443,7 @@ struct InnoFlowBindableFieldDiagnosticsTests {
                   }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }

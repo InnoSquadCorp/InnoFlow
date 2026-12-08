@@ -27,15 +27,25 @@ extension InnoFlowMacro {
     named name: String,
     in node: AttributeSyntax
   ) -> Bool? {
-    guard let arguments = node.arguments?.as(LabeledExprListSyntax.self) else {
-      return nil
-    }
-    for argument in arguments where argument.label?.text == name {
+    for argument in arguments(labeled: name, in: node) {
       if let boolLiteral = argument.expression.as(BooleanLiteralExprSyntax.self) {
-        return boolLiteral.literal.text == "true"
+        return boolLiteral.literal.tokenKind == .keyword(.true)
       }
     }
     return nil
+  }
+
+  /// The attribute's arguments whose label is `name`. The label is compared
+  /// by its logical name: the compiler resolves `` `phaseManaged`: `` to the
+  /// same macro parameter as `phaseManaged:`.
+  private static func arguments(
+    labeled name: String,
+    in node: AttributeSyntax
+  ) -> [LabeledExprSyntax] {
+    guard let arguments = node.arguments?.as(LabeledExprListSyntax.self) else {
+      return []
+    }
+    return arguments.filter { $0.label.map(logicalIdentifier) == name }
   }
 
   /// Emits an error diagnostic when `phaseManaged:` is present but not a
@@ -48,10 +58,7 @@ extension InnoFlowMacro {
     node: AttributeSyntax,
     context: some MacroExpansionContext
   ) -> Bool {
-    guard let arguments = node.arguments?.as(LabeledExprListSyntax.self) else {
-      return false
-    }
-    for argument in arguments where argument.label?.text == "phaseManaged" {
+    for argument in arguments(labeled: "phaseManaged", in: node) {
       if argument.expression.as(BooleanLiteralExprSyntax.self) == nil {
         context.diagnose(
           Diagnostic(
@@ -69,10 +76,7 @@ extension InnoFlowMacro {
     node: AttributeSyntax,
     context: some MacroExpansionContext
   ) -> Bool {
-    guard let arguments = node.arguments?.as(LabeledExprListSyntax.self) else {
-      return false
-    }
-    for argument in arguments where argument.label?.text == "strictPhaseTotality" {
+    for argument in arguments(labeled: "strictPhaseTotality", in: node) {
       if argument.expression.as(BooleanLiteralExprSyntax.self) == nil {
         context.diagnose(
           Diagnostic(

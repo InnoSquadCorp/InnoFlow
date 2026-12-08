@@ -61,6 +61,35 @@ not, and `case select(_ index: Int?)` synthesizes without a warning. Those
 declarations compiled without a warning before; a new warning would break
 builds that treat warnings as errors.
 
+### Paths 6.0.x did not synthesize
+
+6.0.x synthesized no path for an `Action` case inside `#if`, for an `Action`
+case written `(_ name: Payload)`, or for an `Output` case with a `_ name:`
+payload, and it compiled those declarations. A path added since must not make
+such a declaration fail to compile, so wherever it could, the macro leaves it
+out without a diagnostic, exactly as 6.0.x did:
+
+- its case's availability depends on settings a syntax macro cannot see: a
+  language-mode domain (`swift`, `_PackageDescription`) with `introduced:`, a
+  version or `unavailable`, or `obsoleted:` in any domain (see
+  [Availability](#availability));
+- a payload is `@autoclosure`, which a `CasePath` type argument cannot spell;
+- for `Action`, its name is already taken in a configuration where it would
+  exist: by a case, a static member, a nested type or a type alias declared
+  in the enum, by a path of a case 6.0.x synthesized (wherever that case is
+  declared), or by another new path emitted before it. This holds even for a member Swift
+  would accept next to the path, such as a static function with parameters.
+  An instance member takes no name.
+
+6.0.x reported a collision for an `Output` case with a `_ name:` payload, so
+that diagnostic stays. Paths of the shapes 6.0.x synthesized keep their
+diagnostics (see
+[Conditional compilation and name collisions](#conditional-compilation-and-name-collisions)).
+What the macro cannot see it cannot avoid: a static property (a manual path
+or any other), a static function without parameters, a nested type or a type
+alias with the path's name, declared in an extension, still redeclares the
+generated path (see [Manual paths](#manual-paths)).
+
 ### Conditional compilation and name collisions
 
 Cases nested in conditional compilation are traversed recursively and their
@@ -70,8 +99,24 @@ platform-only payload type never leaks into another platform's compile.
 Two helpers with the same name are an error when they can exist in one
 compiler configuration, for example `case child(A)` next to `case _child(B)`,
 or the same two cases under conditions that can hold together. The same check
-covers a helper whose name is already taken by a static function, a nested
-type, or a case. Mutually exclusive branches are independent.
+covers a helper whose name is already taken by a member the author declared
+in the enum: a static function, a nested type or type alias, a case, or a
+static variable other than a manual path, whatever pattern binds it. An
+instance property or method takes no name: Swift accepts it next to a static
+helper of the same name, so it neither collides with the helper nor replaces
+it. Mutually exclusive branches are independent. Two exceptions keep
+declarations 6.0.x compiled compiling:
+
+- For the `Action` shapes 6.0.x synthesized (a case declared directly in the
+  enum body), only members declared directly in the enum body count, as in
+  6.0.x. A member declared inside `#if` does not block the helper: Swift
+  accepts many such members next to it (a static function with parameters, a
+  case with a payload), and where one really conflicts, the compiler reports the
+  redeclaration in the configuration where both exist, as it did for 6.0.x.
+  A canonical manual path inside `#if` still takes precedence.
+- A path 6.0.x did not synthesize for `Action` is left out instead of
+  colliding (see
+  [Paths 6.0.x did not synthesize](#paths-60x-did-not-synthesize)).
 
 Cases that redeclare each other are never a collision. The compiler rejects
 an enum in which two cases with the same name and the same argument labels are
@@ -82,11 +127,45 @@ helper is emitted inside its own mirrored clause without a diagnostic.
 Same-named cases with different argument labels can coexist, so their helpers
 still collide.
 
+### Runtime names in generated code
+
+Generated code names the runtime types it uses through the module selector
+`InnoFlowCore::` (SE-0491): `InnoFlowCore::CasePath`,
+`InnoFlowCore::CollectionActionPath`, and `InnoFlowCore::EffectTask` and
+`InnoFlowCore::ReducerEffect` in the `reduce(into:action:)` witness. A module
+selector looks the name up in that module alone, so no declaration the
+feature can see captures it: not a type of the same name, nested in the
+feature or exported by another library, and not a declaration named
+`InnoFlowCore`, such as a type of the feature's module or of another library,
+a type enclosing or nested in the feature, or an `Action` or `Output` case.
+The member-style spelling `InnoFlowCore.CasePath` would resolve to such a
+declaration first. `InnoFlow` re-exports `InnoFlowCore`, so the selector
+resolves wherever `@InnoFlow` is used. Swift 6.3 and the SwiftSyntax lines the
+package accepts parse module selectors in the Swift 5 and Swift 6 language
+modes without a feature flag.
+
+The conformance the macro adds, `extension Feature: Reducer`, keeps the
+spelling the compiler passes to the macro. Where the feature's module sees
+another top-level `Reducer`, its own or another library's, that spelling does
+not name the runtime protocol, as with 6.0.x. A generated
+`InnoFlowCore::Reducer` does not help: Swift 6.3 accepts it as the
+conformance the macro declares, yet the feature does not conform to the
+runtime protocol (next to a `Reducer` protocol of its own module, it conforms
+to that one instead). Such a feature states the conformance itself, for
+example `struct Feature: InnoFlow.Reducer`, which `@InnoFlow` accepts since
+6.1.
+
+A module built with library evolution prints every runtime type in its
+interface as `InnoFlowCore.Name`, whatever the source spelled. A type named
+`InnoFlowCore` nested in a public feature therefore still fails interface
+verification, as it did with 6.0.x.
+
 ### Manual paths
 
 A canonical static variable declared in the enum body is the author's manual
 path and takes precedence over synthesis for every shape in both enums:
-`static let <name>CasePath` or `static var <name>CasePath`, and
+`static let <name>CasePath` or `static var <name>CasePath`, also bound in a
+tuple pattern such as `static let (<name>CasePath, other) = …`, and
 `<name>ActionPath` for the `id:action:` shape of `Action`. The macro compares
 the name only. It cannot resolve the member's type, so aliases and
 factory-built paths work, and normal type checking still validates every use.
@@ -98,10 +177,14 @@ factory-built paths work, and normal type checking still validates every use.
   example behind a user flag, the macro emits the canonical helper under the
   complementary condition. Flag-on and flag-off consumers keep the same API
   and no configuration compiles two active members.
-- A manual path declared in an extension is invisible to an attached macro.
-  Next to a shape the macro synthesizes it redeclares the generated member and
-  the compiler reports `invalid redeclaration`. Move the path into the enum
-  body, delete it, or mark the case `@InnoFlowCasePathIgnored`.
+- A member declared in an extension is invisible to an attached macro. Next
+  to a shape the macro synthesizes, a static property with the path's name
+  declared there, a manual path or any other, a static function of that name
+  without parameters, or a nested type or type alias of that name redeclares
+  the generated path, and the compiler reports `invalid redeclaration`. A static function
+  with parameters or an instance member of that name coexists with the path,
+  as Swift allows. Move a manual path into the enum body, rename or delete the
+  member, or mark the case `@InnoFlowCasePathIgnored`.
 
 `@InnoFlowCasePathIgnored` remains the explicit opt-out. It skips synthesis
 and every shape diagnostic for the case. A conditional
@@ -149,34 +232,55 @@ compiler restriction. The classifier reads SwiftSyntax availability argument
 nodes structurally—platform/version restrictions, keyword tokens, and labeled
 arguments are not inferred by splitting or searching rendered source text.
 
-`obsoleted:` is the limit of this approach. Whether an `obsoleted:` version
-makes a case unavailable depends on the deployment target or language mode,
-which a syntax macro cannot evaluate, so the attribute is copied like any
-other. A case obsoleted for a Swift language version, such as
-`@available(swift, obsoleted: 5.0)`, is then unavailable to its own helper and
-the expansion fails with `'<case>' is unavailable`. Mark a case that
-`obsoleted:` makes unavailable with `@InnoFlowCasePathIgnored`. With the
-pinned Swift 6.3 toolchain a platform obsoletion such as
-`@available(macOS, obsoleted: 14.0)` still compiles, because the helper is
-obsolete together with its case; do not rely on that for a case nothing can
-use any more.
+`obsoleted:` and language-mode availability are the limit of this approach.
+Whether `obsoleted:`, or `introduced:` in the `swift` domain, makes a case
+unavailable depends on the deployment target or language mode, which a syntax
+macro cannot evaluate, and a helper carrying the copied attribute still cannot
+reference a case the language mode removes. For a path 6.0.x did not
+synthesize the macro leaves such a case without a path. For the shapes 6.0.x
+synthesized the attribute is copied like any other: a case obsoleted for a
+Swift language version, such as `@available(swift, obsoleted: 5.0)`, or
+introduced in a later one, such as `@available(swift, introduced: 7.0)`, is
+then unavailable to its own helper and the expansion fails with
+`'<case>' is unavailable`, as it did in 6.0.x. Mark such a case
+`@InnoFlowCasePathIgnored`. With the pinned Swift 6.3 toolchain a platform
+obsoletion such as `@available(macOS, obsoleted: 14.0)` still compiles,
+because the helper is obsolete together with its case; do not rely on that
+for a case nothing can use any more.
 
 ### Conditional analysis model
 
 Conditional analysis preserves the Boolean meaning of `!`, `&&`, `||`, and
 nested parentheses. Branch overlap and coverage are checked with a bounded
 internal expression model rather than leading-character or whole-string
-comparison. The model knows that positive `os(...)`, `arch(...)`, and
+comparison. The model is built from the condition's syntax tree: a condition
+may span lines and carry comments, and neither whitespace, comments nor
+optional backticks change what it means (`` `DEBUG` `` is `DEBUG`). Every
+condition the macro writes into generated code, an exclusion around a helper
+or a mirrored `#if` around a helper or a copied attribute, is rendered from
+that syntax on one line without comments. The model knows that positive
+`os(...)`, `arch(...)`, and
 `targetEnvironment(...)` predicates each name a single active value, and it
 compares lower/upper intervals for `swift(...)` and `compiler(...)`
 predicates, including negated bounds. Spellings the compiler activates
 together are one predicate, not two exclusive values: `os(OSX)` and
 `os(macOS)`, `os(xrOS)` and `os(visionOS)`, and `targetEnvironment(macabi)`
-and `targetEnvironment(macCatalyst)`. A generated exclusion condition uses the
-second spelling of each pair. Predicates of different kinds stay
-independent of each other, because the compiler may activate a target
-environment together with an OS or architecture condition; every other
-predicate, including a user flag, is an opaque atom.
+and `targetEnvironment(macCatalyst)`, and likewise spellings that differ only
+in backticks or comments, such as `` os(`iOS`) `` and `os(iOS)` or
+`arch(arm64 /* comment */)` and `arch(arm64)`. A generated exclusion
+condition uses the second spelling of each alias pair. Predicates of
+different kinds stay independent of each other, because the compiler may
+activate a target environment together with an OS or architecture condition;
+every other predicate, including a user flag, is an opaque atom.
+
+Treating two spellings of one value as one predicate means two helpers with
+one name under them can exist together, so the macro reports the collision of
+two `Output` helpers in every configuration (an `Action` path 6.0.x did not
+synthesize is left out instead). 6.0.x already treated `os(OSX)` and
+`os(macOS)` as one value and reported their collision in every
+configuration. A declaration that uses any other of these spellings compiled
+with 6.0.x only where the value is inactive: where it is active both helpers
+existed, and the compiler reported the redeclaration.
 Expressions that exceed the bounded analysis are handled conservatively so
 synthesis never silently introduces a possible collision. External consumer
 fixtures compile every non-empty combination of three feature flags in
@@ -194,6 +298,23 @@ tree so extension-safety validation still includes the dependency graph.
 Expansion snapshots for both enums, the shared-rule parity tests, and the
 compile-level consumer fixtures, including user-flag on/off builds, are
 required whenever this synthesis changes.
+
+## Names Compare by Meaning
+
+The compiler gives an identifier the same meaning with or without optional
+backticks, and so does every comparison the macro makes: type, case and member
+names, argument labels such as `` @InnoFlow(`phaseManaged`: true) ``, payload
+labels, availability domains and kinds such as `` `unavailable` ``, and
+compilation conditions. A `@BindableField` setter written
+`` case `setStep`(Int) `` therefore satisfies `@BindableField var step`.
+`` `_` `` is a label named `_`, not the wildcard, and generated code spells it.
+
+Three warnings keep the spellings they matched in 6.0.x, because accepting
+another spelling would add a warning to a declaration 6.0.x accepted without
+one: the setter warning recognizes `@BindableField` written without backticks
+or a module qualifier, the direct-use warning `BindableProperty<T>` and
+`InnoFlow.BindableProperty<T>`, and the optional-payload warning `T?`, `T!`
+and `Optional<T>` as written.
 
 ## Phase Maps Inside a Phase-Managed Body
 

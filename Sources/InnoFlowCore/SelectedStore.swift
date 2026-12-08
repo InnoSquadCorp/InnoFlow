@@ -81,7 +81,9 @@ public final class SelectedStore<Value: Equatable & Sendable> {
 
   @ObservationIgnored private var observationPhase: ObservationPhase = .unobserved
   @ObservationIgnored private weak var observationRetainer: SelectionCacheEntry?
-  @ObservationIgnored private var unregisterFromParent: (@MainActor () -> Void)?
+  /// Set once this selection will never refresh again: when it deactivates,
+  /// and when it is released.
+  @ObservationIgnored private nonisolated let retirementMark = ProjectionRetirement()
 
   /// Only a value read retains. A liveness read (``isAlive``) observes the
   /// owner instead, which notifies its reader without this selection.
@@ -134,20 +136,22 @@ public final class SelectedStore<Value: Equatable & Sendable> {
     observationRetainer != nil && needsRetention
   }
 
-  /// Installs the hook that removes this selection from its parent's
-  /// projection registry when it is deallocated.
-  package func onDeinit(_ unregister: @escaping @MainActor () -> Void) {
-    unregisterFromParent = unregister
-  }
-
-  // A released selection must leave its dependency bucket immediately: the
-  // bucket would otherwise keep evaluating the selection's key path against
-  // states the caller no longer vouches for. `@_optimize(none)` works around
-  // the Swift 6.3 EarlyPerfInliner crash on generic isolated deinitializers
-  // (swiftlang/swift#88173; see Store.deinit).
-  @_optimize(none)
-  isolated deinit {
-    unregisterFromParent?()
+  // Retires this selection for its owner's projection registry, so no
+  // refresh pass that begins after this ran evaluates the selection's
+  // dependencies: its bucket would otherwise keep reading them against
+  // states the caller no longer vouches for. This runs on whichever thread
+  // releases the last reference, right after it. A release on the main actor
+  // therefore retires the selection before any later pass; one on another
+  // thread retires it only when this runs there, and passes that run
+  // meanwhile can still evaluate its dependencies. The registry prunes its
+  // entry in a bucket later: in a pass that finds no live observer left in
+  // that bucket, in one in which the bucket's dependency changes, in a
+  // compaction, or when the owner deactivates or is released. It touches no
+  // main-actor state, so it is not isolated, and like `ScopedStore.deinit` it
+  // needs none of the swiftlang/swift#88173 workaround of the isolated
+  // deinitializers (see Store.deinit).
+  deinit {
+    retirementMark.retire()
   }
 
   /// Whether this selection is still backed by a live source projection.
@@ -251,15 +255,23 @@ public final class SelectedStore<Value: Equatable & Sendable> {
 }
 
 extension SelectedStore: ProjectionObserver {
+  package nonisolated var retirement: ProjectionRetirement? {
+    retirementMark
+  }
+
   package func refreshFromParentStore() -> Bool {
     // Internal bookkeeping reads the stored values directly: a refresh is not
     // an observation and must neither register a tracker nor re-arm retention.
     guard storedIsActive else { return false }
+    // Deactivation is terminal, so it also retires the selection: its owner
+    // stops evaluating the selection's dependencies.
     guard parentObject != nil, sourceIsAlive() else {
+      retirementMark.retire()
       isActive = false
       return true
     }
     guard let nextValue = valueResolver() else {
+      retirementMark.retire()
       isActive = false
       return true
     }
@@ -402,10 +414,6 @@ extension Store {
       selectionCache.store(selectedStore, for: cacheKey, valueType: Value.self)
     }
     registerProjectionObserver(selectedStore, registration: registration)
-    let observerID = ObjectIdentifier(selectedStore)
-    selectedStore.onDeinit { [weak self] in
-      self?.unregisterProjectionObserver(observerID)
-    }
     return selectedStore
   }
 
@@ -639,10 +647,6 @@ extension ScopedStore {
       selectionCache.store(selectedStore, for: cacheKey, valueType: Value.self)
     }
     observerRegistry.register(selectedStore, registration: registration)
-    let observerID = ObjectIdentifier(selectedStore)
-    selectedStore.onDeinit { [weak observerRegistry] in
-      observerRegistry?.unregister(observerID)
-    }
     return selectedStore
   }
 

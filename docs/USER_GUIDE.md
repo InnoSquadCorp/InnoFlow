@@ -71,7 +71,7 @@ flags, cache keys, and the intentional `InnoFlowCore` recovery path, see
 
 ### Known toolchain workarounds (Swift 6.3)
 
-`Store.deinit`, `StoreOutputHub.deinit`, `SelectedStore.deinit` and `TestStore.deinit`
+`Store.deinit`, `StoreOutputHub.deinit` and `TestStore.deinit`
 are annotated with `@_optimize(none)` to
 sidestep a Swift 6.3 release-mode SIL crash in `EarlyPerfInliner`
 ([swiftlang/swift#88173](https://github.com/swiftlang/swift/issues/88173))
@@ -205,7 +205,7 @@ so discarding every external reference still releases the `ScopedStore`; constru
 `CasePath` explicitly creates a separate projection instead of reusing an outdated action transform.
 Macro-generated paths keep a stable identity even when generic or extension contexts require a
 computed static accessor.
-Collection scoping retains one active ID-keyed row family per collection key path. It reuses that
+Collection scoping retains one active ID-keyed row family per collection key path. Because the store retains that family, it reads the collection key path for as long; resolve nested collections by identity rather than by position. It reuses that
 family across source locations when the child types and `CollectionActionPath` identity match;
 changing that signature replaces the whole family. Previously returned rows keep their original
 action transform, while newly scoped rows route through the new path. Repeated macro-generated path
@@ -1182,7 +1182,7 @@ canonical sample.
 
 ### Keyword and raw case names
 
-Phase totality treats optional backticks as the same logical identifier. Action and Output case paths preserve spaces, punctuation, and Unicode; use Swift backticks when referencing a generated raw-name member. Ordinary names and the removal of exactly one leading underscore are unchanged. Real missing cases and member collisions still diagnose.
+Phase totality treats optional backticks as the same logical identifier. Action and Output case paths preserve spaces, punctuation, and Unicode; use Swift backticks when referencing a generated raw-name member. Ordinary names and the removal of exactly one leading underscore are unchanged. Real missing cases and member collisions still diagnose, except that an `Action` path 6.0.x did not synthesize (a case inside `#if` or written `(_ name: Payload)`) is left out where it would collide, and an `Action` path 6.0.x synthesized ignores members declared inside `#if`, as 6.0.x did.
 
 ## InnoFlow 6.0.2
 

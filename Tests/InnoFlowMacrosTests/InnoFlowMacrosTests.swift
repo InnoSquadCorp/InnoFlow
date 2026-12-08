@@ -70,7 +70,7 @@ struct InnoFlowMacrosTests {
               case platform(String)
               #endif
 
-              static let baselineCasePath = CasePath<Self, Void>(
+              static let baselineCasePath = InnoFlowCore::CasePath<Self, Void>(
                 embed: { value in
                   .baseline
                 },
@@ -83,7 +83,7 @@ struct InnoFlowMacrosTests {
               )
 
               @available(macOS 26.0, *)
-              static let modernCasePath = CasePath<Self, Void>(
+              static let modernCasePath = InnoFlowCore::CasePath<Self, Void>(
                 embed: { value in
                   .modern
                 },
@@ -96,7 +96,7 @@ struct InnoFlowMacrosTests {
               )
 
               @available(macOS, unavailable)
-              static let retiredOnMacCasePath = CasePath<Self, Void>(
+              static let retiredOnMacCasePath = InnoFlowCore::CasePath<Self, Void>(
                 embed: { value in
                   .retiredOnMac
                 },
@@ -112,7 +112,7 @@ struct InnoFlowMacrosTests {
               #if os(macOS)
               @available(*, unavailable)
               #endif
-              static let conditionallyRetiredCasePath = CasePath<Self, Void>(
+              static let conditionallyRetiredCasePath = InnoFlowCore::CasePath<Self, Void>(
                 embed: { value in
                   .conditionallyRetired
                 },
@@ -126,7 +126,7 @@ struct InnoFlowMacrosTests {
               #endif
 
               #if os(macOS)
-              static let platformCasePath = CasePath<Self, Int>(
+              static let platformCasePath = InnoFlowCore::CasePath<Self, Int>(
                 embed: { value in
                   .platform(value)
                 },
@@ -138,7 +138,7 @@ struct InnoFlowMacrosTests {
                 }
               )
               #elseif os(iOS)
-              static let platformCasePath = CasePath<Self, Double>(
+              static let platformCasePath = InnoFlowCore::CasePath<Self, Double>(
                 embed: { value in
                   .platform(value)
                 },
@@ -150,7 +150,7 @@ struct InnoFlowMacrosTests {
                 }
               )
               #else
-              static let platformCasePath = CasePath<Self, String>(
+              static let platformCasePath = InnoFlowCore::CasePath<Self, String>(
                 embed: { value in
                   .platform(value)
                 },
@@ -196,7 +196,7 @@ struct InnoFlowMacrosTests {
               #endif
 
               #if targetEnvironment(simulator)
-              static let channelCasePath = CasePath<Self, Int>(
+              static let channelCasePath = InnoFlowCore::CasePath<Self, Int>(
                 embed: { value in
                   .channel(value)
                 },
@@ -210,7 +210,7 @@ struct InnoFlowMacrosTests {
               #endif
 
               #if targetEnvironment(macCatalyst)
-              static let channelCasePath = CasePath<Self, String>(
+              static let channelCasePath = InnoFlowCore::CasePath<Self, String>(
                 embed: { value in
                   .channel(value)
                 },
@@ -251,7 +251,7 @@ struct InnoFlowMacrosTests {
 
               @available(iOS, unavailable)
               @available(macCatalyst 13.0, *)
-              static let desktopCasePath = CasePath<Self, Int>(
+              static let desktopCasePath = InnoFlowCore::CasePath<Self, Int>(
                 embed: { value in
                   .desktop(value)
                 },
@@ -287,7 +287,7 @@ struct InnoFlowMacrosTests {
               case value(Int)
               case _value(String)
 
-              static let valueCasePath = CasePath<Self, Int>(
+              static let valueCasePath = InnoFlowCore::CasePath<Self, Int>(
                 embed: { value in
                   .value(value)
                 },
@@ -359,7 +359,7 @@ struct InnoFlowMacrosTests {
                   }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -418,7 +418,7 @@ struct InnoFlowMacrosTests {
                   }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -477,7 +477,7 @@ struct InnoFlowMacrosTests {
                   }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -568,7 +568,7 @@ struct InnoFlowMacrosTests {
                   case child(ChildAction)
                   case row(id: Int, action: ChildAction)
 
-                  public static let childCasePath = CasePath<Self, ChildAction>(
+                  public static let childCasePath = InnoFlowCore::CasePath<Self, ChildAction>(
                     embed: { childAction in
                       .child(childAction)
                     },
@@ -580,7 +580,7 @@ struct InnoFlowMacrosTests {
                     }
                   )
 
-                  public static let rowActionPath = CollectionActionPath<Self, Int, ChildAction>(
+                  public static let rowActionPath = InnoFlowCore::CollectionActionPath<Self, Int, ChildAction>(
                     embed: { id, action in
                       .row(id: id, action: action)
                     },
@@ -600,7 +600,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              public func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              public func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -658,7 +658,7 @@ struct InnoFlowMacrosTests {
               package enum Action: Sendable {
                   case child(ChildAction)
 
-                  package static let childCasePath = CasePath<Self, ChildAction>(
+                  package static let childCasePath = InnoFlowCore::CasePath<Self, ChildAction>(
                     embed: { childAction in
                       .child(childAction)
                     },
@@ -685,7 +685,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              package func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              package func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.phaseMap(Self.phaseMap).reduce(into: &state, action: action)
               }
           }
@@ -726,7 +726,7 @@ struct InnoFlowMacrosTests {
               enum Action: Sendable {
                   case child(ChildAction)
 
-                  static let childCasePath = CasePath<Self, ChildAction>(
+                  static let childCasePath = InnoFlowCore::CasePath<Self, ChildAction>(
                     embed: { childAction in
                       .child(childAction)
                     },
@@ -746,7 +746,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -787,7 +787,7 @@ struct InnoFlowMacrosTests {
               enum Action: Sendable {
                   case todo(id: UUID, action: TodoAction)
 
-                  static let todoActionPath = CollectionActionPath<Self, UUID, TodoAction>(
+                  static let todoActionPath = InnoFlowCore::CollectionActionPath<Self, UUID, TodoAction>(
                     embed: { id, action in
                       .todo(id: id, action: action)
                     },
@@ -807,7 +807,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -852,8 +852,8 @@ struct InnoFlowMacrosTests {
                   private enum __InnoFlowGeneratedActionPathIdentity_childCasePath_ {
                   }
 
-                  static var childCasePath: CasePath<Self, Value> {
-                    CasePath<Self, Value>._innoFlowGenerated(
+                  static var childCasePath: InnoFlowCore::CasePath<Self, Value> {
+                    InnoFlowCore::CasePath<Self, Value>._innoFlowGenerated(
                       marker: __InnoFlowGeneratedActionPathIdentity_childCasePath_.self,
                       embed: { childAction in
                         .child(childAction)
@@ -870,8 +870,8 @@ struct InnoFlowMacrosTests {
                   private enum __InnoFlowGeneratedActionPathIdentity_rowActionPath {
                   }
 
-                  static var rowActionPath: CollectionActionPath<Self, Int, Value> {
-                    CollectionActionPath<Self, Int, Value>._innoFlowGenerated(
+                  static var rowActionPath: InnoFlowCore::CollectionActionPath<Self, Int, Value> {
+                    InnoFlowCore::CollectionActionPath<Self, Int, Value>._innoFlowGenerated(
                       marker: __InnoFlowGeneratedActionPathIdentity_rowActionPath.self,
                       embed: { id, action in
                         .row(id: id, action: action)
@@ -890,7 +890,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -931,7 +931,7 @@ struct InnoFlowMacrosTests {
               enum Action: Sendable {
                   case row(id: UUID, action: ChildEvent)
 
-                  static let rowActionPath = CollectionActionPath<Self, UUID, ChildEvent>(
+                  static let rowActionPath = InnoFlowCore::CollectionActionPath<Self, UUID, ChildEvent>(
                     embed: { id, action in
                       .row(id: id, action: action)
                     },
@@ -951,7 +951,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -992,7 +992,7 @@ struct InnoFlowMacrosTests {
               enum Action: Sendable {
                   case _loaded(ChildAction)
 
-                  static let loadedCasePath = CasePath<Self, ChildAction>(
+                  static let loadedCasePath = InnoFlowCore::CasePath<Self, ChildAction>(
                     embed: { childAction in
                       ._loaded(childAction)
                     },
@@ -1012,7 +1012,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -1050,7 +1050,7 @@ struct InnoFlowMacrosTests {
               enum Action: Sendable {
                   case _loaded(String)
 
-                  static let loadedCasePath = CasePath<Self, String>(
+                  static let loadedCasePath = InnoFlowCore::CasePath<Self, String>(
                     embed: { childAction in
                       ._loaded(childAction)
                     },
@@ -1067,7 +1067,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -1106,7 +1106,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -1155,7 +1155,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -1213,7 +1213,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -1271,7 +1271,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -1392,7 +1392,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -1485,7 +1485,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -1539,7 +1539,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -1606,7 +1606,7 @@ struct InnoFlowMacrosTests {
               enum Action: Sendable {
                   case child(ChildAction?)
 
-                  static let childCasePath = CasePath<Self, ChildAction?>(
+                  static let childCasePath = InnoFlowCore::CasePath<Self, ChildAction?>(
                     embed: { childAction in
                       .child(childAction)
                     },
@@ -1626,7 +1626,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -1676,7 +1676,7 @@ struct InnoFlowMacrosTests {
               enum Action: Sendable {
                   case child(Optional<ChildAction>)
 
-                  static let childCasePath = CasePath<Self, Optional<ChildAction>>(
+                  static let childCasePath = InnoFlowCore::CasePath<Self, Optional<ChildAction>>(
                     embed: { childAction in
                       .child(childAction)
                     },
@@ -1696,7 +1696,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -1746,7 +1746,7 @@ struct InnoFlowMacrosTests {
               enum Action: Sendable {
                   case child(ChildAction!)
 
-                  static let childCasePath = CasePath<Self, ChildAction!>(
+                  static let childCasePath = InnoFlowCore::CasePath<Self, ChildAction!>(
                     embed: { childAction in
                       .child(childAction)
                     },
@@ -1766,7 +1766,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -1816,7 +1816,7 @@ struct InnoFlowMacrosTests {
               enum Action: Sendable {
                   case _todo(id: UUID, action: TodoAction)
 
-                  static let todoActionPath = CollectionActionPath<Self, UUID, TodoAction>(
+                  static let todoActionPath = InnoFlowCore::CollectionActionPath<Self, UUID, TodoAction>(
                     embed: { id, action in
                       ._todo(id: id, action: action)
                     },
@@ -1836,7 +1836,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -1879,7 +1879,7 @@ struct InnoFlowMacrosTests {
                   case child(ChildAction)
                   case _child(ChildAction)
 
-                  static let childCasePath = CasePath<Self, ChildAction>(
+                  static let childCasePath = InnoFlowCore::CasePath<Self, ChildAction>(
                     embed: { childAction in
                       .child(childAction)
                     },
@@ -1899,7 +1899,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -1960,7 +1960,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -2467,7 +2467,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.phaseMap(Self.phaseMap).reduce(into: &state, action: action)
               }
           }
@@ -2634,7 +2634,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.reduce(into: &state, action: action)
               }
           }
@@ -2710,7 +2710,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.phaseMap(Self.phaseMap).reduce(into: &state, action: action)
               }
           }
@@ -2796,7 +2796,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.phaseMap(Self.phaseMap).reduce(into: &state, action: action)
               }
           }
@@ -2880,7 +2880,7 @@ struct InnoFlowMacrosTests {
                   Reduce { state, action in .none }
               }
 
-              func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action> {
                 body.phaseMap(Self.phaseMap).reduce(into: &state, action: action)
               }
           }

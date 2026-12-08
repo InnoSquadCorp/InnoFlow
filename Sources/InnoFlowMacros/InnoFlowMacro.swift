@@ -65,8 +65,8 @@ public struct InnoFlowMacro: ExtensionMacro, MemberAttributeMacro, MemberMacro {
     )
     let effectReturnType =
       hasNestedType(named: "Output", in: structDecl)
-      ? "ReducerEffect<Action, Output>"
-      : "EffectTask<Action>"
+      ? "\(runtimeTypeSource("ReducerEffect"))<Action, Output>"
+      : "\(runtimeTypeSource("EffectTask"))<Action>"
 
     if isPhaseManaged(node: node) {
       // Mirrored by `diagnosePhaseManagedContractIssueIfNeeded` in the
@@ -190,6 +190,16 @@ public struct InnoFlowMacro: ExtensionMacro, MemberAttributeMacro, MemberMacro {
     guard !protocols.isEmpty else {
       return []
     }
+    // The conformance keeps the compiler's spelling, `Reducer`, unlike the
+    // runtime types of the generated members (`runtimeTypeSource(_:)`).
+    // Where the feature's module sees another top-level `Reducer` — its own
+    // or another library's — that spelling does not name the runtime
+    // protocol, as in 6.0.x, and the module selector does not help: Swift
+    // 6.3 accepts a generated `InnoFlowCore::Reducer` as the conformance the
+    // macro declares, yet does not make the feature conform to the runtime
+    // protocol (next to a `Reducer` protocol of the feature's module, it
+    // conforms to that one). Such a feature states `: InnoFlow.Reducer`
+    // itself, and `protocols` then arrives empty.
     let extendedType = type.trimmedDescription
     let conformances = protocols.map(\.trimmedDescription).joined(separator: ", ")
     let extensionDecl = try ExtensionDeclSyntax(

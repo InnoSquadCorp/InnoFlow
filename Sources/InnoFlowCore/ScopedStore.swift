@@ -108,6 +108,16 @@ extension Store {
   /// scoped store. Independently reconstructed case paths safely create a new
   /// projection instead of reusing an outdated action transform. Computed
   /// macro-generated paths preserve their identity across repeated access.
+  ///
+  /// The parent reads `state` for every state it reaches from the one the
+  /// scoped store was created from until the scoped store is released, so the
+  /// key path must be valid for all of them; a positional subscript such as
+  /// `\.items[2]` traps once the parent removes that element. A release takes
+  /// effect when the scoped store's deinitializer runs, on the thread that
+  /// released the last reference: after a release on the main actor, no
+  /// refresh pass reads the key path, while after a release on another thread
+  /// the passes that run before its deinitializer has run there can still
+  /// read it, also for states reached after the release.
   public func scope<ChildState: Equatable, ChildAction>(
     state: KeyPath<R.State, ChildState>,
     action: CasePath<R.Action, ChildAction>,
@@ -235,6 +245,20 @@ extension Store {
   /// row handles keep their original action transform. Computed macro-generated
   /// paths preserve the matching identity across repeated access. The parent
   /// retains only one active family per collection key path.
+  ///
+  /// The parent reads `collection` while a row scoped from it is live — not
+  /// released, and not deactivated by the removal of its element — for every
+  /// state it reaches from the one that row was scoped from. It retains the
+  /// rows of the active family itself until their elements are removed or the
+  /// signature changes, so this goes on after the rows a caller received are
+  /// gone, and the key path must be valid for all of those states. A row
+  /// released on another thread counts as live until its deinitializer has
+  /// run there, as for `scope(state:action:)`. A
+  /// positional subscript such as `\.sections[2].rows` traps once the parent
+  /// removes that section while rows of it are live; resolve nested
+  /// collections by identity instead, for example through a subscript that
+  /// looks the section up by its ID and yields an empty collection once it is
+  /// gone.
   public func scope<CollectionState, ChildAction>(
     collection: KeyPath<R.State, CollectionState>,
     action: CollectionActionPath<R.Action, CollectionState.Element.ID, ChildAction>,
@@ -412,6 +436,9 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
   @ObservationIgnored private var onDeactivation: (@MainActor (AnyObject) -> Void)?
   @ObservationIgnored package let stableID: AnyHashable?
   @ObservationIgnored private nonisolated let stableIDDebugDescription: String?
+  /// Set once this projection will never refresh again: when it deactivates,
+  /// and when it is released.
+  @ObservationIgnored private nonisolated let retirementMark = ProjectionRetirement()
 
   /// The current child state, falling back to the last cached snapshot
   /// when the parent store is released or the projection is inactive.
@@ -542,6 +569,18 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
     parent.registerProjectionObserver(self, registration: observerRegistration)
   }
 
+  // Retires this projection for its parent's projection registry when the
+  // last reference goes, on whichever thread that is, so no refresh pass that
+  // begins after this ran evaluates its key path; passes that run between a
+  // release on another thread and this can still evaluate it. Nothing else
+  // happens here: releasing a scope notifies no one and accesses no registry
+  // storage (the selections it retained are released with it). A
+  // deinitializer that also deactivated the scope's selections was reverted
+  // in a247a1b.
+  deinit {
+    retirementMark.retire()
+  }
+
   private func staleMessage() -> String {
     scopedStoreFailureMessage(
       parentType: ParentReducer.self,
@@ -566,6 +605,7 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
     }
     if parentLifetime.isReleased {
       isActive = false
+      retirementMark.retire()
       onDeactivation = nil
       observerRegistry.refreshAll()
       observerRegistry.pruneAllObservers()
@@ -580,8 +620,12 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
       // burst of activations followed by a single deactivation does not leave
       // the registry holding weak references to dead observers until the next
       // parent dispatch — that gap was previously unbounded when the parent
-      // went quiescent after the deactivation.
+      // went quiescent after the deactivation. A deactivated projection never
+      // refreshes again, so it no longer vouches for its key path either: a
+      // caller that still holds a removed row does not keep its collection's
+      // key path evaluated.
       isActive = false
+      retirementMark.retire()
       let onDeactivation = onDeactivation
       self.onDeactivation = nil
       onDeactivation?(self)
@@ -651,6 +695,10 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
 extension ScopedStore: ProjectionObserver {
   package func refreshFromParentStore() -> Bool {
     refreshStateFromParent()
+  }
+
+  package nonisolated var retirement: ProjectionRetirement? {
+    retirementMark
   }
 }
 

@@ -6,6 +6,11 @@ import SwiftSyntax
 
 extension InnoFlowMacro {
   /// Comparisons use the identifier's meaning, never its optional source backticks.
+  ///
+  /// Every name the macro compares — a type, case, member, argument label,
+  /// attribute argument, availability domain or compilation condition — goes
+  /// through this normalization, so `` `phaseManaged` `` and `phaseManaged`
+  /// mean the same thing everywhere.
   static func logicalIdentifier(_ token: TokenSyntax) -> String {
     Identifier(token)?.name ?? logicalIdentifier(token.text)
   }
@@ -15,6 +20,33 @@ extension InnoFlowMacro {
       return String(spelling.dropFirst().dropLast())
     }
     return spelling
+  }
+
+  /// The spelling generated code uses for a runtime type: the module selector
+  /// `InnoFlowCore::` (SE-0491) names the module that declares it.
+  ///
+  /// The selector looks the name up in that module alone, so no other
+  /// declaration the feature can see captures it: neither one of the same
+  /// name (a nested `CasePath`, another library's `CasePath`) nor anything
+  /// named `InnoFlowCore` — a type of the feature's module or of another
+  /// imported library, a type enclosing or nested in the feature, or an
+  /// `Action` or `Output` case. The member-style spelling
+  /// `InnoFlowCore.CasePath` would resolve `InnoFlowCore` to such a
+  /// declaration first. `InnoFlow`, which declares `@InnoFlow`, re-exports
+  /// `InnoFlowCore`, so the module is imported wherever the macro can be
+  /// used. Swift 6.3, the package's minimum compiler, and the SwiftSyntax
+  /// lines it accepts (603 and 604) parse module selectors in the Swift 5 and
+  /// Swift 6 language modes without a feature flag.
+  static func runtimeTypeSource(_ name: String) -> String {
+    "InnoFlowCore::\(name)"
+  }
+
+  /// Whether a parameter name is the wildcard `_`, which declares no label.
+  ///
+  /// The token kind decides, not the logical name: the escaped `` `_` `` is
+  /// an ordinary label named `_`, and a call must spell it.
+  static func isWildcard(_ token: TokenSyntax?) -> Bool {
+    token?.tokenKind == .wildcard
   }
 
   /// Preserve the public naming rule: strip exactly one leading underscore.
@@ -48,7 +80,8 @@ extension InnoFlowMacro {
       byte == 95 || (65...90).contains(byte) || (97...122).contains(byte)
     }
     let bytes = logicalName.utf8
-    if let first = bytes.first, isHead(first),
+    // A lone underscore is the wildcard, not a name; only `` `_` `` names it.
+    if logicalName != "_", let first = bytes.first, isHead(first),
       bytes.dropFirst().allSatisfy({ isHead($0) || (48...57).contains($0) })
     {
       return logicalName

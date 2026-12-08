@@ -87,7 +87,12 @@ extension InnoFlowMacro {
       return false
     }
 
-    return parameter.type.trimmedDescription == "inout State"
+    // `inout State`, compared token by token so the logical name decides and
+    // neither backticks nor comments between the tokens do.
+    let tokens = Array(parameter.type.tokens(viewMode: .sourceAccurate))
+    return tokens.count == 2
+      && tokens[0].tokenKind == .keyword(.inout)
+      && logicalIdentifier(tokens[1]) == "State"
   }
 
   private static func isCanonicalActionParameter(_ parameter: FunctionParameterSyntax) -> Bool {

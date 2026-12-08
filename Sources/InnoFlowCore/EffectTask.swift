@@ -625,11 +625,35 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
 
   /// Throttles effect execution with configurable leading/trailing behavior.
   ///
+  /// A request opens a window when none is active under `id`. Inside the
+  /// window, a request is dropped, or becomes the window's newest trailing
+  /// request when `trailing` is `true`. Once `interval` has passed, the
+  /// window's timer runs the newest trailing request that can still
+  /// proceed: when that request's dispatch, or an identifier only it
+  /// carries, is cancelled, the window falls back to the request it
+  /// replaced. The window ends when its timer fires. A request that arrives
+  /// after `interval` but before a late timer has fired still belongs to
+  /// the window while the window holds a trailing request that can run; a
+  /// window without one ends when its timer fires or when such a request
+  /// replaces it with a new window, whichever comes first.
+  ///
+  /// Each request the window holds — the one that opens it and every
+  /// trailing request — keeps the `FlowTask` of its dispatch open until the
+  /// window ends, and the dispatch of the request the window runs until that
+  /// work has returned; cancelling that dispatch stops the work. A request
+  /// the window drops does not wait for it. Work after an
+  /// awaited trailing request, such as the next step of a `concatenate`,
+  /// waits until the work the window runs has returned, even when that work
+  /// belongs to another request, and keeps its own dispatch open meanwhile;
+  /// cancelling that dispatch ends the wait.
+  ///
   /// - Parameters:
   ///   - id: Identifier used to scope throttle windows.
-  ///   - interval: Fixed throttle window duration.
+  ///   - interval: Time from the request that opens a window to the window's
+  ///     timer.
   ///   - leading: Whether to execute immediately when a new window starts.
-  ///   - trailing: Whether to execute the latest in-window event at window end.
+  ///   - trailing: Whether to execute the latest in-window event when the
+  ///     window's timer fires.
   ///
   /// `leading` and `trailing` cannot both be `false`.
   public func throttle<ID: Hashable & Sendable>(

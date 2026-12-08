@@ -27,8 +27,35 @@ extension InnoFlowMacro {
     // manual-path signal so aliases and factory-built paths remain supported;
     // normal Swift type checking still validates consumers of that member.
     let existingNames = outputExistingMemberNames(in: actionEnum)
+    let bodyMemberNames = existingNames.declaredOutsideConditionalCompilation
     let manualPathNames = outputManualPathNames(in: actionEnum)
     var seenGeneratedNames = OutputNameTable()
+
+    // Helpers 6.0.x synthesized are known before any helper is emitted, so a
+    // helper 6.0.x did not synthesize yields to them wherever it is declared.
+    // Every case's path name is known as well, so a generic feature's identity
+    // marker never takes one, whichever of the two is declared first.
+    var legacyHelperNames = OutputNameTable()
+    var casePathNames = OutputNameTable()
+    forEachCasePathElementSite(in: actionEnum.memberBlock.members) { site in
+      guard let shape = actionPathShape(of: site.element), synthesizesHelper(shape) else {
+        return
+      }
+      let helperName = actionPathMemberName(for: site.element, shape: shape)
+      casePathNames.insert(helperName, context: site.conditionalContext)
+      guard !isNewlySynthesizedActionShape(shape, at: site) else { return }
+      let manualConditions = manualPathNames.contexts(
+        helperName,
+        overlapping: site.conditionalContext
+      )
+      guard let scope = casePathGenerationScope(at: site, manualContexts: manualConditions)
+      else { return }
+      legacyHelperNames.insert(
+        helperName,
+        context: scope.generationContext,
+        sourceCase: CaseDeclarationName(site.element)
+      )
+    }
 
     // Action and Output cases share one traversal, so a case inside `#if`,
     // a case carrying `@available`, `@InnoFlowCasePathIgnored`, and a manual
@@ -42,7 +69,10 @@ extension InnoFlowMacro {
         accessPrefix: accessPrefix,
         requiresComputedProperty: requiresComputedProperty,
         existingNames: existingNames,
+        bodyMemberNames: bodyMemberNames,
         manualPathNames: manualPathNames,
+        legacyHelperNames: legacyHelperNames,
+        casePathNames: casePathNames,
         seenGeneratedNames: &seenGeneratedNames,
         context: context
       )
@@ -69,10 +99,10 @@ extension InnoFlowMacro {
     if parameters.count == 1, let parameter = parameters.first {
       // `_ name: Payload` declares a local documentation name only; the case
       // is still constructed and matched without an argument label.
-      guard let label = parameter.firstName, label.text != "_" else {
+      guard let label = parameter.firstName, !isWildcard(label) else {
         return .singlePayload(parameter)
       }
-      return .labeledPayload(label: label.text)
+      return .labeledPayload(label: logicalIdentifier(label))
     }
 
     if parameters.count == 2,
@@ -87,12 +117,48 @@ extension InnoFlowMacro {
     return .multiplePayloads
   }
 
+  /// Whether 6.0.x synthesized no helper for this case. It synthesized one
+  /// only for a case declared directly in the enum body whose payload is
+  /// `(Payload)`, `(_: Payload)` or `(id: ID, action: Payload)`; it never
+  /// looked inside `#if` and skipped `(_ name: Payload)` silently.
+  private static func isNewlySynthesizedActionShape(
+    _ shape: ActionPathShape,
+    at site: CasePathElementSite
+  ) -> Bool {
+    if site.isInConditionalCompilationBlock { return true }
+    if case .singlePayload(let parameter) = shape { return parameter.secondName != nil }
+    return false
+  }
+
+  /// The canonical path name of a case: the helper the macro synthesizes,
+  /// and the name of a manual path that replaces it.
+  private static func actionPathMemberName(
+    for element: EnumCaseElementSyntax,
+    shape: ActionPathShape
+  ) -> String {
+    let baseName = generatedPathBaseName(from: element.name)
+    if case .collection = shape {
+      return "\(baseName)ActionPath"
+    }
+    return "\(baseName)CasePath"
+  }
+
+  private static func synthesizesHelper(_ shape: ActionPathShape) -> Bool {
+    switch shape {
+    case .singlePayload, .collection: true
+    case .labeledPayload, .multiplePayloads: false
+    }
+  }
+
   private static func synthesizedActionElementSources(
     at site: CasePathElementSite,
     accessPrefix: String,
     requiresComputedProperty: Bool,
     existingNames: OutputNameTable,
+    bodyMemberNames: OutputNameTable,
     manualPathNames: OutputNameTable,
+    legacyHelperNames: OutputNameTable,
+    casePathNames: OutputNameTable,
     seenGeneratedNames: inout OutputNameTable,
     context: some MacroExpansionContext
   ) -> [String] {
@@ -102,12 +168,7 @@ extension InnoFlowMacro {
     let caseName = logicalIdentifier(element.name)
     let caseSource = identifierSource(element.name)
     let actionPathBaseName = generatedPathBaseName(from: element.name)
-    let memberName: String
-    if case .collection = shape {
-      memberName = "\(actionPathBaseName)ActionPath"
-    } else {
-      memberName = "\(actionPathBaseName)CasePath"
-    }
+    let memberName = actionPathMemberName(for: element, shape: shape)
 
     // A canonical manual path takes precedence for every shape, exactly as
     // it does for `Output`: it stands in for a shape the macro cannot
@@ -175,7 +236,7 @@ extension InnoFlowMacro {
       }
       let childActionType = parameter.type.trimmedDescription
       pathDeclaration = (
-        type: "CasePath<Self, \(childActionType)>",
+        type: "\(runtimeTypeSource("CasePath"))<Self, \(childActionType)>",
         embed: """
         embed: { childAction in
           .\(caseSource)(childAction)
@@ -193,7 +254,7 @@ extension InnoFlowMacro {
       let idType = idParameter.type.trimmedDescription
       let childActionType = actionParameter.type.trimmedDescription
       pathDeclaration = (
-        type: "CollectionActionPath<Self, \(idType), \(childActionType)>",
+        type: "\(runtimeTypeSource("CollectionActionPath"))<Self, \(idType), \(childActionType)>",
         embed: """
         embed: { id, action in
           .\(caseSource)(id: id, action: action)
@@ -208,22 +269,47 @@ extension InnoFlowMacro {
       )
     }
 
+    // 6.0.x synthesized nothing for a case inside `#if` or with a local
+    // payload name, and compiled such declarations. Their helper is therefore
+    // skipped silently wherever it could add a compile error: when the case's
+    // availability or payload may keep the helper from compiling, or when its
+    // name is taken — by a member, by a helper 6.0.x synthesized (declared
+    // before or after this case), or by a helper emitted before it.
+    let isNewlySynthesized = isNewlySynthesizedActionShape(shape, at: site)
+    if isNewlySynthesized {
+      guard !site.helperMayFailToCompile,
+        !legacyHelperNames.contains(
+          memberName,
+          overlapping: scope.generationContext,
+          coexistingWith: CaseDeclarationName(element)
+        )
+      else { return [] }
+    }
+
+    // 6.0.x checked the helper of a shape it synthesized only against the
+    // members declared directly in the enum body. A member declared inside
+    // `#if` still does not block it: where that member really conflicts, the
+    // compiler reports the redeclaration in the configuration where both
+    // exist, as it did for 6.0.x. A canonical manual path inside `#if` keeps
+    // taking precedence through the generation scope above.
     guard
       reserveGeneratedCasePathName(
         memberName,
         for: element,
         in: scope.generationContext,
-        existingNames: existingNames,
+        existingNames: isNewlySynthesized ? existingNames : bodyMemberNames,
         manualPathNames: manualPathNames,
         seenGeneratedNames: &seenGeneratedNames
       )
     else {
-      context.diagnose(
-        Diagnostic(
-          node: Syntax(element.name),
-          message: InnoFlowActionPathsMessage.leadingUnderscoreCollision(memberName: memberName)
+      if !isNewlySynthesized {
+        context.diagnose(
+          Diagnostic(
+            node: Syntax(element.name),
+            message: InnoFlowActionPathsMessage.leadingUnderscoreCollision(memberName: memberName)
+          )
         )
-      )
+      }
       return []
     }
 
@@ -239,6 +325,7 @@ extension InnoFlowMacro {
         for: memberName,
         conditionalContext: scope.generationContext,
         existingNames: existingNames,
+        casePathNames: casePathNames,
         seenGeneratedNames: &seenGeneratedNames
       )
       let declaration =
@@ -313,14 +400,19 @@ extension InnoFlowMacro {
       || description.contains(".Optional<")
   }
 
+  /// The name of the private type that gives a generic feature's path its
+  /// identity. It takes no name a member, an earlier generated declaration or
+  /// any case's path holds, so a path declared after it keeps its name.
   private static func generatedActionPathIdentityMarkerName(
     for memberName: String,
     conditionalContext: OutputConditionalContext,
     existingNames: OutputNameTable,
+    casePathNames: OutputNameTable,
     seenGeneratedNames: inout OutputNameTable
   ) -> String {
     var markerName = "__InnoFlowGeneratedActionPathIdentity_\(memberName)"
     while existingNames.contains(markerName, overlapping: conditionalContext)
+      || casePathNames.contains(markerName, overlapping: conditionalContext)
       || seenGeneratedNames.contains(markerName, overlapping: conditionalContext)
     {
       markerName.append("_")

@@ -117,8 +117,12 @@ struct CasePathDeclarationSiteParityTests {
     #endif
   }
 
-  @Test("differently named cases that can be active together collide", arguments: [false, true])
-  func differentlyNamedCasesInOverlappingConditionsCollide(output: Bool) throws {
+  // The one rule the enums do not share: 6.0.x synthesized `Output` paths
+  // inside `#if` and diagnosed their collisions, but synthesized no `Action`
+  // path there. A new `Action` path is left out where its name is taken
+  // instead (`SourceCompatibilityMacroTests`).
+  @Test("differently named Output cases that can be active together collide")
+  func differentlyNamedCasesInOverlappingConditionsCollide() throws {
     #if canImport(InnoFlowMacros)
       let result = try paths(
         """
@@ -131,7 +135,7 @@ struct CasePathDeclarationSiteParityTests {
           #endif
         }
         """,
-        output: output
+        output: true
       )
       #expect(result.diagnostics.count == 1)
       #expect(result.diagnostics.first?.diagMessage.severity == .error)
@@ -335,7 +339,7 @@ struct CasePathDeclarationSiteParityTests {
 
               static let manualCasePath = makePath()
 
-              static let finishedCasePath = CasePath<Self, Int>(
+              static let finishedCasePath = InnoFlowCore::CasePath<Self, Int>(
                 embed: { value in
                   .finished(value)
                 },
@@ -347,7 +351,7 @@ struct CasePathDeclarationSiteParityTests {
                 }
               )
 
-              static let pairedCasePath = CasePath<Self, (Int, String)>(
+              static let pairedCasePath = InnoFlowCore::CasePath<Self, (Int, String)>(
                 embed: { value in
                   .paired(value.0, value.1)
                 },
@@ -359,7 +363,7 @@ struct CasePathDeclarationSiteParityTests {
                 }
               )
 
-              static let mixedCasePath = CasePath<Self, (code: Int, String)>(
+              static let mixedCasePath = InnoFlowCore::CasePath<Self, (code: Int, String)>(
                 embed: { value in
                   .mixed(code: value.code, value.1)
                 },

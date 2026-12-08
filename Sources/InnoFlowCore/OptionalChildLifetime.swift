@@ -8,6 +8,18 @@ import Synchronization
 /// unchanged. Keeping the ID denotes the same lifetime. The identity projection
 /// must be pure and stable: hosts also evaluate it against final composed state.
 /// This wrapper already reduces the child; do not also install `IfLet` for the same slot.
+///
+/// While the child is open, the host reads its slot again after every action,
+/// whichever reducer handled it, from that action's final state: through the
+/// state key path, case path or collection key path of every enclosing
+/// `Scope`, `IfLet`, `IfCaseLet`, `ForEachReducer` and
+/// `ForEachIdentifiedReducer`, then `state` and `instanceID`. Each must be
+/// evaluable on every state the parent can reach while the child is open,
+/// including the state of the action that removes it. A positional subscript
+/// such as `\.sections[2]` traps there once the parent removes that element;
+/// the host cannot tell it from a valid key path without evaluating it. Reach
+/// collection elements through the collection reducers, which find an element
+/// by its ID, or through a key path that yields `nil` for a missing element.
 public struct OptionalChildLifetime<Parent: Reducer, Child: Reducer, ID: Hashable & Sendable>:
   Reducer
 where Parent.Output == Child.Output {
@@ -64,6 +76,10 @@ extension Reducer {
   /// invalidates old child actions and outputs before any effects are delivered.
   /// Cancellation IDs and scheduler lanes inside the child are owner-local;
   /// cancelling a raw ID outside it does not cancel that child's work.
+  ///
+  /// While the child is open, the host reads `state`, `instanceID` and the key
+  /// paths of every enclosing composition after every action; see
+  /// ``OptionalChildLifetime`` for what they must therefore stay valid for.
   public func optionalChild<Child: Reducer, ID: Hashable & Sendable>(
     state: any WritableKeyPath<State, Child.State?> & Sendable,
     action: CasePath<Action, Child.Action>,
