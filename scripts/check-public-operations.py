@@ -43,9 +43,10 @@ ANY_PIN, OPEN_PIN = '<any full commit with its release>', '0' * 40 + ' # v0'
 # The Pages publisher as reviewed: every line of docs-publish.yml outside comments, in order.
 # It starts on source notifications and on one reconcile schedule, never on an event a person
 # or a pull request controls; only its deploy job writes, and a scheduled run reaches that job
-# only with the source its select job proved. The workflow changes only together with this
-# copy, because rules about single lines did not see a step condition, a second step, another
-# runner or a permission behind a comment.
+# only with the source its select job proved. Deploy jobs run one at a time, and one that waits
+# for its turn is not cancelled for a later arrival. The workflow changes only together with
+# this copy, because rules about single lines did not see a step condition, a second step,
+# another runner or a permission behind a comment.
 PUBLISHER = """\
 name: Publish Documentation
 on:
@@ -108,6 +109,7 @@ jobs:
     concurrency:
       group: pages
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       actions: read
