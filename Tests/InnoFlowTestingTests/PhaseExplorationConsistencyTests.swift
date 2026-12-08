@@ -296,7 +296,11 @@ struct ExplorerFailureBoundaryConsistencyTests {
     let result = await explorer.run(maxSteps: 2)
     #expect(result.failure?.message.contains("fixture failure") == true)
     #expect(result.failure?.signature.contains("Error type:") == true)
-    #expect(result.failure?.sourceLocation?.line ?? 0 > 0)
+    // The step that started the effect has no call site of its own, so the
+    // failure names the running test, not a line inside InnoFlowTesting.
+    let runningTest = Test.current?.sourceLocation
+    #expect(result.failure?.sourceLocation?.fileID == runningTest?.fileID)
+    #expect(result.failure?.sourceLocation?.line == runningTest.map { UInt($0.line) })
   }
 
   @Test("generator exceptions are diagnostics, never advertised as reducer reproductions")

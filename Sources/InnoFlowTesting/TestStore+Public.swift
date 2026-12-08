@@ -179,7 +179,7 @@ extension TestStore {
   /// The timeout is one total wall-clock budget, including time spent
   /// waiting for a composite task the store follows, discarding actions
   /// invalidated by effect cancellation, or reducing mismatches in
-  /// non-exhaustive mode.
+  /// non-exhaustive mode. A timeout above one day is clamped to one day.
   public func receive(
     _ expectedAction: R.Action,
     timeout: Duration,
@@ -492,6 +492,14 @@ extension TestStore {
       })
   }
 
+  /// Asserts, as an intermediate checkpoint, that no effect action is
+  /// buffered.
+  ///
+  /// When one is, the checkpoint reports the first buffered action and
+  /// reduces it, as `receive` reduces an unexpected action: a `Store`
+  /// reduced that action at its delivery, so the assertions after the
+  /// checkpoint see the state a `Store` reaches. Any other buffered action
+  /// stays buffered.
   public func assertNoBufferedActions(
     fileID: StaticString = #fileID,
     filePath: StaticString = #filePath,
@@ -514,17 +522,23 @@ extension TestStore {
   package func assertNoBufferedActions(
     location: TestStoreSourceLocation
   ) async {
-    if let buffered = await popBufferedAction() {
-      issueReporter(
-        """
-        Unhandled buffered action:
-        \(buffered)
+    // A composite task the test store follows can still buffer a value ahead
+    // of the first one buffered now.
+    await followedTasks.settle()
+    guard let buffered = popBufferedQueuedAction() else { return }
+    // A `Store` already reduced the action. Dropping it would leave the test
+    // store in a state no `Store` reaches, so it is reduced like an
+    // unexpected received action, effects included.
+    await applyUnassertedAction(buffered, location: location)
+    issueReporter(
+      """
+      Unhandled buffered action:
+      \(buffered.action)
 
-        All already-buffered effect actions should be verified with `receive(_:assert:)`.
-        """,
-        location
-      )
-    }
+      All already-buffered effect actions should be verified with `receive(_:assert:)`. The action was reduced to preserve runtime order.
+      """,
+      location
+    )
   }
 
   /// Cancels the effects identified by `id` and removes every buffered action
@@ -689,8 +703,7 @@ extension TestStore {
   }
 
   package func walkScopedEffect(_ effect: ReducerEffect<R.Action, R.Output>) async {
-    let source = terminalVerificationSource ?? .init()
-    await walkScopedEffect(effect, location: source)
+    await walkScopedEffect(effect, location: latestInteractionLocation)
   }
 
   package var resolvedDiffLineLimit: Int {

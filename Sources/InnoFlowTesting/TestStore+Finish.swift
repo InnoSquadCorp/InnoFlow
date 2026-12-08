@@ -173,7 +173,8 @@ extension TestStore {
   ///
   /// - Parameters:
   ///   - timeout: The total wall-clock deadline. Pass `nil` to use the timeout
-  ///     configured when this `TestStore` was initialized.
+  ///     configured when this `TestStore` was initialized. A deadline above
+  ///     one day is clamped to one day.
   ///   - fileID: The source file identifier reported when terminal verification fails.
   ///   - filePath: The source file path reported when terminal verification fails.
   ///   - line: The source line reported when terminal verification fails.
@@ -204,7 +205,7 @@ extension TestStore {
     timeout: Duration? = nil,
     location: TestStoreSourceLocation
   ) async {
-    let resolvedTimeout = timeout ?? effectTimeout
+    let resolvedTimeout = effectiveTimeout(timeout)
     let result = await finishResult(
       timeout: resolvedTimeout,
       location: location
@@ -245,7 +246,7 @@ extension TestStore {
     location: TestStoreSourceLocation = .init()
   ) async -> TestStoreFinishResult {
     _ = beginTerminalVerification(location: location)
-    let resolvedTimeout = timeout ?? effectTimeout
+    let resolvedTimeout = effectiveTimeout(timeout)
     let deadline = wallClock.now.advanced(by: resolvedTimeout)
     var didDrainWork = false
 
@@ -377,6 +378,15 @@ extension TestStore {
     terminalVerificationSource = location
   }
 
+  /// Where a failure that no call site of its own led to is reported, such
+  /// as a scenario or exploration step built without call-site parameters:
+  /// the latest assertion the test made on this store, or, before the first
+  /// one, the running test, as `TestStoreSourceLocation.unattributed()`
+  /// resolves it.
+  package var latestInteractionLocation: TestStoreSourceLocation {
+    terminalVerificationSource ?? .unattributed()
+  }
+
   package func noteUnverifiedWorkAfterTerminalVerification() {
     guard
       lastHandledTerminalVerificationRevision == terminalVerificationRevision
@@ -499,7 +509,7 @@ extension TestStore {
     }
     sections.append(guidance)
 
-    let source = terminalVerificationSource ?? .unattributed()
+    let source = latestInteractionLocation
     return TestStoreTerminalVerificationDiagnostic(
       severity: severity,
       message: sections.joined(separator: "\n\n"),
