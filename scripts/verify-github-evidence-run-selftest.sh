@@ -23,7 +23,7 @@ JSON
 cat >"$fixture_root/bin/gh" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ "$1" == api ]]
+[[ "$1" == api ]] || { echo "fake gh: unexpected command: $*" >&2; exit 64; }
 case "$2" in
   */artifacts\?per_page=100) cat "$GH_FIXTURE_ROOT/artifacts.json" ;;
   */actions/runs/42) cat "$GH_FIXTURE_ROOT/run.json" ;;

@@ -69,7 +69,8 @@ for mode in execute resume; do
     exit 1
   fi
   grep -q 'CI-only' "$fixture_root/local-$mode.log"
-  [[ ! -e "$fixture_root/local-forbidden-$mode" ]]
+  [[ ! -e "$fixture_root/local-forbidden-$mode" ]] ||
+    { echo "Local release preflight $mode created its evidence root" >&2; exit 1; }
 done
 # Emulate Actions only inside this isolated fixture; never run real release checks locally.
 export GITHUB_ACTIONS=true
@@ -151,7 +152,8 @@ for tool in swift xcodebuild; do
   option='--version'
   if [[ "$tool" == xcodebuild ]]; then option='-version'; fi
   grep -q "$tool $option failed" "$fixture_root/failed-identity-$tool.log"
-  [[ ! -f "$identity_evidence/attempts.tsv" ]]
+  [[ ! -f "$identity_evidence/attempts.tsv" ]] ||
+    { echo "Failed toolchain identity recorded an attempt: $tool" >&2; exit 1; }
 done
 scripts/run-release-preflight.sh execute --evidence-root "$evidence" --check-id static-innoflow-diff |
   grep -q 'PASS static-innoflow-diff'
@@ -159,7 +161,8 @@ scripts/run-release-preflight.sh report --evidence-root "$evidence" --check-id s
   grep -q 'PASS_VERIFIED'
 scripts/run-release-preflight.sh resume --evidence-root "$evidence" --check-id static-innoflow-diff |
   grep -q 'REUSED static-innoflow-diff'
-[[ "$(wc -l <"$evidence/attempts.tsv")" -eq 2 ]]
+[[ "$(wc -l <"$evidence/attempts.tsv")" -eq 2 ]] ||
+  { echo "Expected 2 attempts.tsv lines after execute and reuse, got:" >&2; cat "$evidence/attempts.tsv" >&2; exit 1; }
 
 if INNOFLOW_FIXTURE_FAIL=1 scripts/run-release-preflight.sh execute --evidence-root "$evidence" --check-id static-principle >"$fixture_root/failure.log" 2>&1; then
   echo "Failed gate was accepted" >&2
@@ -170,7 +173,8 @@ scripts/run-release-preflight.sh resume --evidence-root "$evidence" --check-id s
   grep -q 'PASS static-principle'
 scripts/run-release-preflight.sh report --evidence-root "$evidence" --check-id static-principle |
   grep -q 'PASS_VERIFIED.*attempts=2'
-[[ "$(wc -l <"$evidence/attempts.tsv")" -eq 4 ]]
+[[ "$(wc -l <"$evidence/attempts.tsv")" -eq 4 ]] ||
+  { echo "Expected 4 attempts.tsv lines after fail and retry, got:" >&2; cat "$evidence/attempts.tsv" >&2; exit 1; }
 
 mkdir -p "$fixture_root/runtimebin"
 cat >"$fixture_root/runtimebin/xcrun" <<'SH'
@@ -211,7 +215,8 @@ fi
 grep -q 'simctl bootstatus BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB -b failed' "$fixture_root/runtime.log"
 grep -q 'delete AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA' "$fixture_root/runtime-calls"
 grep -q 'delete BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB' "$fixture_root/runtime-calls"
-[[ ! -f "$fixture_root/runtime-evidence/attempts.tsv" ]]
+[[ ! -f "$fixture_root/runtime-evidence/attempts.tsv" ]] ||
+  { echo "Stopped fixture runtime recorded an attempt" >&2; exit 1; }
 
 ruby -e 'File.open(ARGV[0], "w") { |lock| lock.flock(File::LOCK_EX); File.write(ARGV[1], "ready"); sleep 10 }' \
   "$evidence/.runner.lock" "$fixture_root/lock-ready" &
@@ -220,7 +225,8 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
   [[ -f "$fixture_root/lock-ready" ]] && break
   sleep 0.1
 done
-[[ -f "$fixture_root/lock-ready" ]]
+[[ -f "$fixture_root/lock-ready" ]] ||
+  { echo "Fixture lock holder did not take the runner lock" >&2; kill "$lock_pid"; exit 1; }
 if scripts/run-release-preflight.sh resume --evidence-root "$evidence" --check-id static-principle >"$fixture_root/lock.log" 2>&1; then
   echo "Concurrent runner was accepted" >&2
   kill "$lock_pid"
@@ -239,7 +245,8 @@ for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
   [[ -f "$fixture_root/interrupt-ready" ]] && break
   sleep 0.1
 done
-[[ -f "$fixture_root/interrupt-ready" ]]
+[[ -f "$fixture_root/interrupt-ready" ]] ||
+  { echo "Fixture runner did not reach its interruptible gate" >&2; kill -TERM "$runner_pid"; exit 1; }
 kill -TERM "$runner_pid"
 if wait "$runner_pid" 2>/dev/null; then
   echo "Interrupted runner returned success" >&2
@@ -270,7 +277,8 @@ if PATH="$fixture_root/fakebin:$PATH" scripts/run-release-preflight.sh execute \
   exit 1
 fi
 grep -q 'Insufficient free space' "$fixture_root/low-space.log"
-[[ ! -f "$fixture_root/low-space-evidence/attempts.tsv" ]]
+[[ ! -f "$fixture_root/low-space-evidence/attempts.tsv" ]] ||
+  { echo "Low-disk preflight recorded an attempt" >&2; exit 1; }
 
 artifact="$(find "$evidence/runs" -name output.log -type f -print -quit)"
 printf 'tampered\n' >>"$artifact"
@@ -279,7 +287,8 @@ if scripts/run-release-preflight.sh resume --evidence-root "$evidence" --check-i
   exit 1
 fi
 grep -q 'stale or damaged' "$fixture_root/tamper.log"
-[[ "$(wc -l <"$evidence/attempts.tsv")" -eq 4 ]]
+[[ "$(wc -l <"$evidence/attempts.tsv")" -eq 4 ]] ||
+  { echo "Rejected tampered receipt changed attempts.tsv:" >&2; cat "$evidence/attempts.tsv" >&2; exit 1; }
 
 printf 'candidate changed\n' >"$repo/candidate-marker.txt"
 git -C "$repo" add candidate-marker.txt

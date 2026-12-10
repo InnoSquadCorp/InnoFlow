@@ -269,11 +269,13 @@ run_cleanup_trap_isolation_tests() {
 
     run_principle_gates >/dev/null
     after_principle="$(trap -p EXIT)"
-    [[ "$after_principle" == "$before" ]]
+    [[ "$after_principle" == "$before" ]] ||
+      { echo "run_principle_gates changed the caller EXIT trap: $after_principle" >&2; exit 1; }
 
     run_sample_contract_checks >/dev/null
     after_sample="$(trap -p EXIT)"
-    [[ "$after_sample" == "$before" ]]
+    [[ "$after_sample" == "$before" ]] ||
+      { echo "run_sample_contract_checks changed the caller EXIT trap: $after_sample" >&2; exit 1; }
   ' bash "$SCRIPT_DIR/principle-gates-lib.sh"
 }
 
@@ -657,9 +659,12 @@ run_release_configuration_split_tests() {
     ensure_principle_gate_context() { :; }
     run_low_priority() { printf "%s\n" "$*" >>"$command_log"; }
     run_release_configuration_checks
-    [[ "$(wc -l <"$command_log" | tr -d " ")" == "3" ]]
-    [[ "$(grep -c -- "-c release" "$command_log")" == "3" ]]
-    [[ "$(grep -c -- "--filter EffectTimingBaselineGate" "$command_log")" == "1" ]]
+    [[ "$(wc -l <"$command_log" | tr -d " ")" == "3" ]] ||
+      { echo "Expected 3 release configuration commands, got:"; cat "$command_log"; exit 1; } >&2
+    [[ "$(grep -c -- "-c release" "$command_log")" == "3" ]] ||
+      { echo "Expected 3 release configuration commands with -c release, got:"; cat "$command_log"; exit 1; } >&2
+    [[ "$(grep -c -- "--filter EffectTimingBaselineGate" "$command_log")" == "1" ]] ||
+      { echo "Expected 1 EffectTimingBaselineGate command, got:"; cat "$command_log"; exit 1; } >&2
   ' bash "$SCRIPT_DIR/principle-gates-lib.sh" "$tmp_root"
 
   trap - RETURN
