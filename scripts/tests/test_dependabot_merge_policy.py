@@ -857,17 +857,23 @@ class DependabotPolicyTests(unittest.TestCase):
         class Socket:
             def __init__(self, raw): self.raw = raw
             def makefile(self, *args, **kwargs): return io.BytesIO(self.raw)
+        failed = []
         def answer(status, body):
             def urlopen(request, **kwargs):
                 if status != 200:
-                    raise p.urllib.error.HTTPError(request.full_url, status, 'Server Error', {}, io.BytesIO(b'<html>'))
+                    failed.append(p.urllib.error.HTTPError(request.full_url, status, 'Server Error', {}, io.BytesIO(b'<html>')))
+                    raise failed[-1]
                 response = http.client.HTTPResponse(Socket(b'HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n' % len(body) + body))
                 response.begin()
                 return response
             return urlopen
         def run(call, *statuses, api=None, body=b'{"number": 45}'):
+            # The last item tells which failed replies the client closed. The test
+            # keeps every reply referenced, so garbage collection cannot close one
+            # for the client; a raised reply belongs to the caller.
             api = api or p.GitHub('test-token')
             replies = [answer(status, body) for status in statuses]
+            failed.clear()
             with mock.patch.object(p.urllib.request, 'urlopen', side_effect=lambda *a, **k: replies.pop(0)(*a, **k)) as opened, \
                     mock.patch.object(p.time, 'sleep') as slept, \
                     mock.patch('sys.stderr', new_callable=io.StringIO) as stderr:
@@ -875,16 +881,23 @@ class DependabotPolicyTests(unittest.TestCase):
                     result = call(api)
                 except p.urllib.error.HTTPError as error:
                     result = error.code
-            return result, opened.call_count, [c.args[0] for c in slept.call_args_list], stderr.getvalue()
+            closed = [error.fp.closed for error in failed]
+            for error in failed:
+                error.close()
+            return result, opened.call_count, [c.args[0] for c in slept.call_args_list], stderr.getvalue(), closed
         get = lambda api: api.get(p.route('pulls/45'))
+        unprinted = lambda outcome: outcome[:3] + outcome[4:]
+        # A reply that is not closed before its request is sent again holds its
+        # connection until garbage collection, which Python 3.12+ reports as a
+        # ResourceWarning on stderr.
         self.assertEqual(run(get, 502, 200),
                          (dict(number=45), 2, [5], 'GitHub API GET repos/InnoSquadCorp/InnoFlow/pulls/45 failed: '
-                          'HTTP Error 502: Server Error; sending it again in 5s\n'))
-        self.assertEqual(run(get, 500, 503, 200)[:3], (dict(number=45), 3, [5, 15]))
+                          'HTTP Error 502: Server Error; sending it again in 5s\n', [True]))
+        self.assertEqual(unprinted(run(get, 500, 503, 200)), (dict(number=45), 3, [5, 15], [True, True]))
         self.assertEqual(run(lambda api: api.pages(p.route('pulls?state=open')), 504, 200, body=b'[{"number": 45}]')[:3],
                          ([dict(number=45)], 2, [5]))
         # At most two more tries for one GET, then the same rejection as before.
-        self.assertEqual(run(get, 502, 502, 502)[:3], (502, 3, [5, 15]))
+        self.assertEqual(unprinted(run(get, 502, 502, 502)), (502, 3, [5, 15], [True, True, False]))
         # Nothing else is sent again: no mutation, GraphQL query, rate limit or other answer.
         for call, status in [(lambda api: api.mutate('POST', p.route('actions/jobs/1/rerun'), {}), 502),
                              (lambda api: api.graphql('query { viewer { login } }', {}), 503),

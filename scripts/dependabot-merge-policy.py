@@ -202,6 +202,9 @@ class GitHub:
                     raise
                 self.retries_left -= 1
                 print(f"GitHub API GET {path} failed: {error}; sending it again in {pause}s", file=sys.stderr)
+                # Release the failed reply now; only a raised one is the caller's.
+                if error.fp is not None:
+                    error.close()
                 time.sleep(pause)
 
     def send(self, method, path, payload):
