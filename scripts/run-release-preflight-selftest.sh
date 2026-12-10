@@ -30,6 +30,8 @@ set -euo pipefail
 if [[ "${INNOFLOW_FIXTURE_FAIL:-0}" == "1" ]]; then
   for ((line = 1; line <= 60; line += 1)); do printf 'fixture output %02d\n' "$line"; done
   printf 'fixture long line %0600d\n' 0
+  # Byte 500 starts a two-byte character, so the width bound cuts it in half.
+  printf 'fixture split line %0480d\303\251 after the cut\n' 0
   echo '::error::fixture workflow command'
   echo 'intentional fixture failure'
   exit 7
@@ -173,7 +175,10 @@ scripts/run-release-preflight.sh resume --evidence-root "$evidence" --check-id s
   grep -q 'REUSED static-innoflow-diff'
 [[ "$(wc -l <"$evidence/attempts.tsv")" -eq 2 ]]
 
-if INNOFLOW_FIXTURE_FAIL=1 scripts/run-release-preflight.sh execute --evidence-root "$evidence" --check-id static-principle >"$fixture_root/failure.log" 2>&1; then
+# In the C locale Ruby reads the recorder's lines as US-ASCII; the runner still
+# has to read them as UTF-8.
+if LC_ALL=C LANG=C INNOFLOW_FIXTURE_FAIL=1 scripts/run-release-preflight.sh execute --evidence-root "$evidence" \
+  --check-id static-principle >"$fixture_root/failure.log" 2>&1; then
   echo "Failed gate was accepted" >&2
   exit 1
 fi
@@ -183,8 +188,8 @@ grep -q 'static-principle failed (attempt static-principle-[0-9a-f]*); see runs/
 grep -q 'exited with status 7; the end of runs/static-principle-[0-9a-f]*/output.log (at most 40 lines of at most 500 bytes each):$' \
   "$fixture_root/failure.log"
 grep -qx 'intentional fixture failure' "$fixture_root/failure.log"
-grep -qx 'fixture output 24' "$fixture_root/failure.log"
-if grep -q 'fixture output 23' "$fixture_root/failure.log"; then
+grep -qx 'fixture output 25' "$fixture_root/failure.log"
+if grep -q 'fixture output 24' "$fixture_root/failure.log"; then
   echo "Failure tail exceeded its line bound" >&2
   exit 1
 fi
@@ -193,6 +198,10 @@ long_line="$(grep '^fixture long line ' "$fixture_root/failure.log")"
 # under set -e: a [[ ]] check has to exit on its own.
 [[ ${#long_line} -eq 500 && "$long_line" == 'fixture long line 000'* ]] ||
   { echo "Failure tail line is not cut at 500 bytes: ${#long_line}" >&2; exit 1; }
+# The runner passes on a character cut at that bound as U+FFFD instead of
+# failing on the invalid byte.
+LC_ALL=C grep -qxF "$(printf 'fixture split line %0480d\357\277\275' 0)" "$fixture_root/failure.log" ||
+  { echo "A character cut at the width bound did not reach the log as U+FFFD" >&2; exit 1; }
 ruby -e '
   lines = File.readlines(ARGV.fetch(0), chomp: true)
   stop = lines.index { |line| line.match?(/\A::stop-commands::[0-9a-f]{32}\z/) } or abort "missing stop-commands"

@@ -247,9 +247,12 @@ def execute_check(check, policy, evidence, snapshot, candidate, toolchain, env)
     puts "[release-preflight] RUN #{id} attempt=#{attempt}"
     _output, error, status = run_recorder(env, recorder)
     unless status.success?
-      # The recorder's own lines come last and unchanged: they end with the
-      # command's last output lines and the token that resumes workflow commands.
-      detail = error.strip
+      # The recorder's own lines come last: they end with the command's last
+      # output lines and the token that resumes workflow commands. Those lines
+      # are bytes and can end inside a character cut at the width bound. Read
+      # them as UTF-8, whatever the locale, with U+FFFD in place of invalid
+      # bytes: Ruby 3 refuses to strip a string that holds any.
+      detail = error.dup.force_encoding(Encoding::UTF_8).scrub.strip
       abort_preflight("#{id} failed (attempt #{attempt}); see runs/#{attempt}/output.log#{"\n#{detail}" unless detail.empty?}")
     end
     abort_preflight("#{id} receipt failed independent verification") unless
