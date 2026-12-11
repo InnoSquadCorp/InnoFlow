@@ -1294,6 +1294,9 @@ run_workflow_security_checks() {
   echo "[principle-gates] Checking GitHub Actions job timeouts"
   "$SCRIPT_DIR/check-workflow-job-timeouts.sh" "$ROOT_DIR/.github/workflows"
 
+  echo "[principle-gates] Checking that workflow run-block checks consume their status"
+  ruby "$SCRIPT_DIR/check-workflow-shell-checks.rb" "$ROOT_DIR/.github/workflows"
+
   ruby "$SCRIPT_DIR/check-ci-efficiency.rb" "$ROOT_DIR"
   ruby "$SCRIPT_DIR/check-coverage-workflow.rb" "$ROOT_DIR/.github/workflows"
   ruby "$SCRIPT_DIR/check-release-evidence-policy.rb" "$ROOT_DIR"
