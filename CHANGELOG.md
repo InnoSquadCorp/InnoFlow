@@ -7,8 +7,10 @@ adapted for the release workflow in [RELEASING.md](RELEASING.md).
 
 ## [Unreleased]
 
-Kotlin/Android and TypeScript/React packages. They have their own versions and
-`kotlin/v*` / `npm/v*` release gates and are not part of a Swift package tag.
+Entries that start with a Swift module name, such as `InnoFlowTesting`, are
+Swift package changes after 6.1.0. The others belong to the Kotlin/Android and
+TypeScript/React packages, which have their own versions and `kotlin/v*` /
+`npm/v*` release gates and are not part of a Swift package tag.
 
 ### Added
 
@@ -26,6 +28,23 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
 
 ### Fixed
 
+- `InnoFlowTesting`: a failure in an exploration step, or in a step of a
+  scenario replayed from an exploration, is reported at the latest assertion
+  the test made on the store, or at the running Swift Testing test before the
+  first one, instead of at a line inside `TestStoreExplorer.swift`; an
+  exploration failure's `sourceLocation` names the running test. XCTest
+  exposes no running test location and still sees framework coordinates.
+- `InnoFlowTesting`: a `timeout:` above one day given to `receive`,
+  `receiveOutput`, `finish` or `TestStoreDispatch.finish(timeout:)` is clamped
+  to one day like the store's effect timeout, instead of trapping with "Not
+  enough bits to represent the passed value".
+- `InnoFlowTesting`: a failed `assertNoBufferedActions()` checkpoint reduces
+  the action it reports, effects included, as a mismatched `receive` does,
+  instead of dropping it, so later assertions see the state a `Store` reaches.
+- `InnoFlowTesting`: a non-exhaustive `receiveOutput` with no output buffered
+  and no time left, as with a zero timeout, reduces no buffered action and
+  times out. It used to reduce one and time out without examining the output
+  that reduction published, which a later zero-timeout call then received.
 - Validate Kotlin store capacity before attaching its owned Job, so rejected
   construction leaves the parent and existing siblings unchanged.
 - Preserve generic owner/inner type arguments in KSP factories, including

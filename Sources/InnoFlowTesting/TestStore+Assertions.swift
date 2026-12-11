@@ -34,9 +34,38 @@ package struct TestStoreSourceLocation: Sendable {
     self.column = column
   }
 
+  /// The location an effect origin was created from, including the running
+  /// test an unattributed location names.
   package init(_ origin: EffectOrigin) {
     self.init(
       fileID: origin.fileID, filePath: origin.file, line: origin.line, column: origin.column)
+    #if canImport(Testing)
+      runningTestLocation = origin.attribution as? SourceLocation
+    #endif
+  }
+
+  /// What an effect origin carries beyond the static coordinates, so a
+  /// failure of the effect names the same place as this location.
+  var originAttribution: (any Sendable)? {
+    #if canImport(Testing)
+      return runningTestLocation
+    #else
+      return nil
+    #endif
+  }
+
+  /// The coordinates a report names: the running test for an unattributed
+  /// location under Swift Testing, otherwise the static coordinates.
+  package var reportedCoordinates: (fileID: String, filePath: String, line: UInt, column: UInt) {
+    #if canImport(Testing)
+      if let runningTestLocation {
+        return (
+          runningTestLocation.fileID, runningTestLocation.filePath,
+          UInt(clamping: runningTestLocation.line), UInt(clamping: runningTestLocation.column)
+        )
+      }
+    #endif
+    return (fileID.description, filePath.description, line, column)
   }
 
   /// A location for a failure that no user call site led to, such as a
@@ -78,8 +107,8 @@ package struct TestStoreSourceLocation: Sendable {
 extension EffectOrigin {
   init(location: TestStoreSourceLocation) {
     self.init(
-      file: location.filePath, line: location.line, fileID: location.fileID, column: location.column
-    )
+      file: location.filePath, line: location.line, fileID: location.fileID,
+      column: location.column, attribution: location.originAttribution)
   }
 }
 

@@ -494,7 +494,7 @@ public actor ManualTestClock {
     activeWaitDeadlineCount += 1
     // Clamped like `TestStore`'s deadline: `Task.sleep` cannot represent a
     // duration far beyond a day and would trap or return at once.
-    let boundedTimeout = min(timeout, TestStoreDefaults.maximumEffectTimeout)
+    let boundedTimeout = TestStoreDefaults.bounded(timeout)
     let deadline = Task { [weak self] in
       let elapsed: Bool
       do {

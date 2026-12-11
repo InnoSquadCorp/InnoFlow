@@ -86,6 +86,7 @@
     "Tests/InnoFlowTestingTests/EffectRunSchedulerTests.swift": "9e42da76eb7e630b5449d1de5cdd4e61979d1ffdb9c1c34f5f80d06788f372fe",
     "Tests/InnoFlowTestingTests/EffectTaskPerformTests.swift": "35349c14488a07636161b787a9ca88ba5311e7f845e625c2fc8dda8158d268ec",
     "Tests/InnoFlowTestingTests/EffectTaskRunSequenceErrorTests.swift": "7fad0bc3713454e530f1748336dcac1cc09ad49dbeb55bd5dd0aab8455027384",
+    "Tests/InnoFlowTestingTests/ExplorationReplayAttributionTests.swift": "90b0feec09a75ca57177a155d3f132684c270790d50c7fb69f7cadd9271c223a",
     "Tests/InnoFlowTestingTests/ExplorerFirstDiagnosticConsistencyTests.swift": "8fe30098a8408275c5a8d9f5d1dd0e3736d97494cf4be4f88996600b62c71acb",
     "Tests/InnoFlowTestingTests/ExplorerSafetyConsistencyTests.swift": "115e16b0dd35ef2c0aa388a2e3854f48c244af5ee35a0e0055fccb984d65b877",
     "Tests/InnoFlowTestingTests/FlowTaskCancellationBoundaryTests.swift": "6147c0e3b782f1ab9075950da119e6535928de1eb12156e8aea5f84f971286fc",
@@ -95,7 +96,7 @@
     "Tests/InnoFlowTestingTests/OnChangeHostConsistencyTests.swift": "25e4841746bc78a84853c2727ff94e921dab00c88d3773e18edee0bb74a87835",
     "Tests/InnoFlowTestingTests/OptionalChildLifetimeConsistencyTests.swift": "693f40812a843c87b947a11d9c3e223f48f74c1bdcaf9f81a163f6beb39ee4fb",
     "Tests/InnoFlowTestingTests/OwnedSynchronousEffectConsistencyTests.swift": "1be868e77d8d59b9bbcb0002018db5acde3aad786eadf0409da801f8af4f1edc",
-    "Tests/InnoFlowTestingTests/PhaseExplorationConsistencyTests.swift": "080e4e5d9f89a57c446a52cc7bdc75418637bdd4da0ad2195b3d4db7af062208",
+    "Tests/InnoFlowTestingTests/PhaseExplorationConsistencyTests.swift": "0b4abd78bfac96f88dbd0d90082a57a2f028f0531811e1e32320c8f1d045a181",
     "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift": "7c58df88d4a3f9c0bdfa3f483929af2ced1c0fe1f1f2e13c57e9456d89f2b863",
     "Tests/InnoFlowTestingTests/ReducerCompositionTests.swift": "aaae9837506b648886b77f2e784c7baed62133fff744429e9a13e0e988c9ed46",
     "Tests/InnoFlowTestingTests/ReducerOnChangeTests.swift": "c1efde2f065a25b168b0e3b397d64fd61d689edb50fa4026f70b158e5b8d766b",
@@ -104,13 +105,13 @@
     "Tests/InnoFlowTestingTests/StoreEffectRuntimeTests.swift": "df0a0ddca65ba7a62246f819161463b17c90e5d9263bc75d47f7cd730ada3634",
     "Tests/InnoFlowTestingTests/TestEffectLedgerConsistencyTests.swift": "c27296d445409c72e821e96a10a949a8680f814d216d68eeb3423242f0198e39",
     "Tests/InnoFlowTestingTests/TestStoreCompositeWaitTests.swift": "0c407e616b7e11d5d04ccf5f84c05af5205627e137481bd3ca7b52be3b6bb2ed",
-    "Tests/InnoFlowTestingTests/TestStoreDefaultsTests.swift": "7656e44ec0d6f3505ef0132ee50c121b032fc15b3251a1f3d5f70096d1bf1c23",
+    "Tests/InnoFlowTestingTests/TestStoreDefaultsTests.swift": "0f5f0e121d73e6bd54e83b216c98d0f98c1744a6685cc98ae61c4482163b9c71",
     "Tests/InnoFlowTestingTests/TestStoreDeliveryOrderTests.swift": "1c53b1e74d91e4f6c3a5859f795265b3c16f290e0b5c5516289858036206b264",
-    "Tests/InnoFlowTestingTests/TestStoreDispatchConsistencyTests.swift": "8c37763f1487dc2c86a0454ee0676aada314541a79b9b5eef5a04b8ae15e6a64",
+    "Tests/InnoFlowTestingTests/TestStoreDispatchConsistencyTests.swift": "52c22a6c723ae014c46e4841c79c41cb9c240b31259ff6450a5914d3c14a2fb4",
     "Tests/InnoFlowTestingTests/TestStoreEffectAlgebraTests.swift": "e3261cad028774016850e2a9d9e7f3695bee28751ed8bc160db17e9a262223bd",
-    "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift": "1dec66ef4dcb36c5abe724dcf5db7821bac07154d3f1ad829a2fd4dddd1b2d3e",
+    "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift": "46528f432ca79ca1312029800cb982038047bbfabfb9933fb9e696705bd29b42",
     "Tests/InnoFlowTestingTests/TestStoreInvariantTests.swift": "4bddc01f51664ae447d232ccc3553988f184a9b5deef8f904668e1b33d772702",
-    "Tests/InnoFlowTestingTests/TestStoreOutputMatchingTests.swift": "a3ed81f58ae9fcf9cbd839b9cbe218f28478d3f8331689f0c36025a6070dc560",
+    "Tests/InnoFlowTestingTests/TestStoreOutputMatchingTests.swift": "3f1d10a53f3a11afbee7b2eee8e353e7b739fdab7d7ffb0e823cd85bf05c757a",
     "Tests/InnoFlowTestingTests/TestStoreOwnerFrameworkReportingTests.swift": "5bb16c055a57e8765b88098ddc8552aadccb855d695ae8249e463ca4c44ad47e",
     "Tests/InnoFlowTestingTests/TestStorePhaseTransitionTests.swift": "d2cf97d67c2ffb93a6e8d7fdadfbe5c76631c9f58070159ffa9ea3ed026ad3b5",
     "Tests/InnoFlowTestingTests/TestStoreReceiveTests.swift": "f86b4b0a0769d9ec468813f91a06cc5432a6a5379fac5ad9035fb0699cc84eec",
@@ -6793,12 +6794,39 @@
       "target": "InnoFlowTestingTests"
     },
     {
+      "attribute": "@Test(\"An exploration failure names the running test\")",
+      "conditionalContexts": [],
+      "displayName": "An exploration failure names the running test",
+      "file": "Tests/InnoFlowTestingTests/ExplorationReplayAttributionTests.swift",
+      "identifier": "ExplorationReplayAttributionTests/explorationFailureNamesRunningTest()",
+      "line": 48,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"A replay after an assertion on its store reports at that assertion\")",
+      "conditionalContexts": [],
+      "displayName": "A replay after an assertion on its store reports at that assertion",
+      "file": "Tests/InnoFlowTestingTests/ExplorationReplayAttributionTests.swift",
+      "identifier": "ExplorationReplayAttributionTests/replayAfterAssertionNamesIt()",
+      "line": 76,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"A replay that starts before any assertion on its store reports at the running test\")",
+      "conditionalContexts": [],
+      "displayName": "A replay that starts before any assertion on its store reports at the running test",
+      "file": "Tests/InnoFlowTestingTests/ExplorationReplayAttributionTests.swift",
+      "identifier": "ExplorationReplayAttributionTests/replayBeforeAnyAssertionNamesRunningTest()",
+      "line": 59,
+      "target": "InnoFlowTestingTests"
+    },
+    {
       "attribute": "@Test(\"a correct reducer control runs the budget without a false failure\")",
       "conditionalContexts": [],
       "displayName": "a correct reducer control runs the budget without a false failure",
       "file": "Tests/InnoFlowTestingTests/PhaseExplorationConsistencyTests.swift",
       "identifier": "ExplorerFailureBoundaryConsistencyTests/correctControl()",
-      "line": 315,
+      "line": 319,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -6816,7 +6844,7 @@
       "displayName": "generator exceptions are diagnostics, never advertised as reducer reproductions",
       "file": "Tests/InnoFlowTestingTests/PhaseExplorationConsistencyTests.swift",
       "identifier": "ExplorerFailureBoundaryConsistencyTests/generatorError()",
-      "line": 302,
+      "line": 306,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8787,7 +8815,7 @@
       "displayName": "The default effect deadline is one second without an override",
       "file": "Tests/InnoFlowTestingTests/TestStoreDefaultsTests.swift",
       "identifier": "TestStoreDefaultsTests/defaultEffectTimeoutIsOneSecond()",
-      "line": 42,
+      "line": 97,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8796,7 +8824,7 @@
       "displayName": "An empty override counts as unset",
       "file": "Tests/InnoFlowTestingTests/TestStoreDefaultsTests.swift",
       "identifier": "TestStoreDefaultsTests/emptyOverrideIsUnset(rawValue:)",
-      "line": 82,
+      "line": 137,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8805,7 +8833,7 @@
       "displayName": "A positive number of seconds overrides the default effect deadline",
       "file": "Tests/InnoFlowTestingTests/TestStoreDefaultsTests.swift",
       "identifier": "TestStoreDefaultsTests/environmentOverridesEffectTimeout(rawValue:expected:)",
-      "line": 51,
+      "line": 106,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8814,7 +8842,7 @@
       "displayName": "An absurdly large override is clamped instead of trapping, and says so once",
       "file": "Tests/InnoFlowTestingTests/TestStoreDefaultsTests.swift",
       "identifier": "TestStoreDefaultsTests/hugeOverrideIsClamped(rawValue:)",
-      "line": 104,
+      "line": 159,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8823,7 +8851,16 @@
       "displayName": "Every initializer uses the process default unless it states a deadline",
       "file": "Tests/InnoFlowTestingTests/TestStoreDefaultsTests.swift",
       "identifier": "TestStoreDefaultsTests/initializersUseProcessDefaultUnlessStated()",
-      "line": 118,
+      "line": 173,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\n    \"A deadline given to one call is clamped to one day instead of trapping\",\n    arguments: PerCallDeadline.allCases\n  )",
+      "conditionalContexts": [],
+      "displayName": "A deadline given to one call is clamped to one day instead of trapping",
+      "file": "Tests/InnoFlowTestingTests/TestStoreDefaultsTests.swift",
+      "identifier": "TestStoreDefaultsTests/perCallDeadlineIsClamped(call:)",
+      "line": 215,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8832,7 +8869,7 @@
       "displayName": "Whitespace around an override is ignored",
       "file": "Tests/InnoFlowTestingTests/TestStoreDefaultsTests.swift",
       "identifier": "TestStoreDefaultsTests/surroundingWhitespaceIsAccepted(rawValue:expected:)",
-      "line": 67,
+      "line": 122,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8841,7 +8878,7 @@
       "displayName": "An unusable override keeps the one-second default and says so once",
       "file": "Tests/InnoFlowTestingTests/TestStoreDefaultsTests.swift",
       "identifier": "TestStoreDefaultsTests/unusableOverrideFallsBackAndSaysSo(rawValue:)",
-      "line": 90,
+      "line": 145,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -9327,7 +9364,7 @@
       "displayName": "terminal value previews are bounded, new work reopens verification",
       "file": "Tests/InnoFlowTestingTests/TestStoreDispatchConsistencyTests.swift",
       "identifier": "TestStoreDispatchConsistencyTests/boundedTerminalSnapshotAndRevision()",
-      "line": 397,
+      "line": 403,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -9345,7 +9382,7 @@
       "displayName": "terminal verification snapshots both queue types with exact counts",
       "file": "Tests/InnoFlowTestingTests/TestStoreDispatchConsistencyTests.swift",
       "identifier": "TestStoreDispatchConsistencyTests/combinedTerminalSnapshot(actionCount:outputCount:)",
-      "line": 378,
+      "line": 384,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -9381,7 +9418,7 @@
       "displayName": "FlowScope can own a testing dispatch without a Core-to-Testing dependency",
       "file": "Tests/InnoFlowTestingTests/TestStoreDispatchConsistencyTests.swift",
       "identifier": "TestStoreDispatchConsistencyTests/flowScopeAdapter()",
-      "line": 445,
+      "line": 451,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -9394,9 +9431,9 @@
       "target": "InnoFlowTestingTests"
     },
     {
-      "attribute": "@Test(\"zero output budget permits one intermediate action and preserves its produced value\")",
+      "attribute": "@Test(\"zero output budget reduces no intermediate action and keeps it buffered\")",
       "conditionalContexts": [],
-      "displayName": "zero output budget permits one intermediate action and preserves its produced value",
+      "displayName": "zero output budget reduces no intermediate action and keeps it buffered",
       "file": "Tests/InnoFlowTestingTests/TestStoreDispatchConsistencyTests.swift",
       "identifier": "TestStoreDispatchConsistencyTests/outputDeadlineDoesNotReset()",
       "line": 297,
@@ -9408,7 +9445,7 @@
       "displayName": "non-exhaustive output reception follows an asynchronous descendant effect",
       "file": "Tests/InnoFlowTestingTests/TestStoreDispatchConsistencyTests.swift",
       "identifier": "TestStoreDispatchConsistencyTests/outputFollowsAsynchronousDescendant()",
-      "line": 312,
+      "line": 318,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -9426,7 +9463,7 @@
       "displayName": "skipped outputs and shared wakeups consume one remaining budget",
       "file": "Tests/InnoFlowTestingTests/TestStoreDispatchConsistencyTests.swift",
       "identifier": "TestStoreDispatchConsistencyTests/outputWaitBudgetsOnlyDecrease()",
-      "line": 332,
+      "line": 338,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -9453,7 +9490,7 @@
       "displayName": "phase helpers return the original dispatch handle",
       "file": "Tests/InnoFlowTestingTests/TestStoreDispatchConsistencyTests.swift",
       "identifier": "TestStoreDispatchConsistencyTests/phaseSendHandle()",
-      "line": 434,
+      "line": 440,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -9471,7 +9508,7 @@
       "displayName": "dispatch lease and waiter registrations return to baseline over repeated chains",
       "file": "Tests/InnoFlowTestingTests/TestStoreDispatchConsistencyTests.swift",
       "identifier": "TestStoreDispatchConsistencyTests/repeatedDispatchesReleaseRegistrations()",
-      "line": 358,
+      "line": 364,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -9489,7 +9526,7 @@
       "displayName": "scoped sends return the root dispatch and scoped receive preserves descendants",
       "file": "Tests/InnoFlowTestingTests/TestStoreDispatchConsistencyTests.swift",
       "identifier": "TestStoreDispatchConsistencyTests/scopedDispatch()",
-      "line": 419,
+      "line": 425,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -9772,6 +9809,24 @@
       "target": "InnoFlowTestingTests"
     },
     {
+      "attribute": "@Test(\"a failed buffered-action checkpoint leaves later buffered actions buffered\")",
+      "conditionalContexts": [],
+      "displayName": "a failed buffered-action checkpoint leaves later buffered actions buffered",
+      "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
+      "identifier": "TestStoreExhaustivityTests/failedCheckpointKeepsLaterActionsBuffered()",
+      "line": 495,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\n    \"a failed buffered-action checkpoint reduces the action it reports\",\n    arguments: [true, false])",
+      "conditionalContexts": [],
+      "displayName": "a failed buffered-action checkpoint reduces the action it reports",
+      "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
+      "identifier": "TestStoreExhaustivityTests/failedCheckpointReducesReportedAction(exhaustive:)",
+      "line": 466,
+      "target": "InnoFlowTestingTests"
+    },
+    {
       "attribute": "@Test(\"non-exhaustive assertions are partial and start from actual state\")",
       "conditionalContexts": [],
       "displayName": "non-exhaustive assertions are partial and start from actual state",
@@ -9957,7 +10012,7 @@
       "displayName": "cancelling output reception does not produce a false timeout",
       "file": "Tests/InnoFlowTestingTests/TestStoreOutputMatchingTests.swift",
       "identifier": "TestStoreOutputMatchingTests/cancellationDoesNotReportTimeout()",
-      "line": 125,
+      "line": 151,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -9984,7 +10039,7 @@
       "displayName": "invalidated outputs are skipped within the same total deadline",
       "file": "Tests/InnoFlowTestingTests/TestStoreOutputMatchingTests.swift",
       "identifier": "TestStoreOutputMatchingTests/invalidatedOutputHonorsTotalDeadline()",
-      "line": 97,
+      "line": 123,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10012,6 +10067,15 @@
       "file": "Tests/InnoFlowTestingTests/TestStoreOutputMatchingTests.swift",
       "identifier": "TestStoreOutputMatchingTests/skippedOutputHonorsTotalDeadline()",
       "line": 78,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"a non-exhaustive zero timeout with no output buffered reduces no action\")",
+      "conditionalContexts": [],
+      "displayName": "a non-exhaustive zero timeout with no output buffered reduces no action",
+      "file": "Tests/InnoFlowTestingTests/TestStoreOutputMatchingTests.swift",
+      "identifier": "TestStoreOutputMatchingTests/zeroTimeoutWithoutBufferedOutputReducesNoAction()",
+      "line": 97,
       "target": "InnoFlowTestingTests"
     },
     {

@@ -48,9 +48,10 @@ public struct TestStoreDispatch: Sendable {
   /// value it delivered stays buffered until the test receives it.
   public func cancel() { flowTask.cancel() }
 
-  /// Verifies dispatch completion under one finite wall-clock deadline.
-  /// Unreceived values are diagnosed without consuming them; timeout or caller
-  /// cancellation requests cancellation of only this dispatch.
+  /// Verifies dispatch completion under one finite wall-clock deadline, at
+  /// most one day. Unreceived values are diagnosed without consuming them;
+  /// timeout or caller cancellation requests cancellation of only this
+  /// dispatch.
   @MainActor
   public func finish(
     timeout: Duration? = nil,
@@ -69,7 +70,9 @@ public struct TestStoreDispatch: Sendable {
     timeout: Duration? = nil,
     location: TestStoreSourceLocation
   ) async {
-    let timeout = timeout ?? self.timeout
+    // Clamped to one day like the store's effect timeout, which `self.timeout`
+    // already is.
+    let timeout = timeout.map(TestStoreDefaults.bounded) ?? self.timeout
     let clock = ContinuousClock()
     let deadline = clock.now.advanced(by: timeout)
     await withTaskCancellationHandler {
