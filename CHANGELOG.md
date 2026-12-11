@@ -7,10 +7,8 @@ adapted for the release workflow in [RELEASING.md](RELEASING.md).
 
 ## [Unreleased]
 
-Entries that start with a Swift module name, such as `InnoFlowTesting`, are
-Swift package changes after 6.1.0. The others belong to the Kotlin/Android and
-TypeScript/React packages, which have their own versions and `kotlin/v*` /
-`npm/v*` release gates and are not part of a Swift package tag.
+Kotlin/Android and TypeScript/React packages. They have their own versions and
+`kotlin/v*` / `npm/v*` release gates and are not part of a Swift package tag.
 
 ### Added
 
@@ -28,23 +26,6 @@ TypeScript/React packages, which have their own versions and `kotlin/v*` /
 
 ### Fixed
 
-- `InnoFlowTesting`: a failure in an exploration step, or in a step of a
-  scenario replayed from an exploration, is reported at the latest assertion
-  the test made on the store, or at the running Swift Testing test before the
-  first one, instead of at a line inside `TestStoreExplorer.swift`; an
-  exploration failure's `sourceLocation` names the running test. XCTest
-  exposes no running test location and still sees framework coordinates.
-- `InnoFlowTesting`: a `timeout:` above one day given to `receive`,
-  `receiveOutput`, `finish` or `TestStoreDispatch.finish(timeout:)` is clamped
-  to one day like the store's effect timeout, instead of trapping with "Not
-  enough bits to represent the passed value".
-- `InnoFlowTesting`: a failed `assertNoBufferedActions()` checkpoint reduces
-  the action it reports, effects included, as a mismatched `receive` does,
-  instead of dropping it, so later assertions see the state a `Store` reaches.
-- `InnoFlowTesting`: a non-exhaustive `receiveOutput` with no output buffered
-  and no time left, as with a zero timeout, reduces no buffered action and
-  times out. It used to reduce one and time out without examining the output
-  that reduction published, which a later zero-timeout call then received.
 - Validate Kotlin store capacity before attaching its owned Job, so rejected
   construction leaves the parent and existing siblings unchanged.
 - Preserve generic owner/inner type arguments in KSP factories, including
@@ -72,7 +53,7 @@ TypeScript/React packages, which have their own versions and `kotlin/v*` /
   Android lint/APK assembly, npm package/type manifests, and platform-specific
   consumer builds alongside the existing Swift workflow.
 
-## [6.1.0] - 2026-12-08
+## [6.1.0] - 2026-12-11
 
 ### Added
 
@@ -313,6 +294,19 @@ TypeScript/React packages, which have their own versions and `kotlin/v*` /
   suites now fails in the pull request. A run of selected test targets is
   checked for its events only and reported as not evaluated. The step records
   nothing and is not release evidence.
+- A release preflight runtime check that fails `simctl boot` or
+  `simctl bootstatus -b` deletes that simulator and creates the next one from
+  the next reviewed device type, wrapping around, for at most three boots ten
+  seconds apart, and reports the cause of every failed boot. It never changes
+  the runtime or its OS version. A failed check prints the end of its output
+  in the job log, at most 40 lines of at most 500 bytes each, with workflow
+  commands stopped meanwhile, and the runner carries that tail into the
+  failure message even when a line was cut inside a multibyte character.
+- The GitHub client that the Dependabot merge coordinator, Ready and rerun
+  scripts share sends a `GET` that GitHub answers with 500, 502, 503 or 504
+  again after 5 and then 15 seconds, at most four times in one run of a
+  script, closing the failed response first. It never resends a mutation or a
+  GraphQL request.
 
 ### Fixed
 
@@ -562,6 +556,23 @@ TypeScript/React packages, which have their own versions and `kotlin/v*` /
   first, so the output depends only on the descriptions and the transitions,
   and the diagram and the DOT graph of one graph number its phases alike. A
   graph whose phases have distinct descriptions exports exactly as before.
+- A failure in a `TestStoreExplorer` exploration step, or in a step of a
+  scenario replayed from an exploration, is reported at the latest assertion
+  the test made on the store, or at the running Swift Testing test before the
+  first one, instead of at a line inside `TestStoreExplorer.swift`; an
+  exploration failure's `sourceLocation` names the running test. XCTest
+  exposes no running test location and still sees framework coordinates.
+- A `timeout:` above one day given to `TestStore` `receive`, `receiveOutput`,
+  `finish` or `TestStoreDispatch.finish(timeout:)` is clamped to one day like
+  the store's effect timeout, instead of trapping with "Not enough bits to
+  represent the passed value".
+- A failed `assertNoBufferedActions()` checkpoint reduces the action it
+  reports, effects included, as a mismatched `receive` does, instead of
+  dropping it, so later assertions see the state a `Store` reaches.
+- A non-exhaustive `receiveOutput` with no output buffered and no time left,
+  as with a zero timeout, reduces no buffered action and times out. It used to
+  reduce one and time out without examining the output that reduction
+  published, which a later zero-timeout call then received.
 
 ### Notes
 

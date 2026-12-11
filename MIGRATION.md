@@ -442,9 +442,11 @@ call-site parameters, so the failure is reported at the store's most recent
 assertion call site, or at the running Swift Testing test when no assertion
 precedes the step.
 
-A clock wait deadline (`waitTimeout:` or `timeout:`) and a `TestStore`
-`effectTimeout:` above one day are clamped to one day. In 6.0.x an extreme
-`TestStore` deadline such as `.seconds(Int64.max)` trapped at its first wait.
+A clock wait deadline (`waitTimeout:` or `timeout:`), a `TestStore`
+`effectTimeout:` and the `timeout:` of a `receive`, `receiveOutput`, `finish`
+or `TestStoreDispatch.finish(timeout:)` call above one day are clamped to one
+day. In 6.0.x an extreme `TestStore` deadline such as `.seconds(Int64.max)`
+trapped at its first wait.
 
 ### TestStore phase helpers
 
