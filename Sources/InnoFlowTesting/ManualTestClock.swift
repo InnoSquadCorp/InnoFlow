@@ -108,7 +108,7 @@ public actor ManualTestClock {
   /// is clamped to one day, the bound `TestStore` deadlines use.
   public init(now: Instant = ContinuousClock().now, waitTimeout: Duration) {
     self.current = now
-    self.waitTimeout = min(waitTimeout, TestStoreDefaults.maximumEffectTimeout)
+    self.waitTimeout = TestStoreDefaults.bounded(waitTimeout)
   }
 
   /// Returns the current instant tracked by this manual clock.
