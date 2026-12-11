@@ -586,7 +586,9 @@ TypeScript/React packages, which have their own versions and `kotlin/v*` /
 - The documentation now states behavior it contradicted, which this release
   does not change: a `send` made while the store drains its action queue is
   queued and returns before it is reduced; a base reducer that writes the
-  `PhaseMap`-owned phase loses its state changes and effect in every build;
+  `PhaseMap`-owned phase loses all its state changes and its effect, not only
+  the phase write, wherever the reduction continues (in a release build, and
+  under `TestStore`, which records a test failure instead of asserting);
   a resolution to the source phase follows the rule's
   `selfTransitionPolicy` whether or not its targets list that phase;
   `IfLet` and `IfCaseLet` report a missing child to `didDropAction` only

@@ -107,9 +107,11 @@ Rules:
 
 - `PhaseMap` runs after the base reducer and owns the declared phase key path.
 - Base reducers should not mutate that phase directly once `PhaseMap` is active. A direct write
-  is reported as `directPhaseMutation` and asserts in debug builds; in every build the phase layer
-  then restores the pre-reduce state, drops the base reducer's effect and applies the declared
-  transition.
+  is reported as `directPhaseMutation`. In a debug build an assertion then stops the program,
+  except while a `TestStore` reduces the action, which records a test failure instead. Wherever
+  the reduction continues, the phase layer restores the pre-reduce state, drops the base
+  reducer's effect and applies the declared transition. The restore copies the `State` value
+  back: changes made inside objects it references remain.
 - A resolution to the source phase follows the rule's `selfTransitionPolicy`, whether or not the
   rule's targets list that phase: `.ignore` (the default) leaves the phase unchanged, `.forbid`
   reports `illegalSelfTransition` and asserts in debug builds, and `.allow` rewrites the phase.
