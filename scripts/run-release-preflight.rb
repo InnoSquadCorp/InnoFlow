@@ -16,6 +16,17 @@ $stdout.sync = true
 
 ROOT = File.realpath(File.expand_path("..", __dir__))
 LOCAL_STAGE = "local-preflight"
+# `simctl boot` can report success for a simulator that then fails to boot:
+# Release Preflight job 145973536228 (runtime-tvos-27.0) got SimError 401
+# "runtime is not available" from `simctl bootstatus -b` for a runtime simctl
+# had just listed as available. A failed boot or bootstatus deletes that
+# simulator, and the next one is created from the next reviewed device type,
+# wrapping around to the first, for at most this many boots per check. A type
+# simctl cannot create for the runtime is not tried again. The runtime, its OS
+# version and the device types never change.
+SIMULATOR_BOOT_ATTEMPTS = 3
+# The pause before the next boot gives a passing CoreSimulator failure time to clear.
+SIMULATOR_RETRY_SECONDS = 10
 
 def abort_preflight(message)
   abort "[release-preflight] #{message}"
@@ -76,6 +87,14 @@ def available_runtime!(check)
   abort_preflight("Required simulator runtime is unavailable: #{runtime}") unless
     list.fetch("runtimes").any? { |entry| entry["identifier"] == runtime && entry["isAvailable"] }
   runtime
+end
+
+# Why the simulator did not finish booting, or nil once it has.
+def simulator_boot_failure(device_id)
+  _output, error, booted = Open3.capture3("xcrun", "simctl", "boot", device_id)
+  return "boot failed: #{error.strip}" unless booted.success?
+  _output, error, ready = Open3.capture3("xcrun", "simctl", "bootstatus", device_id, "-b")
+  ready.success? ? nil : "bootstatus failed: #{error.strip}"
 end
 
 def toolchain_identity(check)
@@ -184,25 +203,34 @@ def execute_check(check, policy, evidence, snapshot, candidate, toolchain, env)
       runtime, device_types, platform = runtime_info(check)
       available_runtime!(check)
       device_failures = []
-      device_types.each do |type|
+      types = device_types.dup
+      boots = 0
+      until device_id || types.empty? || boots == SIMULATOR_BOOT_ATTEMPTS
+        type = types.first
         output, error, created = Open3.capture3("xcrun", "simctl", "create", "InnoFlow-Preflight-#{attempt}", type, runtime)
         unless created.success? && output.strip.match?(/\A[0-9A-Fa-f-]{36}\z/)
           device_failures << "#{type}: create failed: #{error.strip}"
+          types.shift
           next
         end
-        candidate_id = output.strip
-        _boot_output, boot_error, booted = Open3.capture3("xcrun", "simctl", "boot", candidate_id)
-        if booted.success?
-          device_id = candidate_id
-          break
-        end
-        device_failures << "#{type}: boot failed: #{boot_error.strip}"
-        Open3.capture3("xcrun", "simctl", "shutdown", candidate_id)
-        _delete_output, delete_error, deleted = Open3.capture3("xcrun", "simctl", "delete", candidate_id)
-        abort_preflight("Failed to clean up unbootable simulator #{candidate_id}: #{delete_error.strip}") unless deleted.success?
+        # The ensure clause deletes this simulator if the check stops while it boots.
+        device_id = output.strip
+        boots += 1
+        failure = simulator_boot_failure(device_id)
+        next unless failure
+        device_failures << "#{type}: #{failure}"
+        Open3.capture3("xcrun", "simctl", "shutdown", device_id)
+        _delete_output, delete_error, deleted = Open3.capture3("xcrun", "simctl", "delete", device_id)
+        abort_preflight("Failed to clean up unbootable simulator #{device_id}: #{delete_error.strip}") unless deleted.success?
+        device_id = nil
+        types.rotate!
+        next if boots == SIMULATOR_BOOT_ATTEMPTS
+        warn "[release-preflight] #{id}: simulator boot #{boots} of at most #{SIMULATOR_BOOT_ATTEMPTS} failed, " \
+          "booting another in #{SIMULATOR_RETRY_SECONDS}s: #{type}: #{failure}"
+        sleep(SIMULATOR_RETRY_SECONDS)
       end
-      abort_preflight("No bootable simulator device type for #{id}: #{device_failures.join('; ')}") unless device_id
-      capture!("xcrun", "simctl", "bootstatus", device_id, "-b")
+      abort_preflight("No simulator booted for #{id} after #{boots} of at most #{SIMULATOR_BOOT_ATTEMPTS} boots: " \
+        "#{device_failures.join('; ')}") unless device_id
       destination = "platform=#{platform},id=#{device_id}"
     end
     command = catalog(check, raw, derived, destination)
@@ -218,7 +246,15 @@ def execute_check(check, policy, evidence, snapshot, candidate, toolchain, env)
     recorder += ["--", *command]
     puts "[release-preflight] RUN #{id} attempt=#{attempt}"
     _output, error, status = run_recorder(env, recorder)
-    abort_preflight("#{id} failed (attempt #{attempt}): #{error.strip}; see runs/#{attempt}/output.log") unless status.success?
+    unless status.success?
+      # The recorder's own lines come last: they end with the command's last
+      # output lines and the token that resumes workflow commands. Those lines
+      # are bytes and can end inside a character cut at the width bound. Read
+      # them as UTF-8, whatever the locale, with U+FFFD in place of invalid
+      # bytes: Ruby 3 refuses to strip a string that holds any.
+      detail = error.dup.force_encoding(Encoding::UTF_8).scrub.strip
+      abort_preflight("#{id} failed (attempt #{attempt}); see runs/#{attempt}/output.log#{"\n#{detail}" unless detail.empty?}")
+    end
     abort_preflight("#{id} receipt failed independent verification") unless
       check_receipt?(check, policy, evidence, snapshot, candidate, toolchain)
     puts "[release-preflight] PASS #{id} attempt=#{attempt}"
