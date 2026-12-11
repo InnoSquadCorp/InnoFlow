@@ -24,6 +24,8 @@ public actor ManualTestClock {
   public struct WaitTimeout: Error, Sendable, Equatable, CustomStringConvertible {
     /// What the wait was for, for example `"at least 1 suspended sleeper"`.
     public let awaited: String
+    /// The deadline the wait applied: its `timeout:` or the clock's
+    /// ``ManualTestClock/waitTimeout``, clamped to one day.
     public let timeout: Duration
     public let sleeperCount: Int
     public let sleepRegistrationCount: UInt64
@@ -49,7 +51,8 @@ public actor ManualTestClock {
 
   /// The deadline this clock applies to a wait whose call does not pass
   /// `timeout:` — ``defaultWaitTimeout`` unless the clock was created with
-  /// ``init(now:waitTimeout:)``.
+  /// ``init(now:waitTimeout:)``, which clamps a value above one day to one
+  /// day.
   public nonisolated let waitTimeout: Duration
 
   private struct SleeperWaiter {
@@ -105,7 +108,7 @@ public actor ManualTestClock {
   /// is clamped to one day, the bound `TestStore` deadlines use.
   public init(now: Instant = ContinuousClock().now, waitTimeout: Duration) {
     self.current = now
-    self.waitTimeout = waitTimeout
+    self.waitTimeout = TestStoreDefaults.bounded(waitTimeout)
   }
 
   /// Returns the current instant tracked by this manual clock.
@@ -491,7 +494,7 @@ public actor ManualTestClock {
     activeWaitDeadlineCount += 1
     // Clamped like `TestStore`'s deadline: `Task.sleep` cannot represent a
     // duration far beyond a day and would trap or return at once.
-    let boundedTimeout = min(timeout, TestStoreDefaults.maximumEffectTimeout)
+    let boundedTimeout = TestStoreDefaults.bounded(timeout)
     let deadline = Task { [weak self] in
       let elapsed: Bool
       do {
@@ -514,7 +517,7 @@ public actor ManualTestClock {
         sleeperWaiters[waiterID] = .init(
           condition: condition,
           awaited: awaited,
-          timeout: timeout,
+          timeout: boundedTimeout,
           continuation: continuation
         )
 

@@ -27,7 +27,7 @@ extension TestStore {
     matching matcher: (R.Action) -> TestStoreActionMatch<Value>
   ) async -> TestStoreReceiveResult<ActionQueue<R.Action>.QueuedAction, Value> {
     noteTestInteraction(location: location)
-    let resolvedTimeout = timeout ?? effectTimeout
+    let resolvedTimeout = effectiveTimeout(timeout)
     let deadline = wallClock.now.advanced(by: resolvedTimeout)
     var didSkipMismatch = false
 
@@ -72,7 +72,7 @@ extension TestStore {
     timeout: Duration? = nil,
     matching matcher: (R.Action) -> TestStoreActionMatch<Value>
   ) async -> TestStoreReceiveResult<ActionQueue<R.Action>.QueuedAction, Value> {
-    let resolvedTimeout = timeout ?? effectTimeout
+    let resolvedTimeout = effectiveTimeout(timeout)
     let deadline = wallClock.now.advanced(by: resolvedTimeout)
     var didDiscardInvalidatedAction = false
 

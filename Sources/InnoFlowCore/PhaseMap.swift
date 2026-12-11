@@ -28,7 +28,20 @@ import Foundation
 /// and an explicit opt-in `PhaseMap` shape; it is intentionally deferred until
 /// real workloads show the linear walk is on the hot path.
 public enum PhaseMapViolation<Action: Sendable, Phase: Hashable & Sendable>: Sendable {
+  /// The base reducer wrote the phase key path that `PhaseMap` owns. In a
+  /// debug build an assertion then stops the program, except while a
+  /// `TestStore` reduces the action, which records a test failure instead.
+  /// Wherever the reduction continues, the phase layer discards it: it
+  /// restores the state from before the base reducer ran, drops the effect
+  /// the base reducer returned, and then applies the declared transition for
+  /// `previousPhase` to the restored state. The restore copies the `State`
+  /// value back: changes made inside objects it references remain.
   case directPhaseMutation(action: Action, previousPhase: Phase, postReducePhase: Phase)
+  /// An `On(...)` rule resolved to a phase other than its source phase that
+  /// its declared targets do not list. The phase layer keeps the source
+  /// phase, keeps the base reducer's other work and asserts in debug builds.
+  /// A resolution to the source phase is never an undeclared target: the
+  /// rule's ``SelfTransitionPolicy`` decides it.
   case undeclaredTarget(
     action: Action,
     sourcePhase: Phase,
@@ -50,21 +63,28 @@ public enum PhaseMapViolation<Action: Sendable, Phase: Hashable & Sendable>: Sen
 /// reported). That stays the default to preserve source compatibility, but
 /// authors can now opt into stricter or more permissive contracts per
 /// transition.
+///
+/// The policy decides every resolution to the source phase, whether or not
+/// the rule's declared targets list that phase, so such a resolution is
+/// never reported as an undeclared target. `PhaseMap.derivedGraph` and phase
+/// coverage contain the self edge only when the rule declares the source
+/// phase as a target.
 public enum SelfTransitionPolicy: Sendable, Hashable {
-  /// Same-phase resolution is silently ignored. The transition is treated as
-  /// if it had not matched. This is the default and preserves the historical
-  /// behavior from before the explicit policy parameter was introduced.
+  /// Same-phase resolution is silently ignored: the phase layer changes
+  /// nothing and, as for a `nil` resolution, consults no later rule. This is
+  /// the default and preserves the historical behavior from before the
+  /// explicit policy parameter was introduced.
   case ignore
   /// Same-phase resolution is reported as a `PhaseMapViolation` and asserts
   /// in debug builds. Use this when the declared transition is meant to
   /// always move off the source phase and a same-phase resolution indicates
   /// a logic error in the resolver.
   case forbid
-  /// Same-phase resolution is accepted as a declared transition. The phase
-  /// keypath is rewritten with the resolved value even though it equals the
-  /// previous phase. Use this when "tick on the same phase" carries
-  /// observable meaning (e.g. observers that key off identity rather than
-  /// value).
+  /// Same-phase resolution is accepted as a declared transition, also when
+  /// the rule's `targets:` do not list the source phase. The phase keypath is
+  /// rewritten with the resolved value even though it equals the previous
+  /// phase. Use this when "tick on the same phase" carries observable meaning
+  /// (e.g. observers that key off identity rather than value).
   case allow
 }
 

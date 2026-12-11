@@ -294,18 +294,24 @@ struct TestStoreDispatchConsistencyTests {
     await store.finish()
   }
 
-  @Test("zero output budget permits one intermediate action and preserves its produced value")
+  @Test("zero output budget reduces no intermediate action and keeps it buffered")
   func outputDeadlineDoesNotReset() async {
     let store = TestStore(reducer: DispatchConsistencyFeature())
     store.exhaustivity = .off
     var failures: [String] = []
     store.assertionFailureReporter = { message, _, _ in failures.append(message) }
     store.deliverAction(.step(2, 2), context: nil)
+    // With no time left the call examines only an output already buffered:
+    // reducing the action would publish an output it no longer examines.
     await store.receiveOutput(2, timeout: .zero)
     #expect(failures.count == 1)
+    #expect(store.state.events.isEmpty)
+    #expect(store.unverifiedSnapshot().actionCount == 1)
+    #expect(store.unverifiedSnapshot().outputCount == 0)
+    // A budget with time left reduces the action and receives its output.
+    await store.receiveOutput(2)
     #expect(store.state.events == [22])
-    #expect(store.unverifiedSnapshot().outputCount == 1)
-    await store.receiveOutput(2, timeout: .zero)
+    #expect(failures.count == 1)
     await store.finish(timeout: .zero)
   }
 

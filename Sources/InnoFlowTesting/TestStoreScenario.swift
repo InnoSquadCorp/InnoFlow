@@ -98,7 +98,7 @@ public struct TestStoreScenarioStep<R: Reducer>: Sendable where R.State: Equatab
           // running test when the scenario starts with this step.
           store.issueReporter(
             "Scenario clock advance failed; the clock was not advanced.\n\n\(error)",
-            store.terminalVerificationSource ?? .unattributed()
+            store.latestInteractionLocation
           )
         }
         return Task.isCancelled ? .cancelled : .completed

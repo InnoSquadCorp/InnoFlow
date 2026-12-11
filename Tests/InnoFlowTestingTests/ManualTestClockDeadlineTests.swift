@@ -169,6 +169,14 @@ struct ManualTestClockDeadlineTests {
     #expect(ManualTestClock(waitTimeout: .milliseconds(40)).waitTimeout == .milliseconds(40))
   }
 
+  @Test("A clock reports its deadline clamped to one day, the deadline its waits apply")
+  func clockReportsItsClampedWaitDeadline() {
+    let oneDay = Duration.seconds(86_400)
+    #expect(ManualTestClock(waitTimeout: oneDay).waitTimeout == oneDay)
+    #expect(ManualTestClock(waitTimeout: oneDay + .nanoseconds(1)).waitTimeout == oneDay)
+    #expect(ManualTestClock(waitTimeout: .seconds(Int64.max)).waitTimeout == oneDay)
+  }
+
   @Test("Every wait without timeout: is bounded by the clock's own deadline")
   func waitsWithoutTimeoutUseTheClockDeadline() async throws {
     let clock = ManualTestClock(waitTimeout: .milliseconds(50))

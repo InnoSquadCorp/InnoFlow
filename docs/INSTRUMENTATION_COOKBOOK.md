@@ -69,8 +69,17 @@ metricsBackend.gauge(
 )
 ```
 
-Reducer output delivery is counted without recording output payloads. Use
-`outputWithoutSubscribers` to catch subscribe-after-send mistakes,
+Reducer output delivery is counted without recording output payloads.
+`outputDelivered` counts every output event, including outputs suppressed by
+accepted cancellation. `outputWithoutSubscribers` counts the events that had
+no live `outputs()` subscriber: besides outputs that reached no one, that
+includes outputs delivered only to a `send(_:capturingOutputs:)` capture and
+outputs suppressed by cancellation (also counted by
+`outputSuppressedByCancellation`). It catches subscribe-after-send mistakes in
+a store whose coordinator subscribes to `outputs()` and never captures; where
+dispatch captures are in use, count instead the `outputDelivered` events whose
+`subscriberCount` is zero, whose `dispatchCaptureDisposition` is `nil` and
+whose `wasSuppressedByCancellation` is `false` in a custom sink. Use
 `outputSubscriberDrops` and `outputDispatchCaptureDrops` to enforce bounded
 buffer budgets, and `outputSuppressedByCancellation` to distinguish accepted
 cancellation from a missing coordinator handler. The underlying

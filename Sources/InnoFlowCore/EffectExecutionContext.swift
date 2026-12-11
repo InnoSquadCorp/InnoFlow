@@ -51,12 +51,27 @@ package struct EffectOrigin: Sendable {
   package let fileID: StaticString
   package let line: UInt
   package let column: UInt
+  /// Where the testing layer reports a failure of this effect when the
+  /// coordinates above name no user call site, such as the running test of a
+  /// step that has no call site of its own. The runtime only carries it.
+  package let attribution: (any Sendable)?
 
   package init(file: StaticString, line: UInt, fileID: StaticString? = nil, column: UInt = 1) {
+    self.init(file: file, line: line, fileID: fileID, column: column, attribution: nil)
+  }
+
+  package init(
+    file: StaticString,
+    line: UInt,
+    fileID: StaticString?,
+    column: UInt,
+    attribution: (any Sendable)?
+  ) {
     self.file = file
     self.fileID = fileID ?? file
     self.line = line
     self.column = column
+    self.attribution = attribution
   }
 }
 

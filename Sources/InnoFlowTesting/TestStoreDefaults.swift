@@ -26,7 +26,8 @@ public enum TestStoreDefaults {
 
   /// The deadline a `TestStore` applies to `receive`, `finish` and effect
   /// draining when its initializer is not given one: one second, or the value
-  /// of ``effectTimeoutEnvironmentKey``. Read once per process.
+  /// of ``effectTimeoutEnvironmentKey``. Read once per process. A deadline
+  /// given to the initializer or to one call is clamped to one day as well.
   public static let effectTimeout: Duration = resolveEffectTimeout(
     environment: ProcessInfo.processInfo.environment
   )
@@ -41,6 +42,16 @@ public enum TestStoreDefaults {
   /// the millisecond conversion here, deadline instants in the store — far
   /// from overflow.
   static let maximumEffectTimeout: Duration = .seconds(86_400)
+
+  /// Bounds a deadline to ``maximumEffectTimeout``.
+  ///
+  /// Every deadline a test supplies passes through here: a store's effect
+  /// timeout, the timeout of one `receive`, `receiveOutput` or `finish` call,
+  /// and a `ManualTestClock` wait. A wait sleeps until its deadline, and a
+  /// deadline far beyond a day cannot be represented there and would trap.
+  static func bounded(_ timeout: Duration) -> Duration {
+    min(timeout, maximumEffectTimeout)
+  }
 
   /// Resolves the effect deadline and reports an override that is not used as
   /// written on standard error.
