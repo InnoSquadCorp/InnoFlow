@@ -239,18 +239,20 @@ extension PhaseTransitionGraph {
   /// share both descriptions are numbered by the phases they come from and
   /// lead to. Those that the transitions cannot tell apart either are
   /// numbered group by group, a group being the ones that transitions among
-  /// them connect: each group takes the numbering whose edges sort first.
+  /// them connect: each group takes, of the numberings tried for it, the one
+  /// whose edges sort first.
   ///
   /// The output therefore depends only on the descriptions and the
   /// transitions, not on hash order, with one limit: numbering the phases
-  /// that share both descriptions stops after a fixed amount of work. While
-  /// no transition leads from one of them to another, that work grows only
-  /// in proportion to them. Where transitions connect many of them it can run
-  /// out, as it does for a ring of a hundred or a chain of a thousand; the
-  /// export still lists every phase and transition, but the order of the
-  /// phases that share both descriptions can then differ from one process to
-  /// the next. Phases with distinct descriptions keep their order either
-  /// way.
+  /// that share both descriptions stops after a fixed amount of work,
+  /// counted in those phases and the transitions among them, and at a fixed
+  /// nesting depth. While no transition leads from one of them to another,
+  /// that work grows only in proportion to them. Where transitions connect
+  /// them it can run out, as it does for a ring of a hundred, a chain of a
+  /// thousand, or sixteen that all lead to one another. The export still
+  /// lists every phase and transition then, but the order of the phases that
+  /// share both descriptions can differ from one process to the next. Phases
+  /// with distinct descriptions keep their order either way.
   public func mermaidDiagram() -> String {
     let layout = diagramLayout
     var lines = ["stateDiagram-v2"]
@@ -285,7 +287,7 @@ extension PhaseTransitionGraph {
   /// 1. Phases sort by `String(reflecting:)`, then by their label,
   ///    `String(describing:)`, then by the bytes of the two.
   /// 2. Phases that share both are numbered by `DiagramNumbering`, from the
-  ///    phases they come from and lead to, as far as its work limit allows.
+  ///    phases they come from and lead to, as far as its limits allow.
   ///    Phases with distinct descriptions keep step 1's order.
   /// 3. Edges sort by the text `source->target` of their phases'
   ///    descriptions, the order earlier releases used, then by the positions
@@ -381,60 +383,64 @@ private struct DiagramPhaseKey: Comparable {
 }
 
 /// Numbers the phases of an export from their keys and transitions alone,
-/// independent of the order in which they are given, as far as a fixed amount
-/// of work allows.
+/// independent of the order in which they are given, as far as two limits
+/// allow.
 ///
 /// A phase whose key no other phase has is numbered by that key. The others,
-/// the tied phases, are numbered in three steps:
+/// the tied phases, are numbered by `DiagramTiedPhases` as a graph of their
+/// own: the phases outside it never change their rank, so what a tied phase
+/// has to do with them is part of its key there.
 ///
-/// 1. Classes of tied phases with equal keys are split by the classes of each
-///    phase's predecessors and successors until none splits further; a split
-///    keeps the order between classes.
-/// 2. The phases that are still tied fall into groups: two of them are in one
-///    group when transitions between phases that are still tied connect them.
-///    `DiagramTiedGroup` numbers each group on its own, the smaller ones
-///    first, so that a group that is too large does not use up the work of
-///    the others.
-/// 3. Within a class the phases follow their groups, and within a group its
-///    numbering. Groups are ordered by the classes of their phases and then
-///    by their numbered edges. Groups that agree in both map onto each other,
-///    so their order does not show in an export.
-///
-/// Numbering one group can take time that grows without a useful bound in
-/// its size, so the work of the three steps together is limited to
-/// `workLimit`. Once it is spent, no class is split and no further phase is
-/// tried: the phases still tied keep the order in which they were given.
-/// The numbering is still a complete one, but it can then depend on the
-/// given order.
+/// Numbering tied phases can take time that grows without a useful bound in
+/// their number. A numbering therefore stops splitting classes and trying
+/// phases once it has spent `workLimit`, and it nests at most `nestingLimit`
+/// deep. Phases that are still tied where it stops keep the order in which
+/// they were given: the numbering is still a complete one, but it can then
+/// depend on the given order.
 struct DiagramNumbering {
-  /// The work one numbering may spend, counted in tied phases and their
-  /// transitions visited: one for every tied phase a step ranks and every
-  /// transition it reads at that phase. Phases with a key of their own cost
-  /// none. A numbering spends at most this plus three times the number of
-  /// tied phases and of the transition ends at them.
+  /// The work one numbering may spend on its tied phases: one for every
+  /// phase a step ranks and for every transition between tied phases it
+  /// reads. Phases with a key of their own cost none, and neither do the
+  /// transitions to and from them. A numbering stops at the first step that
+  /// finds this spent, so it spends less than this plus one step, which
+  /// costs at most the tied phases and the transitions among them.
   static let workLimit = 1 << 18
+
+  /// How deep a numbering may nest: how many phases it fixes one below
+  /// another, counting also every group it has to split into groups again.
+  /// A level is a fixed number of nested calls, so this bounds the stack a
+  /// numbering needs, to well under a hundred kilobytes in a debug build.
+  static let nestingLimit = 32
 
   /// The phases, as indices into the keys, in their numbered order.
   struct Outcome {
     let order: [Int]
     /// The work spent, in the unit of `workLimit`.
     let work: Int
-    /// Whether every class was split and every phase that could lead to
-    /// another numbering was tried, so that an export made from `order` does
-    /// not depend on the order in which the phases were given.
+    /// Whether neither limit stopped the numbering, so that an export made
+    /// from `order` does not depend on the order in which the phases were
+    /// given.
     let isComplete: Bool
   }
 
   private let keyed: DiagramPhaseClasses
   private let successors: [[Int]]
+  private let workLimit: Int
+  private let nestingLimit: Int
 
-  init<Key: Comparable>(keys: [Key], successors: [[Int]]) {
+  init<Key: Comparable>(
+    keys: [Key], successors: [[Int]],
+    workLimit: Int = DiagramNumbering.workLimit,
+    nestingLimit: Int = DiagramNumbering.nestingLimit
+  ) {
     keyed = DiagramPhaseClasses(keys: keys)
     self.successors = successors
+    self.workLimit = workLimit
+    self.nestingLimit = nestingLimit
   }
 
   func numbering() -> Outcome {
-    var progress = DiagramNumberingProgress()
+    var progress = DiagramNumberingProgress(workLimit: workLimit, nestingLimit: nestingLimit)
     let tied = keyed.tiedPhases
     var places = Array(repeating: 0, count: keyed.ranks.count)
     if !tied.isEmpty {
@@ -452,10 +458,11 @@ struct DiagramNumbering {
   private func tiedOrder(
     of tied: [Int], _ progress: inout DiagramNumberingProgress
   ) -> [Int] {
-    // The tied phases as a graph of their own. The phases outside it never
-    // change their rank, so what a tied phase has to do with them is part of
-    // its key: the ranks of all its predecessors and successors, which is
-    // also the first split by neighbours.
+    // A tied phase's key among the tied phases: its rank and the ranks of
+    // all its predecessors and successors, which is also the first split by
+    // neighbours. Later splits then need the tied neighbours only. Reading
+    // every transition once is not counted as work: an export does that
+    // anyway.
     var position = Array(repeating: -1, count: keyed.ranks.count)
     for (index, phase) in tied.enumerated() {
       position[phase] = index
@@ -473,54 +480,142 @@ struct DiagramNumbering {
         successors: successors[tied[index]].map { keyed.ranks[$0] }.sorted()
       )
     }
-    progress.work += keys.reduce(0) { $0 + 1 + $1.predecessors.count + $1.successors.count }
-    let all = DiagramTiedGroup(
+    return DiagramTiedPhases(
       keys: keys,
       successors: tied.map { phase in
         successors[phase].compactMap { position[$0] < 0 ? nil : position[$0] }
       }
-    )
-    let classes = all.refined(all.initial, &progress)
+    ).numbering(&progress, nesting: 0, tryingEveryPhase: true).order
+  }
+}
 
-    // The phases still tied, in groups that no transition between two of
-    // them connects.
-    var isTied = Array(repeating: false, count: tied.count)
-    for index in classes.tiedPhases {
-      isTied[index] = true
-    }
-    var isGrouped = Array(repeating: false, count: tied.count)
-    var groups: [[Int]] = []
-    for start in tied.indices where isTied[start] && !isGrouped[start] {
-      var found = [start]
-      isGrouped[start] = true
-      var next = 0
-      while next < found.count {
-        let index = found[next]
-        next += 1
-        progress.work += 1 + all.successors[index].count + all.predecessors[index].count
-        for neighbour in all.successors[index] + all.predecessors[index]
-        where isTied[neighbour] && !isGrouped[neighbour] {
-          isGrouped[neighbour] = true
-          found.append(neighbour)
-        }
+/// The work a numbering has spent, its limits, and whether they stopped it.
+private struct DiagramNumberingProgress {
+  let workLimit: Int
+  let nestingLimit: Int
+  var work = 0
+  var isComplete = true
+
+  var isSpent: Bool { work >= workLimit }
+}
+
+/// One numbered group of tied phases: its phases in numbered order, their
+/// classes, its edges as numbered, and the first of its phases as given.
+private struct DiagramNumberedGroup {
+  let members: [Int]
+  let classes: [Int]
+  let edges: [Int]
+  let first: Int
+}
+
+/// Phases with their classes and the transitions among them, and their
+/// numbering:
+///
+/// 1. Classes are split by the classes of each phase's predecessors and
+///    successors until none splits further; a split keeps the order between
+///    classes.
+/// 2. The phases that are still tied fall into groups: two of them are in
+///    one group when transitions between phases that are still tied connect
+///    them. Each group is numbered on its own by step 3, the smaller ones
+///    first so that a group that is too large does not use up the work of
+///    the others. Within a class the phases then follow their groups, and
+///    within a group its numbering. Groups are ordered by the classes of
+///    their phases and then by their numbered edges; groups that agree in
+///    both map onto each other, so their order does not show in an export.
+/// 3. In a group whose phases all share their class with another phase of
+///    the group, each phase of the first class in turn is fixed ahead of the
+///    rest of its class and the group is numbered again, from step 1. Of the
+///    numberings reached that way, the one whose edges, as sorted source and
+///    target positions, come first wins. A phase whose first numbering
+///    equals a numbering already reached below another phase is skipped: a
+///    symmetry of the graph then maps the two phases, and every numbering
+///    below them, onto each other. A group with a phase that is the only one
+///    of its class there needs no phase fixed yet: its other phases are put
+///    into groups again, step 2.
+///
+/// Fixing a phase usually leaves the others in several groups, which step 2
+/// then numbers apart; without that, step 3 would compare every way to
+/// arrange them.
+private struct DiagramTiedPhases {
+  private let initial: DiagramPhaseClasses
+  private let successors: [[Int]]
+  private let predecessors: [[Int]]
+  /// What ranking every phase by its neighbours costs: one for each phase
+  /// and each transition.
+  private let passCost: Int
+
+  init<Key: Comparable>(keys: [Key], successors: [[Int]]) {
+    initial = DiagramPhaseClasses(keys: keys)
+    self.successors = successors
+    var predecessors = Array(repeating: [Int](), count: keys.count)
+    for (source, targets) in successors.enumerated() {
+      for target in targets {
+        predecessors[target].append(source)
       }
-      groups.append(found.sorted())
     }
-    var slot = Array(repeating: 0, count: tied.count)
-    for members in groups {
-      for (number, index) in members.enumerated() {
-        slot[index] = number
-      }
+    self.predecessors = predecessors
+    passCost = keys.count + successors.reduce(0) { $0 + $1.count }
+  }
+
+  /// The same phases and transitions with other classes.
+  private init(_ phases: DiagramTiedPhases, classes: DiagramPhaseClasses) {
+    initial = classes
+    successors = phases.successors
+    predecessors = phases.predecessors
+    passCost = phases.passCost
+  }
+
+  /// The numbering of these phases.
+  ///
+  /// - Parameters:
+  ///   - nesting: How many levels enclose these phases; see
+  ///     `DiagramNumbering.nestingLimit`.
+  ///   - tryingEveryPhase: Whether step 3 tries every phase of the first
+  ///     class. The first numbering below a phase follows only the first
+  ///     phase of each.
+  func numbering(
+    _ progress: inout DiagramNumberingProgress, nesting: Int, tryingEveryPhase: Bool
+  ) -> DiagramNumberingLeaf {
+    numbering(
+      ofSplit: refined(initial, &progress), &progress,
+      nesting: nesting, tryingEveryPhase: tryingEveryPhase)
+  }
+
+  /// Step 2 for classes that no longer split, or that the spent work left as
+  /// they are.
+  private func numbering(
+    ofSplit classes: DiagramPhaseClasses, _ progress: inout DiagramNumberingProgress,
+    nesting: Int, tryingEveryPhase: Bool
+  ) -> DiagramNumberingLeaf {
+    let tied = classes.tiedPhases
+    if tied.isEmpty { return leaf(order(by: classes), &progress) }
+    guard !progress.isSpent, nesting < progress.nestingLimit else {
+      progress.isComplete = false
+      return leaf(order(by: classes), &progress)
     }
 
+    progress.work += tied.reduce(0) { $0 + 1 + successors[$1].count }
+    let groups = groups(of: tied)
     var numbered: [DiagramNumberedGroup] = []
-    for members in groups.sorted(by: { ($0.count, $0[0]) < ($1.count, $1[0]) }) {
-      let leaf = DiagramTiedGroup(
+    for members in groups.members.sorted(by: { ($0.count, $0[0]) < ($1.count, $1[0]) }) {
+      // The classes of a group no longer split either: among the phases
+      // still tied, a phase has its neighbours in its own group only.
+      let group = DiagramTiedPhases(
         keys: members.map { classes.ranks[$0] },
-        successors: members.map { index in
-          all.successors[index].compactMap { isTied[$0] ? slot[$0] : nil }
+        successors: members.map { phase in
+          successors[phase].compactMap { groups.slot[$0] < 0 ? nil : groups.slot[$0] }
         }
-      ).numbering(&progress)
+      )
+      // A phase can be the only one of its class in its group. The others
+      // then fall into groups again, without it.
+      let leaf =
+        group.initial.tiedPhases.count == members.count
+        ? group.numbering(
+          fixingEachIn: group.initial, &progress,
+          nesting: nesting, tryingEveryPhase: tryingEveryPhase)
+        : group.numbering(
+          ofSplit: group.initial, &progress,
+          nesting: nesting + 1, tryingEveryPhase: tryingEveryPhase)
       let ordered = leaf.order.map { members[$0] }
       numbered.append(
         DiagramNumberedGroup(
@@ -540,141 +635,93 @@ struct DiagramNumbering {
       return lhs.first < rhs.first
     }
 
-    var place = Array(repeating: (group: 0, number: 0), count: tied.count)
-    for (group, entry) in numbered.enumerated() {
-      for (number, index) in entry.members.enumerated() {
-        place[index] = (group, number)
+    var place = Array(repeating: (group: 0, number: 0), count: classes.ranks.count)
+    for (position, group) in numbered.enumerated() {
+      for (number, phase) in group.members.enumerated() {
+        place[phase] = (position, number)
       }
     }
-    return tied.indices.sorted {
+    let order = classes.ranks.indices.sorted {
       (classes.ranks[$0], place[$0].group, place[$0].number)
         < (classes.ranks[$1], place[$1].group, place[$1].number)
     }
+    return leaf(order, &progress)
   }
-}
 
-/// The work a numbering has spent, and whether it had enough.
-private struct DiagramNumberingProgress {
-  var work = 0
-  var isComplete = true
-
-  var isSpent: Bool { work >= DiagramNumbering.workLimit }
-}
-
-/// One numbered group of tied phases: its phases in numbered order, their
-/// classes, its edges as numbered, and the first of its phases as given.
-private struct DiagramNumberedGroup {
-  let members: [Int]
-  let classes: [Int]
-  let edges: [Int]
-  let first: Int
-}
-
-/// Phases with their classes and the transitions among them, and the search
-/// that numbers them.
-///
-/// While phases remain tied, each phase of the first tied class in turn is
-/// fixed ahead of the rest of its class and the classes are split again by
-/// their neighbours, until every phase has its own class. Of the numberings
-/// reached that way, the one whose edges, as sorted source and target
-/// positions, come first wins. A phase whose first numbering equals that of
-/// a phase already tried is skipped: a symmetry of the graph then maps the
-/// two phases, and every numbering below them, onto each other.
-private struct DiagramTiedGroup {
-  let initial: DiagramPhaseClasses
-  let successors: [[Int]]
-  let predecessors: [[Int]]
-  /// What ranking every phase by its neighbours costs: one for each phase
-  /// and each transition.
-  private let passCost: Int
-
-  init<Key: Comparable>(keys: [Key], successors: [[Int]]) {
-    initial = DiagramPhaseClasses(keys: keys)
-    self.successors = successors
-    var predecessors = Array(repeating: [Int](), count: keys.count)
-    for (source, targets) in successors.enumerated() {
-      for target in targets {
-        predecessors[target].append(source)
+  /// The groups of `tied`, each in the order given, and every phase's place
+  /// in its group, which is negative for a phase that is not in `tied`.
+  private func groups(of tied: [Int]) -> (members: [[Int]], slot: [Int]) {
+    // `leader` leads from a phase to an earlier one of its group, and from
+    // the first one to itself.
+    var slot = Array(repeating: -1, count: successors.count)
+    for phase in tied {
+      slot[phase] = 0
+    }
+    var leader = Array(successors.indices)
+    func first(inGroupOf phase: Int) -> Int {
+      var phase = phase
+      while leader[phase] != phase {
+        leader[phase] = leader[leader[phase]]
+        phase = leader[phase]
+      }
+      return phase
+    }
+    for phase in tied {
+      for neighbour in successors[phase] where slot[neighbour] >= 0 {
+        let (one, other) = (first(inGroupOf: phase), first(inGroupOf: neighbour))
+        if one != other { leader[max(one, other)] = min(one, other) }
       }
     }
-    self.predecessors = predecessors
-    passCost = keys.count + successors.reduce(0) { $0 + $1.count }
-  }
-
-  /// One tied class on the way to a numbering, and what its phases led to.
-  private struct Level {
-    let classes: DiagramPhaseClasses
-    let members: [Int]
-    /// The member to try next; the descent that met the class fixed the
-    /// first one.
-    var next = 1
-    /// The first numbering below each member tried so far.
-    var tried: Set<[Int]> = []
-    /// The first and the best numbering below the members tried so far.
-    var first: DiagramNumberingLeaf?
-    var best: DiagramNumberingLeaf?
-  }
-
-  func numbering(_ progress: inout DiagramNumberingProgress) -> DiagramNumberingLeaf {
-    var path: [Level] = []
-    // What the member just finished led to: its best numbering, and the
-    // first one, which the level above compares with those it has seen.
-    var first = descend(from: initial, onto: &path, &progress)
-    var best = first
-    while var level = path.popLast() {
-      if let known = level.best {
-        if !best.certificate.lexicographicallyPrecedes(known.certificate) { best = known }
-      } else {
-        level.first = first
-        level.tried = [first.certificate]
+    var members: [[Int]] = []
+    var groupOfFirst = Array(repeating: -1, count: successors.count)
+    for phase in tied {
+      let start = first(inGroupOf: phase)
+      if groupOfFirst[start] < 0 {
+        groupOfFirst[start] = members.count
+        members.append([])
       }
-      level.best = best
-
-      var descended = false
-      while level.next < level.members.count, !progress.isSpent {
-        let child = fixed(level.members[level.next], in: level.classes, &progress)
-        level.next += 1
-        let depth = path.count
-        path.append(level)
-        // The first numbering below the member. Its descent is also the
-        // start of the search below it, should the numbering be a new one.
-        let probe = descend(from: child, onto: &path, &progress)
-        if path[depth].tried.insert(probe.certificate).inserted {
-          first = probe
-          best = probe
-          descended = true
-          break
-        }
-        path.removeSubrange((depth + 1)...)
-        level = path.removeLast()
-      }
-      if descended { continue }
-      if level.next < level.members.count { progress.isComplete = false }
-      // Every member is done: hand this class's result to the level above.
-      first = level.first ?? first
-      best = level.best ?? best
+      slot[phase] = members[groupOfFirst[start]].count
+      members[groupOfFirst[start]].append(phase)
     }
-    return best
+    return (members, slot)
   }
 
-  /// The numbering reached from `start` by always fixing the first phase of
-  /// the first tied class. Every class it fixes a phase in is added to
-  /// `path`, so that the search can come back for the other phases.
-  private func descend(
-    from start: DiagramPhaseClasses, onto path: inout [Level],
-    _ progress: inout DiagramNumberingProgress
+  /// Step 3 for a group whose phases are all tied: the numbering whose edges
+  /// come first below the phases of the first class, or the one below its
+  /// first phase when not every phase is tried.
+  private func numbering(
+    fixingEachIn classes: DiagramPhaseClasses, _ progress: inout DiagramNumberingProgress,
+    nesting: Int, tryingEveryPhase: Bool
   ) -> DiagramNumberingLeaf {
-    var classes = refined(start, &progress)
-    while !progress.isSpent, let members = firstTiedClass(of: classes) {
-      path.append(Level(classes: classes, members: members))
-      classes = refined(fixed(members[0], in: classes, &progress), &progress)
+    // The numberings reached below the phases tried so far.
+    var reached: Set<[Int]> = []
+    var best: DiagramNumberingLeaf?
+    for phase in classes.ranks.indices where classes.ranks[phase] == 0 {
+      guard !progress.isSpent else {
+        progress.isComplete = false
+        break
+      }
+      progress.work += classes.ranks.count
+      let fixed = DiagramTiedPhases(
+        self,
+        classes: DiagramPhaseClasses(
+          keys: classes.ranks.indices.map { 2 * classes.ranks[$0] + ($0 == phase ? 0 : 1) }
+        )
+      )
+      let first = fixed.numbering(&progress, nesting: nesting + 1, tryingEveryPhase: false)
+      guard tryingEveryPhase else { return first }
+      guard reached.insert(first.certificate).inserted else { continue }
+      let found = fixed.numbering(&progress, nesting: nesting + 1, tryingEveryPhase: true)
+      reached.insert(found.certificate)
+      if let best, !found.certificate.lexicographicallyPrecedes(best.certificate) { continue }
+      best = found
     }
-    return leaf(classes, &progress)
+    return best ?? leaf(order(by: classes), &progress)
   }
 
   /// `start` with its classes split by their neighbours until none splits
   /// further, or until the work is spent.
-  func refined(
+  private func refined(
     _ start: DiagramPhaseClasses, _ progress: inout DiagramNumberingProgress
   ) -> DiagramPhaseClasses {
     var classes = start
@@ -699,37 +746,22 @@ private struct DiagramTiedGroup {
     return classes
   }
 
-  /// `classes` with `phase` ranked ahead of the rest of its class.
-  private func fixed(
-    _ phase: Int, in classes: DiagramPhaseClasses, _ progress: inout DiagramNumberingProgress
-  ) -> DiagramPhaseClasses {
-    progress.work += classes.ranks.count
-    return DiagramPhaseClasses(
-      keys: classes.ranks.indices.map { 2 * classes.ranks[$0] + ($0 == phase ? 0 : 1) }
-    )
+  /// The phases by class; phases that share one keep the order in which
+  /// they were given.
+  private func order(by classes: DiagramPhaseClasses) -> [Int] {
+    classes.ranks.indices.sorted { (classes.ranks[$0], $0) < (classes.ranks[$1], $1) }
   }
 
-  /// The phases of the first class that has more than one, if any.
-  private func firstTiedClass(of classes: DiagramPhaseClasses) -> [Int]? {
-    guard classes.count < classes.ranks.count else { return nil }
-    var sizes = Array(repeating: 0, count: classes.count)
-    for rank in classes.ranks {
-      sizes[rank] += 1
-    }
-    guard let tied = sizes.firstIndex(where: { $0 > 1 }) else { return nil }
-    return classes.ranks.indices.filter { classes.ranks[$0] == tied }
-  }
-
-  /// The order and edge certificate of `classes`. Phases that the work limit
-  /// left in one class keep the order in which they were given.
+  /// `order` with its edges as numbered. Once the work is spent, numberings
+  /// are no longer compared, and the edges are left out.
   private func leaf(
-    _ classes: DiagramPhaseClasses, _ progress: inout DiagramNumberingProgress
+    _ order: [Int], _ progress: inout DiagramNumberingProgress
   ) -> DiagramNumberingLeaf {
-    progress.work += passCost
-    if classes.count < classes.ranks.count { progress.isComplete = false }
-    let order = classes.ranks.indices.sorted {
-      (classes.ranks[$0], $0) < (classes.ranks[$1], $1)
+    guard !progress.isSpent else {
+      progress.isComplete = false
+      return DiagramNumberingLeaf(order: order, certificate: [])
     }
+    progress.work += passCost
     var positions = Array(repeating: 0, count: order.count)
     for (position, phase) in order.enumerated() {
       positions[phase] = position

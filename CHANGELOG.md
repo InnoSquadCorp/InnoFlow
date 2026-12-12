@@ -558,18 +558,19 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   descriptions. Phases that share both are numbered by the phases they come
   from and lead to, and phases that the transitions cannot tell apart either
   group by group (a group being the ones that transitions among them
-  connect), each group by the numbering whose edges sort first, so the
-  output depends only on the descriptions and the transitions, and the
-  diagram and the DOT graph of one graph number its phases alike. Numbering
-  the phases that share both descriptions stops after a fixed amount of
-  work, counted in those phases and the transitions at them, not in the
-  rest of the graph. While no transition leads from one of those phases to
-  another, the work grows only in proportion to them. Where transitions
-  connect many of them, as in a ring of a hundred or a chain of a thousand,
-  it can run out: the graph still exports every phase and transition, but
-  the order of the phases that share both descriptions can then follow hash
-  order, as it did before. A graph whose phases have distinct descriptions
-  exports exactly as before.
+  connect), each group by the numbering, of those tried for it, whose edges
+  sort first, so the output depends only on the descriptions and the
+  transitions, and the diagram and the DOT graph of one graph number its
+  phases alike. Numbering the phases that share both descriptions stops
+  after a fixed amount of work, counted in those phases and the transitions
+  among them, and at a fixed nesting depth. While no transition leads from
+  one of those phases to another, the work grows only in proportion to
+  them. Where transitions connect them, as in a ring of a hundred, a chain
+  of a thousand or sixteen that all lead to one another, it can run out:
+  the graph still exports every phase and transition, but the order of the
+  phases that share both descriptions can then follow hash order, as it did
+  before. A graph whose phases have distinct descriptions exports exactly
+  as before.
 - A failure in a `TestStoreExplorer` exploration step, or in a step of a
   scenario replayed from an exploration, is reported at the latest assertion
   the test made on the store, or at the running Swift Testing test before the

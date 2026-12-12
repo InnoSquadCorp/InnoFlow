@@ -334,7 +334,7 @@ struct PhaseTransitionGraphTests {
     #expect(retained.count == 64)
   }
 
-  // MARK: - Numbering work limit
+  // MARK: - Numbering limits
 
   @Test("Numbering does not depend on the order in which the phases are given")
   func numberingIgnoresTheGivenOrder() {
@@ -342,14 +342,7 @@ struct PhaseTransitionGraphTests {
     // standard library's sampling, so every toolchain numbers the same graphs.
     var generator = SplitMix64(seed: 0x5EED)
     for sample in 0..<200 {
-      let count = 1 + Int(generator.below(7))
-      let labels = 1 + generator.below(3)
-      var graph = NumberedGraph(keys: (0..<count).map { _ in Int(generator.below(labels)) })
-      for source in 0..<count {
-        for target in 0..<count where generator.below(4) == 0 {
-          graph.edges.append((source, target))
-        }
-      }
+      let graph = NumberedGraph(random: &generator)
       let numbered = Self.numberings(of: graph, orders: 4, &generator)
       #expect(numbered.allComplete, "sample \(sample)")
       #expect(numbered.keepKeyOrder, "sample \(sample)")
@@ -400,22 +393,74 @@ struct PhaseTransitionGraphTests {
     }
   }
 
+  @Test("Tied phases are numbered apart again once the phases that connected them are fixed")
+  func numberingSeparatesTiedPhasesBelowFixedOnes() {
+    // Two tied phases that both lead to every other phase. Nothing tells the
+    // two apart, so they hold the others in one group until one of them is
+    // fixed; numbering the others as one group even then would compare every
+    // arrangement of the nine again.
+    var units = NumberedGraph(cycles: [2, 2, 2, 1, 1, 1, 1, 1, 1])
+    units.keys += [0, 0]
+    units.edges += (0..<12).flatMap { [(12, $0), (13, $0)] }
+    // The same above three rings of twelve.
+    var rings = NumberedGraph(cycles: [12, 12, 12])
+    rings.keys += [0, 0]
+    rings.edges += (0..<36).flatMap { [(36, $0), (37, $0)] }
+
+    var generator = SplitMix64(seed: 0x2B)
+    for (name, graph) in [("two-cycles and self-loops", units), ("three rings", rings)] {
+      let numbered = Self.numberings(of: graph, orders: 6, &generator)
+      #expect(numbered.allComplete, "\(name)")
+      #expect(numbered.keepKeyOrder, "\(name)")
+      #expect(numbered.exports.count == 1, "\(name)")
+      #expect(numbered.mostWork < DiagramNumbering.workLimit / 16, "\(name)")
+    }
+  }
+
+  @Test("Groups of one size that their classes do not tell apart are ordered by their edges")
+  func numberingOrdersGroupsByTheirEdges() {
+    // Seven phases that each lead to the next and to the one after it, and
+    // seven that each lead to the next and to the third from it. Every phase
+    // comes from two phases and leads to two, so all fourteen stay in one
+    // class, and no symmetry maps one group onto the other: only their
+    // numbered edges order the two.
+    var graph = NumberedGraph(keys: Array(repeating: 0, count: 14))
+    for phase in 0..<7 {
+      graph.edges += [(phase, (phase + 1) % 7), (phase, (phase + 2) % 7)]
+      graph.edges += [(7 + phase, 7 + (phase + 1) % 7), (7 + phase, 7 + (phase + 3) % 7)]
+    }
+
+    var generator = SplitMix64(seed: 0xC7)
+    let numbered = Self.numberings(of: graph, orders: 12, &generator)
+    #expect(numbered.allComplete)
+    #expect(numbered.keepKeyOrder)
+    #expect(numbered.exports.count == 1)
+  }
+
+  @Test("Phases with a key of their own, and the transitions to them, cost no work")
+  func numberingCountsWorkAmongTiedPhasesOnly() {
+    // Two tied phases that lead to the same three thousand phases.
+    var graph = NumberedGraph(keys: [0, 0] + Array(1...3_000))
+    graph.edges = (0..<3_000).flatMap { [(0, 2 + $0), (1, 2 + $0)] }
+
+    var generator = SplitMix64(seed: 0xFA)
+    let numbered = Self.numberings(of: graph, orders: 2, &generator)
+    #expect(numbered.allComplete)
+    #expect(numbered.keepKeyOrder)
+    #expect(numbered.exports.count == 1)
+    #expect(numbered.mostWork < 64)
+  }
+
   @Test("Numbering one connected group of tied phases stays within its work limit")
   func numberingCompletesWithinItsWorkLimit() {
     let graphs: [(name: String, graph: NumberedGraph)] = [
       ("a ring of thirty-two", NumberedGraph(cycles: [32])),
-      (
-        "ten phases, each leading to all others",
-        NumberedGraph(
-          keys: Array(repeating: 0, count: 10),
-          edges: (0..<10).flatMap { phase in (0..<10).filter { $0 != phase }.map { (phase, $0) } }
-        )
-      ),
+      ("twelve phases, each leading to all others", NumberedGraph(complete: 12)),
     ]
 
     var generator = SplitMix64(seed: 0xC0DE)
     for (name, graph) in graphs {
-      let numbered = Self.numberings(of: graph, orders: 3, &generator)
+      let numbered = Self.numberings(of: graph, orders: 2, &generator)
       #expect(numbered.allComplete, "\(name)")
       #expect(numbered.exports.count == 1, "\(name)")
       #expect(numbered.mostWork < DiagramNumbering.workLimit, "\(name)")
@@ -434,17 +479,96 @@ struct PhaseTransitionGraphTests {
       // Fixing one phase of a ring numbers it in fifty passes, and each of
       // the hundred has to be tried.
       ("a ring of a hundred", NumberedGraph(cycles: [100])),
+      // Fixing one phase leaves the others as they were, one fewer.
+      ("sixteen phases, each leading to all others", NumberedGraph(complete: 16)),
     ]
 
     var generator = SplitMix64(seed: 0x57)
     for (name, graph) in graphs {
       let numbered = Self.numberings(of: graph, orders: 1, &generator)
-      // Every phase here is tied: one for each, and two for each transition.
-      let ends = graph.keys.count + 2 * graph.edges.count
       #expect(numbered.outcomes.map(\.isComplete) == [false], "\(name)")
       #expect(numbered.keepKeyOrder, "\(name)")
-      #expect(numbered.mostWork <= DiagramNumbering.workLimit + 3 * ends, "\(name)")
+      // Every phase here is tied, and a step costs at most one for each of
+      // them and each transition.
+      #expect(
+        numbered.mostWork < DiagramNumbering.workLimit + graph.keys.count + graph.edges.count,
+        "\(name)")
     }
+  }
+
+  @Test("Numbering stops at its nesting limit and still returns every phase")
+  func numberingStopsAtItsNestingLimit() {
+    // Six pairs in a chain: both phases of a pair lead to both of the next.
+    // The two of a pair stay tied until one of them is fixed, pair by pair,
+    // each below the one before.
+    var pairs = NumberedGraph(keys: Array(repeating: 0, count: 12))
+    for pair in 0..<5 {
+      pairs.edges += [0, 1].flatMap { phase in
+        [0, 1].map { (2 * pair + phase, 2 * (pair + 1) + $0) }
+      }
+    }
+    // Twice two phases that lead to a third. The third is the only one of
+    // its class in its group, so the two are put into groups again, which
+    // nests as fixing a phase does.
+    let twins = NumberedGraph(
+      keys: Array(repeating: 0, count: 6), edges: [(0, 2), (1, 2), (3, 5), (4, 5)])
+    let graphs: [(name: String, graph: NumberedGraph, levels: Int)] = [
+      ("six pairs", pairs, 6), ("twins", twins, 2),
+    ]
+
+    var generator = SplitMix64(seed: 0x4E)
+    for (name, graph, levels) in graphs {
+      let unlimited = Self.numberings(of: graph, orders: 3, &generator)
+      #expect(unlimited.allComplete, "\(name)")
+      #expect(unlimited.exports.count == 1, "\(name)")
+
+      let deepEnough = Self.numberings(of: graph, orders: 3, nestingLimit: levels, &generator)
+      #expect(deepEnough.allComplete, "\(name)")
+      #expect(deepEnough.exports == unlimited.exports, "\(name)")
+
+      let stopped = Self.numberings(of: graph, orders: 3, nestingLimit: levels - 1, &generator)
+      #expect(stopped.outcomes.map(\.isComplete) == [false, false, false], "\(name)")
+      #expect(stopped.keepKeyOrder, "\(name)")
+    }
+  }
+
+  @Test("A numbering that reports no limit stopped it is the one without limits")
+  func numberingsThatSmallerLimitsLeaveCompleteAgree() {
+    let limits: [(work: Int, nesting: Int)] = [
+      (1, DiagramNumbering.nestingLimit), (8, DiagramNumbering.nestingLimit),
+      (24, DiagramNumbering.nestingLimit), (64, DiagramNumbering.nestingLimit),
+      (160, DiagramNumbering.nestingLimit), (DiagramNumbering.workLimit, 0),
+      (DiagramNumbering.workLimit, 1), (40, 1),
+    ]
+    var generator = SplitMix64(seed: 0x11D)
+    var complete = 0
+    var stopped = 0
+    for sample in 0..<150 {
+      var graph = NumberedGraph(random: &generator)
+      // Every other sample ties all its phases, so that the limits matter.
+      if sample.isMultiple(of: 2) {
+        graph.keys = Array(repeating: 0, count: graph.keys.count)
+      }
+      let unlimited = Self.numberings(of: graph, orders: 1, &generator)
+      #expect(unlimited.allComplete, "sample \(sample)")
+      for limit in limits {
+        let limited = Self.numberings(
+          of: graph, orders: 1, workLimit: limit.work, nestingLimit: limit.nesting, &generator)
+        #expect(limited.keepKeyOrder, "sample \(sample), limits \(limit)")
+        #expect(
+          limited.mostWork < limit.work + graph.keys.count + graph.edges.count,
+          "sample \(sample), limits \(limit)")
+        guard limited.allComplete else {
+          stopped += 1
+          continue
+        }
+        complete += 1
+        #expect(limited.exports == unlimited.exports, "sample \(sample), limits \(limit)")
+      }
+    }
+    // Both happen often, so neither expectation above is empty.
+    #expect(complete > 100)
+    #expect(stopped > 100)
   }
 
   @Test("An export past the work limit still shows every phase and transition")
@@ -494,12 +618,15 @@ struct PhaseTransitionGraphTests {
 
     /// The most work one of the numberings spent.
     var mostWork: Int { outcomes.map(\.work).max() ?? 0 }
-    /// Whether no numbering ran into the work limit.
+    /// Whether no limit stopped a numbering.
     var allComplete: Bool { outcomes.allSatisfy(\.isComplete) }
   }
 
   private static func numberings(
-    of graph: NumberedGraph, orders: Int, _ generator: inout SplitMix64
+    of graph: NumberedGraph, orders: Int,
+    workLimit: Int = DiagramNumbering.workLimit,
+    nestingLimit: Int = DiagramNumbering.nestingLimit,
+    _ generator: inout SplitMix64
   ) -> Numberings {
     func shuffled<Element>(_ elements: [Element]) -> [Element] {
       var elements = elements
@@ -522,7 +649,9 @@ struct PhaseTransitionGraphTests {
       for edge in shuffled(graph.edges) {
         successors[renamed[edge.source]].append(renamed[edge.target])
       }
-      let outcome = DiagramNumbering(keys: keys, successors: successors).numbering()
+      let outcome = DiagramNumbering(
+        keys: keys, successors: successors, workLimit: workLimit, nestingLimit: nestingLimit
+      ).numbering()
       result.outcomes.append(outcome)
 
       let numberedKeys = outcome.order.map { keys[$0] }
@@ -562,6 +691,27 @@ private struct NumberedGraph {
       let start = keys.count
       edges += (0..<length).map { (start + $0, start + ($0 + 1) % length) }
       keys += Array(repeating: 0, count: length)
+    }
+  }
+
+  /// Phases that share one key and each lead to all the others.
+  init(complete count: Int) {
+    keys = Array(repeating: 0, count: count)
+    edges = (0..<count).flatMap { phase in
+      (0..<count).filter { $0 != phase }.map { (phase, $0) }
+    }
+  }
+
+  /// Up to seven phases with up to three keys, and each possible transition,
+  /// a phase's to itself included, with one chance in four.
+  init(random generator: inout SplitMix64) {
+    let count = 1 + Int(generator.below(7))
+    let labels = 1 + generator.below(3)
+    keys = (0..<count).map { _ in Int(generator.below(labels)) }
+    for source in 0..<count {
+      for target in 0..<count where generator.below(4) == 0 {
+        edges.append((source, target))
+      }
     }
   }
 }
