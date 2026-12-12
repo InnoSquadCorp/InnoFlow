@@ -46,9 +46,20 @@ rejected_shell = [
     ('[[ ]] ending a function', 'probe() {\n  [[ -s log ]]\n}\n', 1),
     ('[[ ]] in a heredoc stub', "cat >stub <<'SH'\n[[ \"$1\" == api ]]\necho ok\nSH\n", 1),
     ('[[ ]] in a bash -c body', "bash -c '\n  [[ \"$1\" == x ]]\n  echo ok\n' bash y\n", 1),
+    ('[[ ]] inside a one-line bash -c script', "bash -c 'set -e; [[ \"$1\" == x ]]; echo ok' bash y\n", 0),
+    ('[[ ]] ending a one-line bash -c script', "bash -c 'set -e; [[ \"$PWD\" == /tmp ]]' bash\n", 0),
+    ('[[ ]] inside a one-line sh -c script', 'sh -c "set -e; [[ \\"$1\\" == x ]]; echo ok" sh y\n', 0),
+    ('[[ ]] inside a one-line function', 'probe() { [[ -s log ]]; echo ok; }\n', 0),
+    ('[[ ]] inside a function keyword body', 'function probe { [[ -s log ]]; echo ok; }\n', 0),
+    ('redirected [[ ]]', '[[ "$a" == b ]] >/dev/null\necho after\n', 0),
+    ('redirected (( ))', '(( count == 2 )) 2>/dev/null\necho after\n', 0),
+    ('[[ ]] in the body of a condition on its own lines', 'if\n  [[ "$a" == b ]]\nthen\n  [[ "$c" == d ]]\nfi\n', 3),
     ('bare (( ))', '(( count == 2 ))\n', 0),
     ('negated command', '! grep -q x file\n', 0),
     ('negated pipeline in a loop', 'for x in a; do\n  ! printf x | grep -q y\ndone\n', 1),
+    ('negated command after an escaped pipe', "printf '%s\\n' \\|\n! true\n", 1),
+    ('negated command after an escaped backslash', 'echo \\\\\n! true\n', 1),
+    ('negated command in a subshell without a space', '(! true; echo survived)\n', 0),
 ]
 accepted_shell = [
     ('consumed on the same line', '[[ "$a" == b ]] || { echo "a is $a" >&2; exit 1; }\n'),
@@ -58,8 +69,15 @@ accepted_shell = [
     ('conditional action', '[[ -f ready ]] && break\n[[ -z "$d" ]] || options=(--derived-data "$d")\n'),
     ('conditions', 'if [[ "$a" == b ]] ||\n    ! grep -q x file; then\n  echo hit\nelif (( n > 1 )); then\n  :\nfi\n'
                    'while [[ $# -gt 0 ]]; do shift; done\nuntil ! pgrep -q x; do sleep 1; done\n'),
+    ('conditions on their own lines', 'if\n  [[ "$a" == b ]]\nthen\n  :\nelif\n  ! grep -q x file\nthen\n  :\nfi\n'
+                                      'while\n  (( n > 0 ))\ndo\n  n=0\ndone\n'),
+    ('a later command of a condition', 'if grep -q x file; [[ "$a" == b ]]; then :; fi\n'),
+    ('consumed after a redirection', '[[ "$a" == b ]] >/dev/null || { echo "a is $a" >&2; exit 1; }\n'),
+    ('consumed after a line continuation', '[[ "$a" == b ]] \\\n  || { echo "a is $a" >&2; exit 1; }\n'),
     ('consumed negation', '! grep -q x file || { echo "x found" >&2; exit 1; }\n'),
-    ('one-line bash -c status', "bash -c 'set -e; [[ \"$PWD\" == /tmp ]]' bash\n"),
+    ('consumed in a one-line bash -c script', "bash -c 'set -e; [[ \"$PWD\" == /tmp ]] || exit 1; ! false || exit 1' bash\n"),
+    ('consumed in a one-line function', 'probe() { [[ -s log ]] || return 1; }\n'),
+    ('arithmetic in a subshell', '( (( n > 0 )) || exit 1 )\n((n)) || true\n'),
     ('substitutions and arithmetic', 'value="$( [[ -n "$a" ]] && echo "$(( n + 1 ))" || echo no )"\ncount=$(( count + 1 ))\n'),
     ('comments and strings', '# [[ "$a" == b ]]\necho "[[ quoted ]] ! (( x ))"  # ! not a command\n'),
 ]

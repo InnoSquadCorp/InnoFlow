@@ -241,7 +241,7 @@ run_source_preserves_cwd_test() {
   echo "[principle-gates-selftest] Running source cwd preservation test"
   (
     cd "$tmp_root"
-    assert_success bash -c 'set -euo pipefail; before="$PWD"; source "$1"; [[ "$PWD" == "$before" ]]' bash "$SCRIPT_DIR/principle-gates-lib.sh"
+    assert_success bash -c 'set -euo pipefail; before="$PWD"; source "$1"; [[ "$PWD" == "$before" ]] || exit 1' bash "$SCRIPT_DIR/principle-gates-lib.sh"
   )
 
   trap - RETURN
