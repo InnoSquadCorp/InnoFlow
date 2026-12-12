@@ -37,9 +37,10 @@ end
 
 # Makes each `[[ ]]` or `(( ))` whose status `&&` or `||` consumes in the
 # literal bash run blocks of a workflow file unconsumed, one at a time, by
-# writing `; :` right after it, and expects the checker to find it at its
-# line. The checks come from the checker's lexer, so text in here-documents
-# and strings is never changed, and the consumer may be written any way.
+# writing `; :` right after it and its redirections, and expects the checker
+# to find it at its line. The checks come from the checker's lexer, so text in
+# here-documents and strings is never changed, and the consumer may be written
+# any way.
 # Returns the number of checks reverted.
 def revert_consumed_checks(source, directory)
   name = File.basename(source)
@@ -54,13 +55,21 @@ def revert_consumed_checks(source, directory)
 
     tokens = WorkflowShellChecks::Lexer.new(run.value).tokens
     tokens.each_with_index do |check, index|
-      following = tokens[index + 1]
-      next unless %i[dbracket arith].include?(check.kind) && following&.kind == :op && %w[&& ||].include?(following.text)
-      # `&&` and `||` read the status of a whole pipeline: that of `!`, or
-      # of the command a check is piped into.
-      next if index.positive? && ["!", "|", "|&"].include?(tokens[index - 1].text)
+      next unless %i[dbracket arith].include?(check.kind)
 
-      row, column = literal_position(run, lines, check.offset + check.text.length)
+      # The redirections of a check belong to its command.
+      last = index
+      last += 1 while tokens[last + 1]&.kind == :redirection
+      following = tokens[last + 1]
+      next unless following&.kind == :op && %w[&& ||].include?(following.text)
+      # Cutting `&&` or `||` off does not make a check after `!` or `|`
+      # inert: `!` decides the status of its pipeline, and a failed pipeline
+      # that a check ends stops the step. A newline after `|` goes on with
+      # the pipeline.
+      previous = tokens[0...index].rindex { |token| token.kind != :newline }
+      next if previous && ["!", "|", "|&"].include?(tokens[previous].text)
+
+      row, column = literal_position(run, lines, tokens[last].offset + tokens[last].text.length)
       mutated = lines.dup
       mutated[row] = mutated[row].dup.insert(column, "; :")
       File.write(copy, mutated.join)
@@ -117,6 +126,12 @@ end
   ["group check overwritten in a condition", "if { [[ a ]]; }; true; then :; fi\n", [[1, :dbracket]]],
   ["subshell check overwritten in an elif condition", "if a; then :; elif ( (( n )) ); b; then :; fi\n", [[1, :arith]]],
   ["time does not consume", "time [[ -f x ]]\necho\n", [[1, :dbracket]]],
+  ["time -p does not consume", "time -p [[ -f x ]]\necho\n", [[1, :dbracket]]],
+  ["for name do", "for x do [[ a == b ]]; done\n", [[1, :dbracket]]],
+  ["arithmetic for do", "for ((i = 0; i < 1; i++)) do (( i )); done\n", [[1, :arith]]],
+  ["check after an argument [[", "echo [[\n[[ a == b ]]\necho\n", [[2, :dbracket]]],
+  ["! before a subshell without a blank", "!(false)\necho\n", [[1, :bang]]],
+  ["check overwritten by a redirection in a condition", "if [[ a == b ]]; >/dev/null; then echo; fi\n", [[1, :dbracket]]],
   ["trailing comment", "[[ -f x ]] # comment\necho\n", [[1, :dbracket]]],
   ["after a comment with an apostrophe", "echo a # it's fine\n[[ -f x ]]\necho\n", [[2, :dbracket]]],
   ["after an escaped newline at command position", "echo a; \\\n[[ -f x ]]\necho\n", [[2, :dbracket]]],
@@ -128,12 +143,23 @@ end
   ["after a here-document whose delimiter escapes a quote", "cat <<A\\\"B\nbody\nA\"B\n[[ -f x ]]\necho\n", [[4, :dbracket]]],
   ["after a here-document whose double-quoted delimiter keeps a backslash", "cat <<\"A\\xB\"\nbody\nA\\xB\n[[ -f x ]]\n", [[4, :dbracket]]],
   ["after a here-document with an ANSI-C quoted delimiter", "cat <<$'A'\nbody\nA\n[[ -f x ]]\necho\n", [[4, :dbracket]]],
+  ["after a here-document with a non-ASCII delimiter", "cat <<ÉOF\nbody\nÉOF\n[[ -f x ]]\necho\n", [[4, :dbracket]]],
+  ["after a here-document whose ANSI-C delimiter has escapes", "cat <<$'\\x45O\\106'\nbody\nEOF\n[[ -f x ]]\necho\n", [[4, :dbracket]]],
+  ["after a here-document whose delimiter line is continued", "cat <<EOF\nbody\nEO\\\nF\n[[ -f x ]]\necho\n", [[5, :dbracket]]],
+  ["after a here-document whose line continues into its delimiter", "cat <<EOF\nabc\\\nEOF\n[[ not code ]]\nEOF\n[[ -f x ]]\necho\n", [[6, :dbracket]]],
+  ["after a <<- here-document whose continued line keeps its tab", "cat <<-EOF\n\tEO\\\n\tF\n[[ not code ]]\nEOF\n[[ -f x ]]\n", [[6, :dbracket]]],
+  ["after a quoted here-document whose line ends in a backslash", "cat <<'EOF'\nabc\\\nEOF\n[[ -f x ]]\necho\n", [[4, :dbracket]]],
+  ["after a here-document line that ends in an escaped backslash", "cat <<EOF\nabc\\\\\nEOF\n[[ -f x ]]\necho\n", [[4, :dbracket]]],
   ["after a multi-line quoted string", "ruby -e '\nputs 1\n'\n[[ -f x ]]\necho\n", [[4, :dbracket]]],
   ["after a line continuation", "echo a \\\n  b\n[[ -f x ]]\necho\n", [[3, :dbracket]]],
   ["after a GitHub expression", %(echo "${{ inputs.x }}"\n[[ -n "${{ env.Y }}" ]]\necho\n), [[2, :dbracket]]],
   ["after nested substitutions", %(x="$(echo "$(date)")"; [[ -n "$x" ]]\necho\n), [[1, :dbracket]]],
   ["after quotes nested in a quoted substitution", %(echo "$(echo "'")"\n[[ -f x ]]\n), [[2, :dbracket]]],
   ["after a case pattern in a quoted substitution", "echo \"$(case x in x) printf '%s' '\"';; esac)\"\n[[ a == b ]]\necho\n", [[2, :dbracket]]],
+  ["after an extglob case pattern in a quoted substitution", "echo \"$(case x in @(x|y)) printf '%s' '\"';; esac)\"\n[[ a == b ]]\necho\n", [[2, :dbracket]]],
+  ["after a quoted brace in a parameter expansion", "x=${x:-'}'}; [[ a == b ]]; echo\n", [[1, :dbracket]]],
+  ["after a quoted brace in a double-quoted parameter expansion", "x=\"${x:-'}\"'}\"; [[ a == b ]]; echo\n", [[1, :dbracket]]],
+  ["after an ANSI-C quote in a parameter expansion", "x=${x:-$'a\\'b'}; [[ a == b ]]; echo\n", [[1, :dbracket]]],
   ["after a here-document in a substitution", "x=$(cat <<'EOF'\nit's ) here\nEOF\n)\n[[ -f x ]]\necho\n", [[5, :dbracket]]],
   ["after a comment in a substitution", "x=$(echo a # it's\n)\n[[ -f x ]]\necho\n", [[3, :dbracket]]],
   ["after a here-document that its substitution ends before", "x=$(cat <<EOF)\n[[ -f x ]]\nEOF\necho\n", [[2, :dbracket]]],
@@ -156,6 +182,9 @@ end
   ["(( )) and ! with ||", "(( n > 0 )) || exit 1\n! test -e x || exit 1\n"],
   ["check redirected without a blank", "[[ a == b ]]>/dev/null || exit 1\n"],
   ["redirected checks", "[[ a == b ]] 2>&1 </dev/null || exit 1\n(( n ))>/dev/null || exit 1\n"],
+  ["redirected check in a condition", "if [[ a ]] 2>/dev/null; then :; fi\n"],
+  ["comment inside [[ ]]", "[[ a == b # comment ]]\n ]] || echo handled\n"],
+  ["$# inside [[ ]]", "[[ $# -eq 0 ]] || exit 1\n"],
   ["]] right after a parenthesis", "[[ ( a == b )]] || exit 1\n"],
   ["pipeline continued after a pipe", "! true |\n  cat || echo handled\n! false | # comment\n\n  cat || exit 1\n"],
   ["pipeline continued after a here-document", "! cat <<EOF |\nbody\nEOF\n  grep -q x || exit 1\n"],
@@ -284,7 +313,8 @@ Dir.mktmpdir("workflow-shell-checks-") do |directory|
   FAILURES << "a missing directory must exit 2" unless status.exitstatus == 2
 
   # The reversion changes code only: a guard quoted in a here-document stays,
-  # and a guard whose `||` ends its line is reverted like any other.
+  # a guard whose `||` ends its line or follows redirections is reverted like
+  # any other, and a check that ends a pipeline is left alone.
   reversions = File.join(directory, "reversions")
   Dir.mkdir(reversions)
   guards = File.join(directory, "guards.yml")
@@ -301,9 +331,12 @@ Dir.mktmpdir("workflow-shell-checks-") do |directory|
               [[ -d / ]] ||
                 { echo "::error::missing root"; exit 1; }
               (( 1 )) && echo ok
+              [[ -d / ]] >/dev/null 2>&1 || { echo "::error::redirected"; exit 1; }
+              true |
+                [[ -d / ]] || exit 1
   YAML
   reverted = revert_consumed_checks(guards, reversions)
-  FAILURES << "the guard fixture must revert its 2 checks, reverted #{reverted}" unless reverted == 2
+  FAILURES << "the guard fixture must revert its 3 checks, reverted #{reverted}" unless reverted == 3
 
   # Reverting any consumed check in the repository's workflows must fail at
   # that check; each workflow that guards release evidence has such checks.

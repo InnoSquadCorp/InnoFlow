@@ -25,14 +25,16 @@
 # a check that another command follows before `then` or `do` decides nothing.
 #
 # The scan splits the script the way bash does: quoted strings, expansions,
-# comments, here-document bodies, redirection targets, array literals, loop
-# headers and case patterns are not commands. Text inside `$( )`, `<( )`,
-# backquotes, or strings passed to `eval` or `bash -c` is not scanned. A
-# command or process substitution ends where bash 4 and later end it, past
-# the quotes, comments, here-documents and case patterns inside it. Bash 3.2
-# counts parentheses and quotes inside a substitution instead, so it misreads
-# a case pattern without its opening parenthesis, or an unmatched parenthesis
-# or quote in a here-document, there.
+# comments, here-document bodies, redirection targets, array literals, extglob
+# patterns, loop headers and case patterns are not commands, and `[[` starts a
+# check only where a command starts. A redirection alone is a command. Text
+# inside `$( )`, `<( )`, backquotes, or strings passed to `eval` or `bash -c`
+# is not scanned. A command or process substitution ends where bash 4 and
+# later end it, past the quotes, comments, here-documents and case patterns
+# inside it. Bash 3.2 counts parentheses and quotes inside a substitution
+# instead, so it misreads a case pattern without its opening parenthesis, or
+# an unmatched parenthesis or quote in a here-document, there. Quotes inside
+# `${ }` quote as Bash 3.2 reads them, also within double quotes.
 
 require "psych"
 
@@ -60,6 +62,11 @@ module WorkflowShellChecks
     CASE_TERMINATORS = [";;", ";&", ";;&"].freeze
     # Reserved words that a command follows.
     COMMAND_PREFIXES = %w[! do elif else if then time until while].freeze
+    ANSI_C_ESCAPES = {
+      "a" => "\a", "b" => "\b", "e" => "\e", "E" => "\e", "f" => "\f", "n" => "\n", "r" => "\r",
+      "t" => "\t", "v" => "\v", "\\" => "\\", "'" => "'", '"' => '"', "?" => "?",
+    }.freeze
+    HEX_ESCAPE_WIDTHS = { "x" => 2, "u" => 4, "U" => 8 }.freeze
 
     def initialize(text)
       @text = text
@@ -67,6 +74,7 @@ module WorkflowShellChecks
       @line = 1
       @heredocs = []
       @tokens = []
+      @command_start = true
     end
 
     def tokens
@@ -91,15 +99,15 @@ module WorkflowShellChecks
         advance while @index < @text.length && @text[@index] != "\n"
       elsif at?("<(") || at?(">(")
         scan_word
-      elsif (redirection = REDIRECTIONS.find { |candidate| at?(candidate) })
-        scan_redirection(redirection)
+      elsif (redirection = redirection_at)
+        scan_redirection(*redirection)
       elsif at?("((")
         skip_balanced("(", ")")
         emit(:arith, start, line)
       elsif (operator = OPERATORS.find { |candidate| at?(candidate) })
         advance(operator.length)
         emit(:op, start, line)
-      elsif at?("[[") && blank_or_end?(@index + 2)
+      elsif at?("[[") && blank_or_end?(@index + 2) && @command_start
         scan_double_bracket
       else
         scan_word
@@ -107,7 +115,25 @@ module WorkflowShellChecks
     end
 
     def emit(kind, start, line)
-      @tokens << Token.new(kind, @text[start...@index], line, start)
+      token = Token.new(kind, @text[start...@index], line, start)
+      @command_start = command_start_after?(token)
+      @tokens << token
+    end
+
+    # Whether a command, and so a `[[ ]]` check, can start after the token:
+    # after an operator or a newline, and after a word that a command can
+    # follow (`!`, `if`, `then`, `time -p`, `{` …), also where the word is
+    # not at a command start itself: `do` may follow a loop header, and
+    # `then` a `}`. After any other word, a redirection or a check, `[[` is
+    # an argument or a command name.
+    def command_start_after?(token)
+      case token.kind
+      when :op, :newline then true
+      when :word
+        COMMAND_PREFIXES.include?(token.text) || token.text == "{" ||
+          (token.text == "-p" && @tokens.last&.text == "time")
+      else false
+      end
     end
 
     def at?(string)
@@ -141,46 +167,73 @@ module WorkflowShellChecks
 
     def skip_heredoc_bodies
       until @heredocs.empty?
-        delimiter, strip_tabs = @heredocs.shift
+        delimiter, strip_tabs, quoted = @heredocs.shift
         while @index < @text.length
-          line_end = @text.index("\n", @index) || @text.length
-          body_line = @text[@index...line_end]
+          body_line = read_body_line(continued: !quoted)
           body_line = body_line.sub(/\A\t+/, "") if strip_tabs
-          advance(line_end - @index + 1)
-          break if body_line == delimiter
+          break if body_line.b == delimiter
         end
       end
     end
 
-    # A redirection becomes one token with its target, so the target is never
-    # read as a command. `<<` and `<<-` register the here-document they open.
-    def scan_redirection(operator)
+    # Reads the next line of a here-document body. When its delimiter is not
+    # quoted, a line that ends in an unescaped backslash goes on with the
+    # next one, also to make the delimiter line.
+    def read_body_line(continued:)
+      body_line = +""
+      loop do
+        line_end = @text.index("\n", @index) || @text.length
+        physical = @text[@index...line_end]
+        advance(line_end - @index + 1)
+        return body_line << physical unless continued && line_end < @text.length && physical[/\\*\z/].length.odd?
+
+        body_line << physical.chop
+      end
+    end
+
+    # The file descriptor digits and the operator of a redirection that starts
+    # here, or nil.
+    def redirection_at
+      digits_end = @index
+      digits_end += 1 while digits_end < @text.length && @text[digits_end].match?(/\d/)
+      operator = REDIRECTIONS.find { |candidate| @text[digits_end, candidate.length] == candidate }
+      operator && [@text[@index...digits_end], operator]
+    end
+
+    # A redirection becomes one token with its file descriptor and target, so
+    # neither is read as a command. `<<` and `<<-` register the here-document
+    # they open.
+    def scan_redirection(digits, operator)
       line = @line
       start = @index
-      advance(operator.length)
+      advance(digits.length + operator.length)
       advance while @index < @text.length && " \t".include?(@text[@index])
       target = read_word
-      @heredocs << [heredoc_delimiter(target), operator == "<<-"] if ["<<", "<<-"].include?(operator)
+      if ["<<", "<<-"].include?(operator)
+        delimiter, quoted = heredoc_delimiter(target)
+        @heredocs << [delimiter, operator == "<<-", quoted]
+      end
       emit(:redirection, start, line)
     end
 
-    # The line that ends a here-document: its word after quote removal.
-    # Quotes are removed, not what they quote.
+    # The line that ends a here-document, as bytes: its word after quote
+    # removal, and whether any of the word was quoted. Quotes are removed,
+    # not what they quote; a `$'…'` string decodes its escapes.
     def heredoc_delimiter(word)
-      delimiter = +""
+      delimiter = "".b
       index = 0
       while index < word.length
         character = word[index]
         if character == "\\"
-          delimiter << word[index + 1].to_s
+          delimiter << word[index + 1].to_s.b
           index += 2
-        elsif character == "'" || word[index, 2] == "$'"
-          index += character == "$" ? 2 : 1
+        elsif word[index, 2] == "$'"
+          text, index = ansi_c_string(word, index + 2)
+          delimiter << text
+        elsif character == "'"
+          index += 1
           while index < word.length && word[index] != "'"
-            if character == "$" && word[index] == "\\" && "\\'".include?(word[index + 1].to_s)
-              index += 1
-            end
-            delimiter << word[index].to_s
+            delimiter << word[index].b
             index += 1
           end
           index += 1
@@ -188,16 +241,50 @@ module WorkflowShellChecks
           index += character == "$" ? 2 : 1
           while index < word.length && word[index] != '"'
             index += 1 if word[index] == "\\" && "$`\"\\".include?(word[index + 1].to_s)
-            delimiter << word[index].to_s
+            delimiter << word[index].to_s.b
             index += 1
           end
           index += 1
         else
-          delimiter << character
+          delimiter << character.b
           index += 1
         end
       end
-      delimiter
+      [delimiter, word.match?(/['"\\]/)]
+    end
+
+    # Decodes a `$'…'` string from its first character after `$'`; returns
+    # its bytes and the index after its closing quote.
+    def ansi_c_string(word, index)
+      text = "".b
+      while index < word.length && word[index] != "'"
+        if word[index] != "\\"
+          text << word[index].b
+          index += 1
+          next
+        end
+        escape = word[index + 1].to_s
+        index += 2
+        width = HEX_ESCAPE_WIDTHS[escape]
+        digits = width && word[index, width][/\A\h+/]
+        if ANSI_C_ESCAPES.key?(escape)
+          text << ANSI_C_ESCAPES[escape]
+        elsif escape.match?(/\A[0-7]\z/)
+          octal = word[index - 1, 3][/\A[0-7]+/]
+          text << (octal.to_i(8) & 0xff).chr
+          index += octal.length - 1
+        elsif digits && (escape == "x" || digits.to_i(16) < 0x110000)
+          text << (escape == "x" ? digits.to_i(16).chr : [digits.to_i(16)].pack("U").b)
+          index += digits.length
+        elsif escape == "c" && index < word.length
+          control = word[index]
+          text << (control == "?" ? 0x7f : control.upcase.ord & 0x1f).chr
+          index += 1
+        else
+          text << "\\" << escape.b
+        end
+      end
+      [text, index + 1]
     end
 
     def scan_word
@@ -230,7 +317,7 @@ module WorkflowShellChecks
         elsif @index == start && (at?("<(") || at?(">("))
           advance
           skip_substitution
-        elsif character == "(" && @text[start...@index].match?(ASSIGNMENT_PREFIX)
+        elsif character == "(" && (@text[start...@index].match?(ASSIGNMENT_PREFIX) || extglob_open?(start))
           skip_balanced("(", ")")
         elsif METACHARACTERS.include?(character)
           break
@@ -239,6 +326,14 @@ module WorkflowShellChecks
         end
       end
       @text[start...@index]
+    end
+
+    # `@(`, `*(`, `+(`, `?(` and `!(` open an extglob pattern inside a word,
+    # except a `!` that starts a command: that negates a subshell.
+    def extglob_open?(start)
+      return false unless @index > start && "@*+?!".include?(@text[@index - 1])
+
+      !(@index - 1 == start && @text[start] == "!" && @command_start)
     end
 
     def skip_single_quoted
@@ -291,21 +386,22 @@ module WorkflowShellChecks
     end
 
     # Skips from an opening character to its match, past nested quotes and
-    # expansions. Single quotes are literal inside `${ }`.
+    # expansions. Bash 3.2 reads single quotes and `$'…'` as quotes inside
+    # `${ }` also when it stands in double quotes.
     def skip_balanced(open, close)
       depth = 0
       while @index < @text.length
         character = @text[@index]
         if character == "\\"
           advance(2)
-        elsif character == "'" && open == "("
+        elsif character == "'"
           skip_single_quoted
         elsif character == '"'
           skip_double_quoted
         elsif character == "`"
           skip_backquoted
         elsif character == "$"
-          skip_dollar(ansi_c: open == "(")
+          skip_dollar(ansi_c: true)
         else
           depth += 1 if character == open
           depth -= 1 if character == close
@@ -324,14 +420,16 @@ module WorkflowShellChecks
     def skip_substitution
       outer_tokens = @tokens
       outer_heredocs = @heredocs
+      outer_command_start = @command_start
       @tokens = []
       @heredocs = []
+      @command_start = true
       advance
       depth = 0
       cases = []
-      command_start = true
       while @index < @text.length
         count = @tokens.length
+        command_start = @command_start
         read_token
         next if @tokens.length == count
 
@@ -349,7 +447,6 @@ module WorkflowShellChecks
           elsif CASE_TERMINATORS.include?(token.text) && cases.last == :body
             cases[-1] = :pattern
           end
-          command_start = true
         when :word
           if cases.last == :subject
             cases[-1] = :pattern if token.text == "in"
@@ -360,20 +457,16 @@ module WorkflowShellChecks
           elsif command_start && token.text == "esac" && cases.last == :body
             cases.pop
           end
-          command_start = token.text == "{" || (command_start && COMMAND_PREFIXES.include?(token.text))
-        when :newline
-          command_start = true
-        else
-          command_start = false
         end
       end
     ensure
       @tokens = outer_tokens
       @heredocs = outer_heredocs
+      @command_start = outer_command_start
     end
 
-    # `[[ … ]]` ends at a `]]` word. `&&`, `||`, `<`, `>` and parentheses
-    # inside it are part of the expression.
+    # `[[ … ]]` ends at a `]]` word. `&&`, `||`, `<`, `>`, parentheses and
+    # comments inside it are part of the expression.
     def scan_double_bracket
       line = @line
       start = @index
@@ -394,6 +487,8 @@ module WorkflowShellChecks
           skip_backquoted
         elsif character == "$"
           skip_dollar(ansi_c: true)
+        elsif character == "#" && METACHARACTERS.include?(@text[@index - 1])
+          advance while @index < @text.length && @text[@index] != "\n"
         else
           advance
         end
@@ -453,6 +548,7 @@ module WorkflowShellChecks
           case token.kind
           when :op then operator(token)
           when :dbracket, :arith then check_command(token)
+          when :redirection then redirection(token)
           when :word then word(token, after_compound)
           end
         end
@@ -604,6 +700,15 @@ module WorkflowShellChecks
       @command_position = false
     end
 
+    # A redirection where a command starts begins a simple command, which
+    # may be the redirection alone. No reserved word follows it.
+    def redirection(token)
+      return unless @command_position && %i[body condition].include?(frame.part)
+
+      start_pipeline(token.line, :simple)
+      @command_position = false
+    end
+
     def word(token, after_compound)
       case frame.part
       when :subject
@@ -621,13 +726,22 @@ module WorkflowShellChecks
       when "!"
         start_pipeline(token.line, nil)
         frame.pipeline.negated = true
-      when "time" then start_pipeline(token.line, nil)
+      when "time"
+        start_pipeline(token.line, nil)
+        # `time -p` times the command after its option.
+        @index += 1 if @tokens[@index + 1]&.kind == :word && @tokens[@index + 1].text == "-p"
       when "if" then open_frame(:if, :condition, token.line)
       when "while", "until" then open_frame(:loop, :condition, token.line)
       when "for", "select"
-        # Words up to `do` are a loop header, not commands.
+        # Words up to `do` are a loop header, not commands. `do` may follow
+        # the name or the arithmetic header at once.
         open_frame(:loop, :body, token.line)
         @command_position = false
+        header, after = @tokens[@index + 1, 2]
+        if %i[word arith].include?(header&.kind) && after&.kind == :word && after.text == "do"
+          @index += 2
+          @command_position = true
+        end
       when "case"
         open_frame(:case, :subject, token.line)
         @command_position = false
