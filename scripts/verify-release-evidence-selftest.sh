@@ -458,10 +458,25 @@ set -e
   { echo "Closed standard error lost the FAIL attempt" >&2; exit 1; }
 [[ ! -e "$evidence/closed-stderr.receipt" ]] ||
   { echo "Failed evidence command received a receipt" >&2; exit 1; }
+# The reader closes its end and says so before the recorder starts, so the
+# recorder never finds a reader, however the two sides are scheduled.
+unread_stderr_closed="$fixture_root/unread-stderr.closed"
 set +e
-record failing-output unread-stderr.log unread-stderr.receipt -- sh -c 'echo failing output; exit 7' 2>&1 >/dev/null | true
+{
+  waited=0
+  until [[ -e "$unread_stderr_closed" || $waited -ge 600 ]]; do
+    sleep 0.05
+    waited=$((waited + 1))
+  done
+  record failing-output unread-stderr.log unread-stderr.receipt -- sh -c 'echo failing output; exit 7'
+} 2>&1 >/dev/null | {
+  exec <&-
+  : >"$unread_stderr_closed"
+}
 unread_stderr_exit="${PIPESTATUS[0]}"
 set -e
+[[ -e "$unread_stderr_closed" ]] ||
+  { echo "The reader of standard error did not close it" >&2; exit 1; }
 [[ $unread_stderr_exit -eq 7 ]] ||
   { echo "Unread standard error changed the exit status to $unread_stderr_exit" >&2; exit 1; }
 [[ "$(attempts_with_status FAIL)" -eq $((recorded_failures + 2)) ]] ||

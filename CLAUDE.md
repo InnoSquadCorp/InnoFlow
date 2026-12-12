@@ -656,11 +656,16 @@ Rules:
 - Mermaid and DOT exports must stay deterministic for documentation diffs:
   phases sort by `String(reflecting:)`, then `String(describing:)`, then the
   bytes of the two; phases that share both descriptions by the phases they
-  come from and lead to, and phases that the transitions cannot tell apart
-  either by the numbering whose edges sort first. Finding that numbering
-  stops after a fixed amount of work (`DiagramNumbering.workLimit`): only
-  past it, which takes more than a dozen phases sharing both descriptions,
-  can the order of those phases follow hash order.
+  come from and lead to; and phases that the transitions cannot tell apart
+  either group by group (a group being the ones that transitions among them
+  connect), each group by the numbering whose edges sort first. Numbering
+  the phases that share both descriptions stops after a fixed amount of
+  work (`DiagramNumbering.workLimit`), counted in those phases and the
+  transitions at them, not in the rest of the graph. While no transition
+  leads from one of those phases to another, the work grows only in
+  proportion to them; where transitions connect many of them (a ring of a
+  hundred, a chain of a thousand) it can run out, and their order can then
+  follow hash order.
 - Generated action path members strip one leading underscore, so `_loadedCasePath` becomes `loadedCasePath`.
 
 ## Testing
@@ -889,4 +894,4 @@ Scheduled runs recheck their exact cancellation context before reserving capacit
 
 ### Testing diagnostics and reproducible lifetimes
 
-A scenario or explorer clock step waits for its sleeper threshold within the store's `effectTimeout` only; an unmet threshold is a reported failure (scenario) or a `.configuration` failure (explorer), never a completed step or a reducer reproduction. A failure that no user call site led to — a scenario step without call-site parameters that runs before any assertion on its store — is attributed to the running Swift Testing test, never to framework code. Canonical Testing assertions carry fileID, filePath, line and column through asynchronous and scoped paths. Explicit legacy file: calls remain supported without default-call ambiguity. Active Swift Testing records a source-located Issue; XCTest uses XCTFail at filePath/line because XCTest exposes no column parameter. Public FlowScope construction is lexical via withFlowScope only. Scenario advance requires onceSleepersReach explicitly. Dispatch effectLedger is testing-only, bounded, typed, and closes after physical completion; it never changes reducer/runtime semantics.
+A scenario or explorer clock step waits for its sleeper threshold within the store's `effectTimeout` only; an unmet threshold is a reported failure (scenario) or a `.configuration` failure (explorer), never a completed step or a reducer reproduction. A failure that no user call site led to — a scenario step without call-site parameters that runs before any assertion on its store — is attributed to the running Swift Testing test, never to framework code. Every generated step therefore reports at one place, so an exploration recognizes a reproduction by the failure's kind and signature and by the kind of step (send, receive or finish) the failure is attributed to, or by the reported place for a failure reported elsewhere, such as an invariant's declaration (`ExplorationFailureOriginTests`). Canonical Testing assertions carry fileID, filePath, line and column through asynchronous and scoped paths. Explicit legacy file: calls remain supported without default-call ambiguity. Active Swift Testing records a source-located Issue; XCTest uses XCTFail at filePath/line because XCTest exposes no column parameter. Public FlowScope construction is lexical via withFlowScope only. Scenario advance requires onceSleepersReach explicitly. Dispatch effectLedger is testing-only, bounded, typed, and closes after physical completion; it never changes reducer/runtime semantics.

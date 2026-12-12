@@ -170,7 +170,9 @@ fi
 interrupted() {
   local signal="$1" code="$2"
   trap - INT TERM HUP
-  record_attempt INTERRUPTED "$code" "{\"signal\":\"$signal\"}" || echo "Failed to preserve INTERRUPTED attempt $attempt_id" >&2
+  ignore_unread_diagnostics
+  record_attempt INTERRUPTED "$code" "{\"signal\":\"$signal\"}" ||
+    echo "Failed to preserve INTERRUPTED attempt $attempt_id" >&2 || true
   exit "$code"
 }
 # The command's output reaches only the artifact, which a reader sees only in a

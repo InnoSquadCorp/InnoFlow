@@ -345,9 +345,10 @@ whose command exits with a failure also prints the end of that command's
 output in the job log, at most 40 lines of at most 500 bytes each, with
 workflow commands stopped meanwhile; the attempt's `output.log` keeps all of
 it. A check that fails later, at receipt validation or the manifest update,
-prints the validator's message instead. The failed attempt is recorded before
-anything is printed, and printing is best effort: a closed or unread standard
-error changes neither the record nor the exit status. A runtime check deletes a simulator that fails
+prints the validator's message instead. When the command itself fails, the
+attempt is recorded before the end of its output is printed, and that printing
+is best effort: a closed or unread standard error changes neither the record
+nor the exit status. A runtime check deletes a simulator that fails
 `simctl boot` or `simctl bootstatus -b` and creates the next one from the next
 reviewed device type, wrapping around, for at most three boots. It never changes
 the runtime or its OS version. The runner
