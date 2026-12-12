@@ -33,11 +33,11 @@
     "Tests/InnoFlowCoreTests/PhaseMapDiagnosticsAdaptersTests.swift": "01f4e6798002315c41df222ae7b1e8892b1b135576866118a563d5b11e5b9c7d",
     "Tests/InnoFlowCoreTests/PhaseMapPerfTests.swift": "4a1c83ac301ed4c55e8748c3be8eb4fedc6531c72a4d99cf9e1c325abf3e223d",
     "Tests/InnoFlowCoreTests/PhaseValidationReducerDiagnosticsTests.swift": "6f81c43cd73c73a6b51bb1b3f7489d41d5b51c78e8b66b2ff106a1014fd7c339",
-    "Tests/InnoFlowCoreTests/ProjectionLifetimeConsistencyTests.swift": "7268a6d71beca0aeb9f93cec47ea523ccd4401086e4d5b7b92ebdaae45925541",
+    "Tests/InnoFlowCoreTests/ProjectionLifetimeConsistencyTests.swift": "814b877a60d3734ebcd12e6beec5378cf648509e831bc4d92fb39f842abad504",
     "Tests/InnoFlowCoreTests/ProjectionObserverRegistryPerfTests.swift": "5d5b8d4d67266c0e06bd76eb86522ededa022e361a2887441bc36242a9b69faa",
     "Tests/InnoFlowCoreTests/ProjectionRegistrationBoundaryTests.swift": "af0de33dc011a489094e0ea59bfbb642fda8d0501a66840deb74d03e75841b73",
     "Tests/InnoFlowCoreTests/ProjectionReleaseEvaluationTests.swift": "b604ee48f3f0f776910b94fa809fc3235cbfee904608fb54f6e2ac9a58e94b2d",
-    "Tests/InnoFlowCoreTests/ProjectionReleaseScalingTests.swift": "f2824201b30660b6c985e6feee59b3a34a3084a689c524fd8f367fd53ffa6bd8",
+    "Tests/InnoFlowCoreTests/ProjectionReleaseScalingTests.swift": "73da7cad57f25b4aa549f5ecfe6a74819091023854074e29e2f5d89b0b414989",
     "Tests/InnoFlowCoreTests/ProjectionRetentionTests.swift": "8be09c09c0a3d232607c1503a481759fad52533f8830ee09803bd9d25638d47b",
     "Tests/InnoFlowCoreTests/ReducerCancellationAcceptanceTests.swift": "5242a0b1f807d1b1f55db03298d7ea155979979e8977b6a15fbe87e041d22b21",
     "Tests/InnoFlowCoreTests/ReducerCompositionPerfTests.swift": "24efa0ec44f6b760bd382fe71d4df54107d2294271431107f85e2ea25d2e1abb",
@@ -1502,7 +1502,16 @@
       "displayName": "Releasing selections that share one dependency costs time linear in their number",
       "file": "Tests/InnoFlowCoreTests/ProjectionReleaseScalingTests.swift",
       "identifier": "ProjectionReleaseScalingTests/releasingSelectionsOfOneDependencyIsLinear()",
-      "line": 34,
+      "line": 209,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Removing observers that share one dependency costs time linear in their number\")",
+      "conditionalContexts": [],
+      "displayName": "Removing observers that share one dependency costs time linear in their number",
+      "file": "Tests/InnoFlowCoreTests/ProjectionReleaseScalingTests.swift",
+      "identifier": "ProjectionReleaseScalingTests/removingObserversOfOneDependencyIsLinear()",
+      "line": 220,
       "target": "InnoFlowCoreTests"
     },
     {
