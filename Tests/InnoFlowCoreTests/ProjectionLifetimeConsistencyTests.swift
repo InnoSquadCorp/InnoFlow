@@ -325,7 +325,7 @@ struct ProjectionLifetimeConsistencyTests {
     #expect(notificationCount.withLock { $0 } == 1)
   }
 
-  // The release cost of many selections is a wall-clock measurement, so it
+  // The release cost of many selections is a time measurement, so it
   // lives in the host-only `ProjectionReleaseScalingTests`: this suite runs on
   // every platform runtime and holds deterministic assertions only.
 
