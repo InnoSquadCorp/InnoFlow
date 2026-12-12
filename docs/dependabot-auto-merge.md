@@ -91,7 +91,11 @@ Every other API answer, including a 403 without those marks, an untrusted TLS
 certificate and every proof failure still reject at once. The coordinator scripts
 report a broken API reply as a connection error, so one PR's transport failure
 never stops the others. They reject a rate-limit reply without waiting, and
-print the reply's rate-limit headers and message with the rejection.
+print the reply's rate-limit headers and message with the rejection. A GET that
+GitHub answers with 500, 502, 503 or 504 is sent again after 5 and then 15
+seconds, at most four times in one run of a script. No other request is sent
+again: a mutation's outcome must be read back first, and GraphQL, queries
+included, travels as POST.
 
 Hosted macOS arm64 capacity shortages cancel queued validation jobs before any
 step runs, with GitHub's annotation "The job was not acquired by Runner of type
@@ -269,6 +273,11 @@ can change that job's decision.
   CI run can give them work.
 - `bot-ready` keeps every CI and Ready notification, including the one that
   cancels a bot's request when its CI is rerun.
+
+A GitHub server failure costs one run of a coordinator, Ready or rerun script at
+most four more requests: the shared client sends only a failed GET again, at
+most twice per request. One such 502 kept PR 99 blocked for six hours on
+2026-12-07.
 
 The hourly schedule, main pushes and manual dispatch still run every job for
 every open PR. A plan rejection of a human PR (an obsolete reporter definition,

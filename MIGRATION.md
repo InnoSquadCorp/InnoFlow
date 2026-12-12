@@ -72,9 +72,12 @@ What to check:
   (`\.sections[2].rows`).
 - Selecting on a `ScopedStore` whose collection element was removed, or whose
   parent store was released, returns a selection that is not alive:
-  `optionalValue` is `nil` and `requireAlive()` traps. In 6.0.x the same call
-  site returned the cached, deactivated handle, and creating a closure-based
-  selection or the first key-path selection there trapped in debug builds.
+  `optionalValue` is `nil` and `requireAlive()` traps. A key-path selection,
+  or one with an `id:`, is its cached, deactivated handle while that handle
+  still exists, and a new selection otherwise. In 6.0.x a key-path selection
+  at the same call site returned the cached, deactivated handle even when
+  nothing else held it, and creating a closure-based selection or the first
+  key-path selection there trapped in debug builds.
 
 Closure-based selections — `select(dependingOn:)`, `select(dependingOnAll:)`
 and `select { … }`, with or without `id:` — keep the 6.0.x behavior: the owner
@@ -439,9 +442,11 @@ call-site parameters, so the failure is reported at the store's most recent
 assertion call site, or at the running Swift Testing test when no assertion
 precedes the step.
 
-A clock wait deadline (`waitTimeout:` or `timeout:`) and a `TestStore`
-`effectTimeout:` above one day are clamped to one day. In 6.0.x an extreme
-`TestStore` deadline such as `.seconds(Int64.max)` trapped at its first wait.
+A clock wait deadline (`waitTimeout:` or `timeout:`), a `TestStore`
+`effectTimeout:` and the `timeout:` of a `receive`, `receiveOutput`, `finish`
+or `TestStoreDispatch.finish(timeout:)` call above one day are clamped to one
+day. In 6.0.x an extreme `TestStore` deadline such as `.seconds(Int64.max)`
+trapped at its first wait.
 
 ### TestStore phase helpers
 

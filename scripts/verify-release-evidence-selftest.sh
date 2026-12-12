@@ -44,6 +44,7 @@ cat >"$policy" <<'JSON'
     {"id":"voiceover","stage":"local-preflight","requirement":"required","profile":"manual","environment":{"assistiveTechnology":"VoiceOver"}},
     {"id":"mutator","stage":"local-preflight","requirement":"optional","profile":"command","allowedCommand":"sh -c","component":"fixture","commandContract":{"executable":"sh","exactArguments":["-c","printf mutation >> source.txt"]}},
     {"id":"interruptor","stage":"local-preflight","requirement":"optional","profile":"command","allowedCommand":"sh -c","component":"fixture","commandContract":{"executable":"sh","exactArguments":["-c","kill -TERM \"$PPID\"; sleep 1"]}},
+    {"id":"silent-failure","stage":"local-preflight","requirement":"optional","profile":"static","allowedCommand":"false","component":"fixture","commandContract":{"executable":"false","exactArguments":[]}},
     {"id":"remote","stage":"pre-publication","requirement":"required","profile":"command","allowedCommand":"printf","component":"fixture","commandContract":{"executable":"printf"},"trustedProducerRequired":true}
   ],
   "matrices":[]
@@ -420,6 +421,25 @@ printf 'preexisting mutation\n' >>"$repository/source.txt"
 expect_failure "candidate mutation before execution" record static-empty before-mutation.log before-mutation.receipt -- true
 [[ ! -e "$evidence/before-mutation.log" ]] || { echo "Command ran for stale candidate" >&2; exit 1; }
 git -C "$repository" checkout -q -- source.txt
+# A failed command names its cause to the caller: the end of its output, with
+# workflow commands stopped meanwhile, or that it printed nothing.
+if record core failed-core.log failed-core.receipt -- printf 'core output %d\n' 1 bad >/dev/null 2>"$fixture_root/failed-core.err"; then
+  echo "Failed evidence command was accepted" >&2
+  exit 1
+fi
+grep -qx 'Evidence command exited with status 1; the end of failed-core.log (at most 40 lines of at most 500 bytes each):' \
+  "$fixture_root/failed-core.err"
+grep -q 'invalid number' "$fixture_root/failed-core.err"
+grep -qx 'core output 1' "$fixture_root/failed-core.err"
+token="$(sed -n 's/^::stop-commands::\([0-9a-f]\{32\}\)$/\1/p' "$fixture_root/failed-core.err")"
+[[ -n "$token" && "$(tail -n 1 "$fixture_root/failed-core.err")" == "::$token::" ]] ||
+  { echo "Failure tail did not resume workflow commands at its end" >&2; exit 1; }
+if record silent-failure silent-failure.log silent-failure.receipt -- false >/dev/null 2>"$fixture_root/silent-failure.err"; then
+  echo "Failed silent evidence command was accepted" >&2
+  exit 1
+fi
+[[ "$(cat "$fixture_root/silent-failure.err")" == 'Evidence command exited with status 1 without output' ]] ||
+  { echo "Silent evidence command failure was not named" >&2; exit 1; }
 
 remote_row="$(record remote remote.log remote.receipt --producer-json "$producer_json" -- printf 'PASS\n')"
 write_manifest "$all_local

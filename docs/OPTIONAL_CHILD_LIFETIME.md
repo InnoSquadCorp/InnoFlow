@@ -6,12 +6,20 @@ Supply a Hashable and Sendable child instance identity. Its projection must be p
 
 The shared host boundary resolves all reduction lifetime metadata before interpreting any effect. Removal/replacement invalidates old owners before same-action output or subsequent queued-action admission. Outstanding events retain their captured owner; they cannot be reassigned to a reopened child. Cancellation requests do not pretend uncooperative work has physically returned.
 
-Ownership is transparent to scheduling: a bare child send is drained before
-Store.send returns, and a bare output is delivered synchronously. Emission and
+Ownership is transparent to scheduling: a bare child send is drained with the
+action that returned it, as a root `.send` is (before Store.send returns,
+unless that send was made during another action's drain), and a bare output is
+delivered synchronously. Emission and
 queue-drop/output-suppression observations remain visible during reentrant
 closure or replacement. Explicit merge/concatenate/run effects keep their normal
-asynchronous boundary. TestStore still requires explicit receives in exhaustive
-mode; its dispatch handle stays unfinished while that action is unverified.
+asynchronous boundary. The wrapper combines the child's effect with the effect
+the parent returns for the same action as `CombineReducers` combines its
+reducers' effects: when both return work, they form a merge, which keeps that
+boundary, so the child's bare send or output is delivered after Store.send
+returns, as it is under `IfLet` in `CombineReducers`. A child effect stays
+bare only while the parent returns `.none`. TestStore still requires explicit
+receives in exhaustive mode; its dispatch handle stays unfinished while that
+action is unverified.
 
 Composition location, enclosing owner, Store and instance generation isolate ownership. Collection locations include the collection state key path and element ID, so a row reducer reused by ForEachReducer or ForEachIdentifiedReducer has separate child lifetimes for every element. After complete reduction, the host reprojects active slots from final state: parent removal or replacement of a row closes its old child even when that row receives no action. Reordering rows preserves their owners. Reusing a removed row ID cannot revive a retired owner. Equal raw cancellation/scheduler IDs in sibling children do not share lanes. A raw ID cancellation outside a child cannot accidentally cancel its namespaced work. Parent effects returned outside the child wrapper retain the root dispatch without inheriting child ownership. Closing an outer child closes nested owners while preserving unrelated parents and siblings.
 

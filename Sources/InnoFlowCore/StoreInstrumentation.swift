@@ -40,10 +40,15 @@ public enum ActionDropReason: Sendable, Equatable {
   case cancellationBoundary
   case inactiveToken
   case throttledOrDebouncedCancellation
-  /// An `IfLet`/`IfCaseLet` composition received a child action while the
-  /// child's state was unavailable. Surfaced even in release builds (where
-  /// `assertOnly`/`ignore` would otherwise drop silently) so dashboards can
-  /// observe parent-child desynchronization.
+  /// An `IfLet`/`IfCaseLet` composition with the default `.assertOnly`
+  /// policy received a child action while the child's state was unavailable.
+  /// Reported in release builds, where `.assertOnly` does not assert, so
+  /// dashboards can observe parent-child desynchronization. `.ignore` drops
+  /// the action without this report and `.crash` traps. `ForEachReducer`,
+  /// `ForEachIdentifiedReducer` and `optionalChild` never report it: the
+  /// collection reducers ignore an action for an element that is gone, and
+  /// `optionalChild` passes the action only to its parent while the child is
+  /// absent.
   case missingChildState
 }
 

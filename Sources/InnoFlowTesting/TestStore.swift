@@ -144,7 +144,7 @@ public final class TestStore<R: Reducer> where R.State: Equatable {
     // A deadline is a failure backstop; one far beyond a day cannot be
     // represented by every wait that sleeps on it, so it is clamped like
     // `INNOFLOW_TESTSTORE_EFFECT_TIMEOUT`.
-    self.effectTimeout = min(effectTimeout, TestStoreDefaults.maximumEffectTimeout)
+    self.effectTimeout = TestStoreDefaults.bounded(effectTimeout)
     self.diffLineLimit = resolveDiffLineLimit(
       explicit: diffLineLimit,
       environment: ProcessInfo.processInfo.environment
@@ -206,6 +206,12 @@ public final class TestStore<R: Reducer> where R.State: Equatable {
         warningReporter(diagnostic.message, diagnostic.location)
       }
     }
+  }
+
+  /// The deadline of one call: the timeout it was given, clamped to one day
+  /// like the store's own, or the store's effect timeout.
+  package func effectiveTimeout(_ timeout: Duration?) -> Duration {
+    timeout.map(TestStoreDefaults.bounded) ?? effectTimeout
   }
 
   // MARK: - Sequence Boundaries

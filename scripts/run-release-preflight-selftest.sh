@@ -28,6 +28,11 @@ cat >"$repo/scripts/principle-gates.sh" <<'SH'
 set -euo pipefail
 [[ "${1:-}" == "--static" ]] || exit 64
 if [[ "${INNOFLOW_FIXTURE_FAIL:-0}" == "1" ]]; then
+  for ((line = 1; line <= 60; line += 1)); do printf 'fixture output %02d\n' "$line"; done
+  printf 'fixture long line %0600d\n' 0
+  # Byte 500 starts a two-byte character, so the width bound cuts it in half.
+  printf 'fixture split line %0480d\303\251 after the cut\n' 0
+  echo '::error::fixture workflow command'
   echo 'intentional fixture failure'
   exit 7
 fi
@@ -38,6 +43,15 @@ fi
 echo 'fixture static gate passed'
 SH
 chmod +x "$repo/scripts/principle-gates.sh"
+# Names the simulator the runner chose and stops before any build or test.
+cat >"$repo/scripts/run-focused-platform-runtime-tests.sh" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "${1:-}" == "--destination" ]] || exit 64
+echo "fixture focused runtime destination=$2"
+exit 9
+SH
+chmod +x "$repo/scripts/run-focused-platform-runtime-tests.sh"
 cat >"$repo/docs/contracts/release-evidence-policy.json" <<'JSON'
 {
   "schema": "inno-flow-release-evidence-policy-v3",
@@ -164,11 +178,40 @@ scripts/run-release-preflight.sh resume --evidence-root "$evidence" --check-id s
 [[ "$(wc -l <"$evidence/attempts.tsv")" -eq 2 ]] ||
   { echo "Expected 2 attempts.tsv lines after execute and reuse, got:" >&2; cat "$evidence/attempts.tsv" >&2; exit 1; }
 
-if INNOFLOW_FIXTURE_FAIL=1 scripts/run-release-preflight.sh execute --evidence-root "$evidence" --check-id static-principle >"$fixture_root/failure.log" 2>&1; then
+# In the C locale Ruby reads the recorder's lines as US-ASCII; the runner still
+# has to read them as UTF-8.
+if LC_ALL=C LANG=C INNOFLOW_FIXTURE_FAIL=1 scripts/run-release-preflight.sh execute --evidence-root "$evidence" \
+  --check-id static-principle >"$fixture_root/failure.log" 2>&1; then
   echo "Failed gate was accepted" >&2
   exit 1
 fi
-grep -q 'static-principle failed' "$fixture_root/failure.log"
+grep -q 'static-principle failed (attempt static-principle-[0-9a-f]*); see runs/' "$fixture_root/failure.log"
+# The job log names the cause: the end of the output, bounded in lines and
+# width, with workflow commands stopped behind a fresh token until it ends.
+grep -q 'exited with status 7; the end of runs/static-principle-[0-9a-f]*/output.log (at most 40 lines of at most 500 bytes each):$' \
+  "$fixture_root/failure.log"
+grep -qx 'intentional fixture failure' "$fixture_root/failure.log"
+grep -qx 'fixture output 25' "$fixture_root/failure.log"
+if grep -q 'fixture output 24' "$fixture_root/failure.log"; then
+  echo "Failure tail exceeded its line bound" >&2
+  exit 1
+fi
+long_line="$(grep '^fixture long line ' "$fixture_root/failure.log")"
+# Bash 3.2, the /bin/bash of macOS runners, does not stop at a failed [[ ]]
+# under set -e: a [[ ]] check has to exit on its own.
+[[ ${#long_line} -eq 500 && "$long_line" == 'fixture long line 000'* ]] ||
+  { echo "Failure tail line is not cut at 500 bytes: ${#long_line}" >&2; exit 1; }
+# The runner passes on a character cut at that bound as U+FFFD instead of
+# failing on the invalid byte.
+LC_ALL=C grep -qxF "$(printf 'fixture split line %0480d\357\277\275' 0)" "$fixture_root/failure.log" ||
+  { echo "A character cut at the width bound did not reach the log as U+FFFD" >&2; exit 1; }
+ruby -e '
+  lines = File.readlines(ARGV.fetch(0), chomp: true)
+  stop = lines.index { |line| line.match?(/\A::stop-commands::[0-9a-f]{32}\z/) } or abort "missing stop-commands"
+  resume = lines.index("::#{lines[stop].delete_prefix("::stop-commands::")}::") or abort "missing resume token"
+  command = lines.index("::error::fixture workflow command") or abort "missing fixture workflow command"
+  abort "workflow command outside the stopped lines" unless stop < command && command < resume
+' "$fixture_root/failure.log"
 scripts/run-release-preflight.sh resume --evidence-root "$evidence" --check-id static-principle |
   grep -q 'PASS static-principle'
 scripts/run-release-preflight.sh report --evidence-root "$evidence" --check-id static-principle |
@@ -189,34 +232,108 @@ case "${1:-}" in
     ;;
   create)
     case "${3:-}" in
-      *Apple-Vision-Pro-4K) printf '%s\n' 'AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA' ;;
+      *Apple-Vision-Pro-4K)
+        [[ -z "${INNOFLOW_FIXTURE_UNCREATABLE_4K:-}" ]] || { echo 'incompatible device type' >&2; exit 65; }
+        printf '%s\n' 'AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA'
+        ;;
       *Apple-Vision-Pro) printf '%s\n' 'BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB' ;;
       *) exit 65 ;;
     esac
     ;;
   boot)
-    [[ "${2:-}" == 'BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB' ]] || { echo 'incompatible 4K device' >&2; exit 65; }
+    # With INNOFLOW_FIXTURE_BOOTSTATUS_FAILURES set, every boot command succeeds.
+    [[ "${2:-}" == 'BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB' || -n "${INNOFLOW_FIXTURE_BOOTSTATUS_FAILURES:-}" ]] ||
+      { echo 'incompatible 4K device' >&2; exit 65; }
     ;;
   bootstatus)
-    echo 'stop after testing fallback selection' >&2
-    exit 65
+    # A boot that simctl accepted fails afterwards, as in job 145973536228:
+    # every wait, or the first INNOFLOW_FIXTURE_BOOTSTATUS_FAILURES waits.
+    waits="$(grep -c '^bootstatus ' "$INNOFLOW_RUNTIME_CALLS")"
+    if [[ -z "${INNOFLOW_FIXTURE_BOOTSTATUS_FAILURES:-}" || "$waits" -le "$INNOFLOW_FIXTURE_BOOTSTATUS_FAILURES" ]]; then
+      printf 'Device boot failed\nfixture runtime profile not found\n' >&2
+      exit 65
+    fi
     ;;
   shutdown|delete) ;;
   *) exit 64 ;;
 esac
 SH
 chmod +x "$fixture_root/runtimebin/xcrun"
-if INNOFLOW_RUNTIME_CALLS="$fixture_root/runtime-calls" PATH="$fixture_root/runtimebin:$PATH" \
+# Record the pauses between boots instead of waiting for them.
+cat >"$fixture_root/record-sleep.rb" <<'RUBY'
+module Kernel
+  def sleep(seconds = nil)
+    File.open(ENV.fetch("INNOFLOW_FIXTURE_SLEEPS"), "a") { |file| file.puts(seconds.inspect) }
+    seconds.to_i
+  end
+end
+RUBY
+# simctl calls with each created device's type in place of its name and runtime.
+simctl_calls() {
+  awk '$1 == "create" { print $1, $3; next } { print }' "$1"
+}
+four_k='create com.apple.CoreSimulator.SimDeviceType.Apple-Vision-Pro-4K'
+vision_pro='create com.apple.CoreSimulator.SimDeviceType.Apple-Vision-Pro'
+device_a='AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA'
+device_b='BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB'
+listed='list runtimes -j'
+if INNOFLOW_RUNTIME_CALLS="$fixture_root/runtime-calls" INNOFLOW_FIXTURE_SLEEPS="$fixture_root/runtime-sleeps" \
+  RUBYOPT="-r$fixture_root/record-sleep.rb${RUBYOPT:+ $RUBYOPT}" PATH="$fixture_root/runtimebin:$PATH" \
   scripts/run-release-preflight.sh execute --evidence-root "$fixture_root/runtime-evidence" \
     --check-id runtime-visionos-2.5 >"$fixture_root/runtime.log" 2>&1; then
   echo "Stopped fixture runtime was accepted" >&2
   exit 1
 fi
-grep -q 'simctl bootstatus BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB -b failed' "$fixture_root/runtime.log"
-grep -q 'delete AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA' "$fixture_root/runtime-calls"
-grep -q 'delete BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB' "$fixture_root/runtime-calls"
+# A failed bootstatus deletes that simulator and boots the next device type,
+# wrapping around, until three boots have failed.
+grep -q 'No simulator booted for runtime-visionos-2.5 after 3 of at most 3 boots: ' "$fixture_root/runtime.log"
+grep -q 'Apple-Vision-Pro: bootstatus failed: Device boot failed' "$fixture_root/runtime.log"
+diff <(simctl_calls "$fixture_root/runtime-calls") <(printf '%s\n' "$listed" "$listed" \
+  "$four_k" "boot $device_a" "shutdown $device_a" "delete $device_a" \
+  "$vision_pro" "boot $device_b" "bootstatus $device_b -b" "shutdown $device_b" "delete $device_b" \
+  "$four_k" "boot $device_a" "shutdown $device_a" "delete $device_a")
+[[ "$(cat "$fixture_root/runtime-sleeps")" == $'10\n10' ]] || { echo "Boots did not pause twice for 10s" >&2; exit 1; }
 [[ ! -f "$fixture_root/runtime-evidence/attempts.tsv" ]] ||
   { echo "Stopped fixture runtime recorded an attempt" >&2; exit 1; }
+
+# A type simctl cannot create is not tried again. The remaining type gets every
+# boot, as the only reviewed type of tvOS, iOS and watchOS does.
+if INNOFLOW_RUNTIME_CALLS="$fixture_root/runtime-single-calls" INNOFLOW_FIXTURE_SLEEPS="$fixture_root/runtime-single-sleeps" \
+  INNOFLOW_FIXTURE_UNCREATABLE_4K=1 \
+  RUBYOPT="-r$fixture_root/record-sleep.rb${RUBYOPT:+ $RUBYOPT}" PATH="$fixture_root/runtimebin:$PATH" \
+  scripts/run-release-preflight.sh execute --evidence-root "$fixture_root/runtime-single-evidence" \
+    --check-id runtime-visionos-2.5 >"$fixture_root/runtime-single.log" 2>&1; then
+  echo "Unbootable fixture runtime was accepted" >&2
+  exit 1
+fi
+grep -q 'No simulator booted for runtime-visionos-2.5 after 3 of at most 3 boots: com.apple.CoreSimulator.SimDeviceType.Apple-Vision-Pro-4K: create failed: incompatible device type; ' \
+  "$fixture_root/runtime-single.log"
+diff <(simctl_calls "$fixture_root/runtime-single-calls") <(printf '%s\n' "$listed" "$listed" "$four_k" \
+  "$vision_pro" "boot $device_b" "bootstatus $device_b -b" "shutdown $device_b" "delete $device_b" \
+  "$vision_pro" "boot $device_b" "bootstatus $device_b -b" "shutdown $device_b" "delete $device_b" \
+  "$vision_pro" "boot $device_b" "bootstatus $device_b -b" "shutdown $device_b" "delete $device_b")
+[[ "$(cat "$fixture_root/runtime-single-sleeps")" == $'10\n10' ]] ||
+  { echo "Boots of the remaining type did not pause twice for 10s" >&2; exit 1; }
+[[ ! -f "$fixture_root/runtime-single-evidence/attempts.tsv" ]] ||
+  { echo "Unbootable runtime recorded an attempt" >&2; exit 1; }
+
+# After one failed bootstatus, the next simulator boots and the check runs on it.
+if INNOFLOW_RUNTIME_CALLS="$fixture_root/runtime-retry-calls" INNOFLOW_FIXTURE_SLEEPS="$fixture_root/runtime-retry-sleeps" \
+  INNOFLOW_FIXTURE_BOOTSTATUS_FAILURES=1 \
+  RUBYOPT="-r$fixture_root/record-sleep.rb${RUBYOPT:+ $RUBYOPT}" PATH="$fixture_root/runtimebin:$PATH" \
+  scripts/run-release-preflight.sh execute --evidence-root "$fixture_root/runtime-retry-evidence" \
+    --check-id runtime-visionos-2.5 >"$fixture_root/runtime-retry.log" 2>&1; then
+  echo "Failed fixture runtime command was accepted" >&2
+  exit 1
+fi
+grep -q 'simulator boot 1 of at most 3 failed, booting another in 10s: com.apple.CoreSimulator.SimDeviceType.Apple-Vision-Pro-4K: bootstatus failed' \
+  "$fixture_root/runtime-retry.log"
+grep -qx "fixture focused runtime destination=platform=visionOS Simulator,id=$device_b" "$fixture_root/runtime-retry.log"
+diff <(simctl_calls "$fixture_root/runtime-retry-calls") <(printf '%s\n' "$listed" "$listed" \
+  "$four_k" "boot $device_a" "bootstatus $device_a -b" "shutdown $device_a" "delete $device_a" \
+  "$vision_pro" "boot $device_b" "bootstatus $device_b -b" "shutdown $device_b" "delete $device_b")
+[[ "$(cat "$fixture_root/runtime-retry-sleeps")" == '10' ]] || { echo "Second boot did not pause once for 10s" >&2; exit 1; }
+grep -q $'\truntime-visionos-2.5\tFAIL\t' "$fixture_root/runtime-retry-evidence/attempts.tsv"
 
 ruby -e 'File.open(ARGV[0], "w") { |lock| lock.flock(File::LOCK_EX); File.write(ARGV[1], "ready"); sleep 10 }' \
   "$evidence/.runner.lock" "$fixture_root/lock-ready" &
@@ -363,4 +480,4 @@ for mutation in missing duplicate extra; do
   grep -q 'Expected exactly two complete PASS rows' "$fixture_root/aggregate-$mutation.log"
 done
 
-echo '[release-preflight-selftest] isolated version-only toolchains and disk, identity failure, plan, execute, exact aggregate manifest and missing/duplicate/extra controls, verified report, reuse, fail/retry, runtime fallback/cleanup, lock, interrupt/retry, disk, tamper, candidate-change, dirty controls passed'
+echo '[release-preflight-selftest] isolated version-only toolchains and disk, identity failure, plan, execute, exact aggregate manifest and missing/duplicate/extra controls, verified report, reuse, fail/retry with bounded inert failure tail, runtime boot/bootstatus rotation with bounded retries and cleanup, lock, interrupt/retry, disk, tamper, candidate-change, dirty controls passed'

@@ -230,59 +230,85 @@ extension PhaseTransitionGraph {
 
 extension PhaseTransitionGraph {
   /// Exports this graph as a deterministic Mermaid state diagram.
+  ///
+  /// Phases are numbered in `String(reflecting:)` order and edges are listed
+  /// by the text `source->target` of those descriptions. Phases that share a
+  /// debug description, through a custom `debugDescription` for example, are
+  /// numbered by the phases they come from and lead to, and phases that the
+  /// transitions cannot tell apart either by the numbering whose edges sort
+  /// first. The output therefore depends only on the descriptions and the
+  /// transitions, never on hash order.
   public func mermaidDiagram() -> String {
-    let phases = diagramPhases
-    let identifiers = Dictionary(
-      uniqueKeysWithValues: phases.enumerated().map { ($0.element, phaseID($0.offset)) }
-    )
+    let layout = diagramLayout
     var lines = ["stateDiagram-v2"]
-    for phase in phases {
-      guard let identifier = identifiers[phase] else { continue }
-      lines.append("  state \"\(diagramLabel(phase))\" as \(identifier)")
+    for (position, phase) in layout.phases.enumerated() {
+      lines.append("  state \"\(diagramLabel(phase))\" as \(phaseID(position))")
     }
-    for transition in sortedTransitions {
-      guard
-        let source = identifiers[transition.from],
-        let target = identifiers[transition.to]
-      else { continue }
-      lines.append("  \(source) --> \(target)")
+    for edge in layout.edges {
+      lines.append("  \(phaseID(edge.source)) --> \(phaseID(edge.target))")
     }
     return lines.joined(separator: "\n")
   }
 
   /// Exports this graph as deterministic Graphviz DOT source.
+  ///
+  /// Phases and edges follow the order described in ``mermaidDiagram()``.
   public func dotGraph(name: String = "PhaseMap") -> String {
-    let phases = diagramPhases
-    let identifiers = Dictionary(
-      uniqueKeysWithValues: phases.enumerated().map { ($0.element, phaseID($0.offset)) }
-    )
+    let layout = diagramLayout
     var lines = ["digraph \"\(escapeDiagramText(name))\" {"]
-    for phase in phases {
-      guard let identifier = identifiers[phase] else { continue }
-      lines.append("  \(identifier) [label=\"\(diagramLabel(phase))\"];")
+    for (position, phase) in layout.phases.enumerated() {
+      lines.append("  \(phaseID(position)) [label=\"\(diagramLabel(phase))\"];")
     }
-    for transition in sortedTransitions {
-      guard
-        let source = identifiers[transition.from],
-        let target = identifiers[transition.to]
-      else { continue }
-      lines.append("  \(source) -> \(target);")
+    for edge in layout.edges {
+      lines.append("  \(phaseID(edge.source)) -> \(phaseID(edge.target));")
     }
     lines.append("}")
     return lines.joined(separator: "\n")
   }
 
-  private var diagramPhases: [Phase] {
-    Set(adjacency.keys).union(adjacency.values.flatMap { $0 })
-      .sorted { String(reflecting: $0) < String(reflecting: $1) }
-  }
-
-  private var sortedTransitions: [PhaseTransition<Phase>] {
-    transitions.sorted {
-      let lhs = "\(String(reflecting: $0.from))->\(String(reflecting: $0.to))"
-      let rhs = "\(String(reflecting: $1.from))->\(String(reflecting: $1.to))"
-      return lhs < rhs
+  /// The phases of an export in order, and its edges as positions in that
+  /// order. Only the phases' descriptions and the transitions decide them:
+  ///
+  /// 1. Phases sort by `String(reflecting:)`, then by their label,
+  ///    `String(describing:)`.
+  /// 2. Phases that share both are numbered by `DiagramNumbering`, from the
+  ///    phases they come from and lead to. Phases with distinct descriptions
+  ///    keep step 1's order.
+  /// 3. Edges sort by the text `source->target` of their phases'
+  ///    descriptions, the order earlier releases used, then by the positions
+  ///    of their source and target.
+  private var diagramLayout: (phases: [Phase], edges: [(source: Int, target: Int)]) {
+    let phases = Array(Set(adjacency.keys).union(adjacency.values.flatMap { $0 }))
+    let indices = Dictionary(
+      uniqueKeysWithValues: phases.enumerated().map { ($0.element, $0.offset) }
+    )
+    let successors = phases.map { phase in
+      (adjacency[phase] ?? []).compactMap { indices[$0] }
     }
+    let descriptions = phases.map { String(reflecting: $0) }
+    let order = DiagramNumbering(
+      keys: phases.indices.map {
+        DiagramPhaseKey(reflected: descriptions[$0], described: String(describing: phases[$0]))
+      },
+      successors: successors
+    ).order()
+
+    var positions = Array(repeating: 0, count: phases.count)
+    for (position, phase) in order.enumerated() {
+      positions[phase] = position
+    }
+    let edges = successors.enumerated()
+      .flatMap { source, targets in
+        targets.map { target in
+          (
+            key: "\(descriptions[source])->\(descriptions[target])",
+            source: positions[source],
+            target: positions[target]
+          )
+        }
+      }
+      .sorted { ($0.key, $0.source, $0.target) < ($1.key, $1.source, $1.target) }
+    return (order.map { phases[$0] }, edges.map { (source: $0.source, target: $0.target) })
   }
 
   private func phaseID(_ index: Int) -> String {
@@ -313,5 +339,173 @@ extension PhaseTransitionGraph {
   /// feed the root-inferring `validate` / `validationReport` overloads.
   internal func withSuggestedRoot(_ root: Phase) -> Self {
     .init(adjacency, suggestedRoot: root)
+  }
+}
+
+/// What an export shows of a phase: its debug description, then its label.
+private struct DiagramPhaseKey: Comparable {
+  let reflected: String
+  let described: String
+
+  static func < (lhs: Self, rhs: Self) -> Bool {
+    (lhs.reflected, lhs.described) < (rhs.reflected, rhs.described)
+  }
+}
+
+/// Numbers the phases of an export from their keys and transitions alone,
+/// independent of the order in which they are given.
+///
+/// Classes of phases with equal keys are split by the classes of each
+/// phase's predecessors and successors until none splits further; a split
+/// keeps the order between classes. While phases remain tied, each phase of
+/// the first tied class in turn is fixed ahead of the rest of its class and
+/// the classes are split again, until every phase has its own class. Of the
+/// numberings reached that way, the one whose edges, as sorted source and
+/// target positions, come first wins. A phase whose first numbering equals
+/// that of a phase already tried is skipped: a symmetry of the graph then
+/// maps the two phases, and every numbering below them, onto each other.
+private struct DiagramNumbering {
+  let initial: DiagramPhaseClasses
+  let successors: [[Int]]
+  let predecessors: [[Int]]
+
+  init<Key: Comparable>(keys: [Key], successors: [[Int]]) {
+    initial = DiagramPhaseClasses(keys: keys)
+    self.successors = successors
+    var predecessors = Array(repeating: [Int](), count: keys.count)
+    for (source, targets) in successors.enumerated() {
+      for target in targets {
+        predecessors[target].append(source)
+      }
+    }
+    self.predecessors = predecessors
+  }
+
+  /// The phases, as indices into the keys, in their numbered order.
+  func order() -> [Int] {
+    search(initial).order
+  }
+
+  private func search(_ start: DiagramPhaseClasses) -> DiagramNumberingLeaf {
+    let classes = refined(start)
+    guard let members = firstTiedClass(of: classes) else { return leaf(classes) }
+    let first = fixed(members[0], in: classes)
+    var tried: Set<[Int]> = [firstLeaf(first).certificate]
+    var best = search(first)
+    for member in members.dropFirst() {
+      let child = fixed(member, in: classes)
+      guard tried.insert(firstLeaf(child).certificate).inserted else { continue }
+      let candidate = search(child)
+      if candidate.certificate.lexicographicallyPrecedes(best.certificate) {
+        best = candidate
+      }
+    }
+    return best
+  }
+
+  /// The numbering reached by always fixing the first phase of the first tied
+  /// class.
+  private func firstLeaf(_ start: DiagramPhaseClasses) -> DiagramNumberingLeaf {
+    var classes = refined(start)
+    while let members = firstTiedClass(of: classes) {
+      classes = refined(fixed(members[0], in: classes))
+    }
+    return leaf(classes)
+  }
+
+  private func refined(_ start: DiagramPhaseClasses) -> DiagramPhaseClasses {
+    var classes = start
+    while classes.count < classes.ranks.count {
+      let next = DiagramPhaseClasses(
+        keys: classes.ranks.indices.map { phase in
+          DiagramPhaseRefinementKey(
+            rank: classes.ranks[phase],
+            predecessors: predecessors[phase].map { classes.ranks[$0] }.sorted(),
+            successors: successors[phase].map { classes.ranks[$0] }.sorted()
+          )
+        }
+      )
+      guard next.count > classes.count else { break }
+      classes = next
+    }
+    return classes
+  }
+
+  /// `classes` with `phase` ranked ahead of the rest of its class.
+  private func fixed(_ phase: Int, in classes: DiagramPhaseClasses) -> DiagramPhaseClasses {
+    DiagramPhaseClasses(
+      keys: classes.ranks.indices.map { 2 * classes.ranks[$0] + ($0 == phase ? 0 : 1) }
+    )
+  }
+
+  /// The phases of the first class that has more than one, if any.
+  private func firstTiedClass(of classes: DiagramPhaseClasses) -> [Int]? {
+    guard classes.count < classes.ranks.count else { return nil }
+    var sizes = Array(repeating: 0, count: classes.count)
+    for rank in classes.ranks {
+      sizes[rank] += 1
+    }
+    guard let tied = sizes.firstIndex(where: { $0 > 1 }) else { return nil }
+    return classes.ranks.indices.filter { classes.ranks[$0] == tied }
+  }
+
+  /// The order and edge certificate of classes in which every phase has its
+  /// own rank.
+  private func leaf(_ classes: DiagramPhaseClasses) -> DiagramNumberingLeaf {
+    var order = Array(repeating: 0, count: classes.ranks.count)
+    for (phase, rank) in classes.ranks.enumerated() {
+      order[rank] = phase
+    }
+    let edges = successors.enumerated()
+      .flatMap { source, targets in
+        targets.map { [classes.ranks[source], classes.ranks[$0]] }
+      }
+      .sorted { $0.lexicographicallyPrecedes($1) }
+    return DiagramNumberingLeaf(order: order, certificate: edges.flatMap { $0 })
+  }
+}
+
+/// One complete numbering: the phases in order, and its edges as sorted
+/// source and target positions, flattened.
+private struct DiagramNumberingLeaf {
+  let order: [Int]
+  let certificate: [Int]
+}
+
+/// Dense ranks of export keys: equal keys share a rank, and ranks follow the
+/// order of the keys.
+private struct DiagramPhaseClasses {
+  let ranks: [Int]
+  let count: Int
+
+  init<Key: Comparable>(keys: [Key]) {
+    var ranks = Array(repeating: 0, count: keys.count)
+    var rank = -1
+    var previous: Key?
+    for index in keys.indices.sorted(by: { keys[$0] < keys[$1] }) {
+      if previous != keys[index] {
+        rank += 1
+        previous = keys[index]
+      }
+      ranks[index] = rank
+    }
+    self.ranks = ranks
+    self.count = rank + 1
+  }
+}
+
+/// A phase's current rank followed by the sorted ranks of its predecessors
+/// and successors; comparing it never reorders two different ranks.
+private struct DiagramPhaseRefinementKey: Comparable {
+  let rank: Int
+  let predecessors: [Int]
+  let successors: [Int]
+
+  static func < (lhs: Self, rhs: Self) -> Bool {
+    if lhs.rank != rhs.rank { return lhs.rank < rhs.rank }
+    if lhs.predecessors != rhs.predecessors {
+      return lhs.predecessors.lexicographicallyPrecedes(rhs.predecessors)
+    }
+    return lhs.successors.lexicographicallyPrecedes(rhs.successors)
   }
 }

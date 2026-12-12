@@ -462,6 +462,54 @@ struct TestStoreExhaustivityTests {
     #expect(warnings.filter { $0.contains("receiving another action") }.count == 1)
     #expect(warnings.filter { $0.contains("finishing") }.count == 1)
   }
+
+  @Test(
+    "a failed buffered-action checkpoint reduces the action it reports",
+    arguments: [true, false])
+  func failedCheckpointReducesReportedAction(exhaustive: Bool) async {
+    let store = TestStore(reducer: ExhaustivityActionFeature())
+    store.exhaustivity = exhaustive ? .on : .off
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.beginPending)
+    await store.assertNoBufferedActions()
+
+    // A Store reduced `unexpectedWithFollowUp` when it was delivered. The
+    // checkpoint reports it and reduces it, so the assertions after it see
+    // the state a Store reaches, and its follow-up comes next.
+    #expect(failures.count == 1)
+    #expect(failures.first?.contains("Unhandled buffered action") == true)
+    #expect(failures.first?.contains("unexpectedWithFollowUp") == true)
+    #expect(store.state.events == ["unexpected"])
+    await store.receive(.followUp) {
+      $0.events = ["unexpected", "followUp"]
+    }
+    await store.send(.manual) {
+      $0.events = ["unexpected", "followUp", "manual"]
+    }
+    await store.finish()
+    #expect(failures.count == 1)
+  }
+
+  @Test("a failed buffered-action checkpoint leaves later buffered actions buffered")
+  func failedCheckpointKeepsLaterActionsBuffered() async {
+    let store = TestStore(reducer: ExhaustivityActionFeature())
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+    store.deliverAction(.unexpected, context: nil)
+    store.deliverAction(.target, context: nil)
+
+    await store.assertNoBufferedActions()
+
+    #expect(failures.count == 1)
+    #expect(store.state.events == ["unexpected"])
+    await store.receive(.target, timeout: .zero) {
+      $0.events = ["unexpected", "target"]
+    }
+    await store.finish()
+    #expect(failures.count == 1)
+  }
 }
 
 private func requireSendable<T: Sendable>(_ value: T) {}

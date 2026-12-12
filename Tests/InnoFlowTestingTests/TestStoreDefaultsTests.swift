@@ -25,6 +25,61 @@ private struct DefaultsFeature: Reducer {
   }
 }
 
+/// Every effect sleeps briefly before it delivers, so a call that awaits it
+/// sleeps on its own deadline.
+private struct SlowEffectFeature: Reducer {
+  struct State: Equatable, Sendable, DefaultInitializable {
+    var received = false
+  }
+
+  enum Action: Equatable, Sendable {
+    case start
+    case received
+    case startEmitting
+    case emit
+    case startPublishing
+    case startSilent
+  }
+
+  enum Output: Equatable, Sendable { case published }
+
+  func reduce(into state: inout State, action: Action) -> ReducerEffect<Action, Output> {
+    switch action {
+    case .start:
+      return .run { send in
+        try? await Task.sleep(for: .milliseconds(50))
+        await send(.received)
+      }
+    case .received:
+      state.received = true
+      return .none
+    case .startEmitting:
+      return .run { send in
+        try? await Task.sleep(for: .milliseconds(50))
+        await send(.emit)
+      }
+    case .emit:
+      return Self.output(.published)
+    case .startPublishing:
+      return .concatenate(
+        .run { _ in try? await Task.sleep(for: .milliseconds(50)) },
+        Self.output(.published)
+      )
+    case .startSilent:
+      return .run { _ in try? await Task.sleep(for: .milliseconds(50)) }
+    }
+  }
+}
+
+/// A call that takes its own deadline.
+enum PerCallDeadline: CaseIterable, Sendable {
+  case receive
+  case receiveOutput
+  case nonExhaustiveReceiveOutput
+  case finish
+  case dispatchFinish
+}
+
 /// Resolves one raw override and returns the deadline together with every
 /// diagnostic the resolver wanted to print.
 private func resolve(_ rawValue: String?) -> (timeout: Duration, diagnostics: [String]) {
@@ -155,5 +210,41 @@ struct TestStoreDefaultsTests {
 
     #expect(implicit == Array(repeating: processDefault, count: 4))
     #expect(explicit == Array(repeating: stated, count: 4))
+  }
+
+  @MainActor
+  @Test(
+    "A deadline given to one call is clamped to one day instead of trapping",
+    arguments: PerCallDeadline.allCases
+  )
+  func perCallDeadlineIsClamped(call: PerCallDeadline) async {
+    // Sleeping until a deadline this far away cannot be represented and
+    // traps. Each call below waits for its effect, so it sleeps on it.
+    let deadline = Duration.seconds(Int64.max)
+    let store = TestStore(reducer: SlowEffectFeature())
+    var failures: [String] = []
+    store.issueReporter = { message, _ in failures.append(message) }
+
+    switch call {
+    case .receive:
+      await store.send(.start)
+      await store.receive(.received, timeout: deadline) { $0.received = true }
+    case .receiveOutput:
+      await store.send(.startPublishing)
+      await store.receiveOutput(.published, timeout: deadline)
+    case .nonExhaustiveReceiveOutput:
+      store.exhaustivity = .off
+      await store.send(.startEmitting)
+      await store.receiveOutput(.published, timeout: deadline)
+    case .finish:
+      await store.send(.startSilent)
+      await store.finish(timeout: deadline)
+    case .dispatchFinish:
+      let dispatch = await store.send(.startSilent)
+      await dispatch.finish(timeout: deadline)
+    }
+    await store.finish()
+
+    #expect(failures.isEmpty)
   }
 }

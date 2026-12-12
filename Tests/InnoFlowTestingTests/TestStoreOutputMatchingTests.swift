@@ -94,6 +94,32 @@ struct TestStoreOutputMatchingTests {
     #expect(failures.count == 1)
   }
 
+  @Test("a non-exhaustive zero timeout with no output buffered reduces no action")
+  func zeroTimeoutWithoutBufferedOutputReducesNoAction() async {
+    let store = TestStore(reducer: ActionThenOutputFeature())
+    store.exhaustivity = .off
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+    await store.send(.start)
+
+    await store.receiveOutput(.done, timeout: .zero)
+
+    // Reducing `publish` would publish an output the call no longer has time
+    // to examine, so it reduces nothing and times out.
+    #expect(failures.count == 1)
+    #expect(failures.first?.contains("timed out") == true)
+    #expect(store.state.published == false)
+    // A second zero timeout decides the same way.
+    await store.receiveOutput(.done, timeout: .zero)
+    #expect(failures.count == 2)
+    #expect(store.state.published == false)
+    // With time left, the call reduces `publish` and receives its output.
+    await store.receiveOutput(.done)
+    #expect(store.state.published)
+    await store.finish()
+    #expect(failures.count == 2)
+  }
+
   @Test("invalidated outputs are skipped within the same total deadline")
   func invalidatedOutputHonorsTotalDeadline() async {
     let store = TestStore(reducer: IntegerOutputFeature())
@@ -164,5 +190,29 @@ private struct IntegerOutputFeature: Reducer {
 
   func reduce(into state: inout State, action: Int) -> ReducerEffect<Int, Int> {
     Self.output(action)
+  }
+}
+
+/// Publishes its output only once the buffered `publish` action is reduced.
+private struct ActionThenOutputFeature: Reducer {
+  struct State: Equatable, Sendable, DefaultInitializable {
+    var published = false
+  }
+
+  enum Action: Equatable, Sendable {
+    case start
+    case publish
+  }
+
+  enum Output: Equatable, Sendable { case done }
+
+  func reduce(into state: inout State, action: Action) -> ReducerEffect<Action, Output> {
+    switch action {
+    case .start:
+      return .send(.publish)
+    case .publish:
+      state.published = true
+      return Self.output(.done)
+    }
   }
 }
