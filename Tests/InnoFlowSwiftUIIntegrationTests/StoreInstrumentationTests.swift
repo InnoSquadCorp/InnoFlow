@@ -643,6 +643,9 @@ struct StoreInstrumentationTests {
     )
 
     store.send(.start)
+    // `send` queued the interpreter task that registers the run on the
+    // MainActor, so that task runs before this test is back on the MainActor
+    // after the drain: the counts below do not depend on scheduling speed.
     await drainAsyncWork()
 
     let afterStart = await store.effectRuntimeMetrics
@@ -651,6 +654,7 @@ struct StoreInstrumentationTests {
     #expect(afterStart.finishedRuns == 0)
     #expect(afterStart.cancellations == 0)
 
+    // `cancelEffects` counts the cancellation before it returns.
     await store.cancelEffects(identifiedBy: "runtime-metrics")
     await drainAsyncWork()
 
@@ -658,7 +662,14 @@ struct StoreInstrumentationTests {
     #expect(afterCancel.cancellations == 1)
 
     await clock.advance(by: .milliseconds(100))
-    await drainAsyncWork()
+    // The cancelled run counts as finished once its operation has returned
+    // and its task is back on the MainActor. That takes hops through the
+    // clock actor and the cooperative pool (the clock's cancellation handler
+    // or this advance ends the sleep), so no fixed number of yields covers it
+    // on a saturated runner. Wait for the count itself.
+    _ = await waitUntilAsync(timeout: .seconds(5)) {
+      await store.effectRuntimeMetrics.finishedRuns >= 1
+    }
 
     let afterCancelledFinish = await store.effectRuntimeMetrics
     #expect(afterCancelledFinish.preparedRuns == 1)

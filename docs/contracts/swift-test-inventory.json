@@ -68,7 +68,7 @@
     "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift": "50fbabcb0b87c106132b9cdec2a0b0271ee9691e50806bc575b4c285c54372da",
     "Tests/InnoFlowMacrosTests/StrictPhaseTotalityMacroTests.swift": "bcff11bda89ff43af4a4c75ffb9054fafe3e2b152b23d5bf2997777977614713",
     "Tests/InnoFlowSwiftUIIntegrationTests/EffectTaskTests.swift": "cc8c1de7c9bd46ff6718fa8daee9aa32de6004d00e226dedb6a3c8fc8c252bd2",
-    "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift": "d7b4c9dc72ff8e6a48455e9fcd3e4e9bb551c19eab68aced2966213beb7e9b2f",
+    "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift": "a293918e9ae7ea0f964dc1b016368d00c226aeae9f1c4dd764c9fd14f339dfc6",
     "Tests/InnoFlowSwiftUIIntegrationTests/StoreScopeSelectionTests.swift": "cd78678321ae3b678a29a1b45204220b37bb6e077270d33c7655606866a15531",
     "Tests/InnoFlowSwiftUIIntegrationTests/StoreSwiftUIPreviewTests.swift": "0f2f2e756e71c296ceb08b02aa541a6a8605a0f6f224805476a979f1e626d3ee",
     "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift": "b35569e6bee5f11aa2fbe2766c9c67385eed96dd52b335ba29eccde241ea7951",
@@ -4271,7 +4271,7 @@
       "displayName": "Optional performance benchmarks print baselines when enabled",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift",
       "identifier": "StoreInstrumentationTests/optionalPerformanceBenchmarks()",
-      "line": 1235,
+      "line": 1246,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -4316,7 +4316,7 @@
       "displayName": "Projection observer registry honors custom keys inside dependency groups",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift",
       "identifier": "StoreInstrumentationTests/projectionObserverRegistryCustomDependenciesDoNotFallbackToAlwaysRefresh()",
-      "line": 922,
+      "line": 933,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -4325,7 +4325,7 @@
       "displayName": "Projection observer registry keeps multi-bucket dedupe and stale pruning semantics",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift",
       "identifier": "StoreInstrumentationTests/projectionObserverRegistryMultiBucketDedupeAndStalePruning()",
-      "line": 1019,
+      "line": 1030,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -4334,7 +4334,7 @@
       "displayName": "Projection observer registry compacts untouched dependency buckets on periodic maintenance",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift",
       "identifier": "StoreInstrumentationTests/projectionObserverRegistryPeriodicCompaction()",
-      "line": 844,
+      "line": 855,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -4343,7 +4343,7 @@
       "displayName": "Projection observer registry prunes a bucket with no live observer without evaluating it",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift",
       "identifier": "StoreInstrumentationTests/projectionObserverRegistryPrunesReleasedBucketWithoutEvaluatingIt()",
-      "line": 889,
+      "line": 900,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -4352,7 +4352,7 @@
       "displayName": "Projection observer registry hands a retired row sentinel over to a live row",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift",
       "identifier": "StoreInstrumentationTests/projectionObserverRegistryRetiredRowSentinelHandsOver()",
-      "line": 1148,
+      "line": 1159,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -4361,7 +4361,7 @@
       "displayName": "Projection observer registry hands a retired sentinel over to a live observer",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift",
       "identifier": "StoreInstrumentationTests/projectionObserverRegistryRetiredSentinelHandsOver()",
-      "line": 1094,
+      "line": 1105,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -4370,7 +4370,7 @@
       "displayName": "Projection observer registry never lets a sentinel answer for an observer that left",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift",
       "identifier": "StoreInstrumentationTests/projectionObserverRegistrySentinelLeavesWithItsObserver()",
-      "line": 1203,
+      "line": 1214,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -4379,7 +4379,7 @@
       "displayName": "Projection observer registry evaluates a changed single bucket exactly once",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift",
       "identifier": "StoreInstrumentationTests/projectionObserverRegistrySingleBucketEvaluation()",
-      "line": 955,
+      "line": 966,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -4388,7 +4388,7 @@
       "displayName": "Projection observer registry preserves registration from a single-bucket callback",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift",
       "identifier": "StoreInstrumentationTests/projectionObserverRegistrySingleBucketReentrantRegistration()",
-      "line": 977,
+      "line": 988,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -4397,7 +4397,7 @@
       "displayName": "Projection observer registry compacts untouched dependency buckets after stale threshold",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift",
       "identifier": "StoreInstrumentationTests/projectionObserverRegistryThresholdCompaction()",
-      "line": 1055,
+      "line": 1066,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -4406,7 +4406,7 @@
       "displayName": "Projection observer stats dedupe multi-field selections when multiple dependencies change in one action",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift",
       "identifier": "StoreInstrumentationTests/projectionObserverStatsDedupeMultiFieldSelections()",
-      "line": 741,
+      "line": 752,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -4415,7 +4415,7 @@
       "displayName": "Projection observer stats dedupe six-field selections and fallback selectors still always refresh",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift",
       "identifier": "StoreInstrumentationTests/projectionObserverStatsDedupeSixFieldSelections()",
-      "line": 762,
+      "line": 773,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -4424,7 +4424,7 @@
       "displayName": "Projection observer stats track selective refresh for key-path, dependency, and closure selections",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift",
       "identifier": "StoreInstrumentationTests/projectionObserverStatsTrackSelectiveRefresh()",
-      "line": 707,
+      "line": 718,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -4442,7 +4442,7 @@
       "displayName": "Scoped projection stats track dependency-annotated and fallback selections",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift",
       "identifier": "StoreInstrumentationTests/scopedProjectionObserverStatsSelectiveRefresh()",
-      "line": 813,
+      "line": 824,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
