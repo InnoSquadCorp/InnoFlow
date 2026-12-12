@@ -249,7 +249,7 @@ extension PhaseTransitionGraph {
   /// nesting depth. While no transition leads from one of them to another,
   /// that work grows only in proportion to them. Where transitions connect
   /// them it can run out, as it does for a ring of a hundred, a chain of a
-  /// thousand, or sixteen that all lead to one another. The export still
+  /// thousand, or twenty that all lead to one another. The export still
   /// lists every phase and transition then, but the order of the phases that
   /// share both descriptions can differ from one process to the next. Phases
   /// with distinct descriptions keep their order either way.
@@ -408,8 +408,8 @@ struct DiagramNumbering {
 
   /// How deep a numbering may nest: how many phases it fixes one below
   /// another, counting also every group it has to split into groups again.
-  /// A level is a fixed number of nested calls, so this bounds the stack a
-  /// numbering needs, to well under a hundred kilobytes in a debug build.
+  /// A level is at most three nested calls, so this bounds the stack a
+  /// numbering needs: about three kilobytes a level in a debug build.
   static let nestingLimit = 32
 
   /// The phases, as indices into the keys, in their numbered order.

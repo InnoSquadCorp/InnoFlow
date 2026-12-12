@@ -401,7 +401,7 @@ children, and derived `SelectedStore` projections.
   them, and at a fixed nesting depth. While no transition leads from one of
   those phases to another, the work grows only in proportion to them. Where
   transitions connect them, as in a ring of a hundred, a chain of a thousand
-  or sixteen that all lead to one another, it can run out: the graph still
+  or twenty that all lead to one another, it can run out: the graph still
   exports every phase and transition, but the order of the phases that share
   both descriptions can then follow hash order.
 - `validatePhaseTransitions(...)` still exists for backward compatibility.

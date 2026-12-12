@@ -98,7 +98,7 @@
     "Tests/InnoFlowTestingTests/OptionalChildLifetimeConsistencyTests.swift": "693f40812a843c87b947a11d9c3e223f48f74c1bdcaf9f81a163f6beb39ee4fb",
     "Tests/InnoFlowTestingTests/OwnedSynchronousEffectConsistencyTests.swift": "1be868e77d8d59b9bbcb0002018db5acde3aad786eadf0409da801f8af4f1edc",
     "Tests/InnoFlowTestingTests/PhaseExplorationConsistencyTests.swift": "0b4abd78bfac96f88dbd0d90082a57a2f028f0531811e1e32320c8f1d045a181",
-    "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift": "30fc629e17efafee4928460d77bb71eb9d737074742e195163dbc7eada48cd5c",
+    "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift": "c4c27687e5b0068e1215415d40eb9402337aaec9920070dfc0d0d12578f3414d",
     "Tests/InnoFlowTestingTests/ReducerCompositionTests.swift": "aaae9837506b648886b77f2e784c7baed62133fff744429e9a13e0e988c9ed46",
     "Tests/InnoFlowTestingTests/ReducerOnChangeTests.swift": "c1efde2f065a25b168b0e3b397d64fd61d689edb50fa4026f70b158e5b8d766b",
     "Tests/InnoFlowTestingTests/RuntimeConsistencyTests.swift": "a777f38bc57eec73e0b89a2816745e7d7f2cbc8e5cd4581b39f8c39417e3d1ef",
@@ -7628,7 +7628,7 @@
       "displayName": "An export past the work limit still shows every phase and transition",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/exportsPastTheWorkLimitStayWhole()",
-      "line": 574,
+      "line": 605,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -7682,7 +7682,7 @@
       "displayName": "Numbering one connected group of tied phases stays within its work limit",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/numberingCompletesWithinItsWorkLimit()",
-      "line": 454,
+      "line": 485,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -7691,7 +7691,7 @@
       "displayName": "Phases with a key of their own, and the transitions to them, cost no work",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/numberingCountsWorkAmongTiedPhasesOnly()",
-      "line": 440,
+      "line": 471,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -7736,7 +7736,7 @@
       "displayName": "Numbering stops at its nesting limit and still returns every phase",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/numberingStopsAtItsNestingLimit()",
-      "line": 499,
+      "line": 530,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -7745,7 +7745,16 @@
       "displayName": "Numbering stops at its work limit and still returns every phase",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/numberingStopsAtItsWorkLimit()",
-      "line": 470,
+      "line": 501,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"Of the numberings below the phases of a class, the one whose edges sort first wins\")",
+      "conditionalContexts": [],
+      "displayName": "Of the numberings below the phases of a class, the one whose edges sort first wins",
+      "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
+      "identifier": "PhaseTransitionGraphTests/numberingTriesEveryPhaseOfAClass()",
+      "line": 440,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -7754,7 +7763,7 @@
       "displayName": "A numbering that reports no limit stopped it is the one without limits",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/numberingsThatSmallerLimitsLeaveCompleteAgree()",
-      "line": 535,
+      "line": 566,
       "target": "InnoFlowTestingTests"
     },
     {

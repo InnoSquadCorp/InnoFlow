@@ -437,6 +437,37 @@ struct PhaseTransitionGraphTests {
     #expect(numbered.exports.count == 1)
   }
 
+  @Test("Of the numberings below the phases of a class, the one whose edges sort first wins")
+  func numberingTriesEveryPhaseOfAClass() {
+    // Three phases in a row that each lead to their neighbours, the two at
+    // the ends also to themselves. Every phase comes from two phases and
+    // leads to two, so the three stay in one class, but no symmetry maps the
+    // middle one onto an end: fixing it leads to another numbering than
+    // fixing an end does, and the one given first must not decide.
+    let row = NumberedGraph(
+      keys: [0, 0, 0], edges: [(0, 0), (0, 1), (1, 0), (1, 2), (2, 1), (2, 2)])
+    var generator = SplitMix64(seed: 0x2D)
+    let everyOrder = Self.numberings(
+      of: row, renamings: Self.permutations(of: 3), orders: 0, &generator)
+    #expect(everyOrder.outcomes.count == 6)
+    #expect(everyOrder.allComplete)
+    #expect(everyOrder.keepKeyOrder)
+    #expect(everyOrder.exports.count == 1)
+
+    // Phases that each lead to two phases and come from two, chosen at
+    // random. Their classes never split either, and most such graphs have
+    // few symmetries, so a phase may only be skipped for one that a symmetry
+    // really maps it onto.
+    for sample in 0..<60 {
+      let graph = NumberedGraph(
+        count: 5 + Int(generator.below(4)), eachLeadingTo: 2, &generator)
+      let numbered = Self.numberings(of: graph, orders: 6, &generator)
+      #expect(numbered.allComplete, "sample \(sample)")
+      #expect(numbered.keepKeyOrder, "sample \(sample)")
+      #expect(numbered.exports.count == 1, "sample \(sample)")
+    }
+  }
+
   @Test("Phases with a key of their own, and the transitions to them, cost no work")
   func numberingCountsWorkAmongTiedPhasesOnly() {
     // Two tied phases that lead to the same three thousand phases.
@@ -480,7 +511,7 @@ struct PhaseTransitionGraphTests {
       // the hundred has to be tried.
       ("a ring of a hundred", NumberedGraph(cycles: [100])),
       // Fixing one phase leaves the others as they were, one fewer.
-      ("sixteen phases, each leading to all others", NumberedGraph(complete: 16)),
+      ("twenty phases, each leading to all others", NumberedGraph(complete: 20)),
     ]
 
     var generator = SplitMix64(seed: 0x57)
@@ -622,8 +653,11 @@ struct PhaseTransitionGraphTests {
     var allComplete: Bool { outcomes.allSatisfy(\.isComplete) }
   }
 
+  /// The numberings of `graph` under `orders` random renamings of its phases,
+  /// or under each of `renamings`; its transitions are given in a random
+  /// order every time.
   private static func numberings(
-    of graph: NumberedGraph, orders: Int,
+    of graph: NumberedGraph, renamings: [[Int]]? = nil, orders: Int,
     workLimit: Int = DiagramNumbering.workLimit,
     nestingLimit: Int = DiagramNumbering.nestingLimit,
     _ generator: inout SplitMix64
@@ -639,8 +673,8 @@ struct PhaseTransitionGraphTests {
 
     let count = graph.keys.count
     var result = Numberings()
-    for _ in 0..<orders {
-      let renamed = shuffled(Array(0..<count))
+    for order in 0..<(renamings?.count ?? orders) {
+      let renamed = renamings?[order] ?? shuffled(Array(0..<count))
       var keys = Array(repeating: 0, count: count)
       var successors = Array(repeating: [Int](), count: count)
       for phase in 0..<count {
@@ -669,6 +703,18 @@ struct PhaseTransitionGraphTests {
       result.exports.insert("\(numberedKeys) \(numbered)")
     }
     return result
+  }
+
+  /// Every order of the numbers below `count`.
+  private static func permutations(of count: Int) -> [[Int]] {
+    guard count > 1 else { return [Array(0..<count)] }
+    return permutations(of: count - 1).flatMap { shorter in
+      (0..<count).map { place in
+        var longer = shorter
+        longer.insert(count - 1, at: place)
+        return longer
+      }
+    }
   }
 }
 
@@ -699,6 +745,20 @@ private struct NumberedGraph {
     keys = Array(repeating: 0, count: count)
     edges = (0..<count).flatMap { phase in
       (0..<count).filter { $0 != phase }.map { (phase, $0) }
+    }
+  }
+
+  /// Phases that share one key and each lead to `degree` phases and come
+  /// from as many, chosen at random: a phase can lead to itself, and to one
+  /// phase more than once.
+  init(count: Int, eachLeadingTo degree: Int, _ generator: inout SplitMix64) {
+    keys = Array(repeating: 0, count: count)
+    for _ in 0..<degree {
+      var targets = Array(0..<count)
+      for index in targets.indices.dropLast() {
+        targets.swapAt(index, index + Int(generator.below(UInt64(count - index))))
+      }
+      edges += (0..<count).map { ($0, targets[$0]) }
     }
   }
 

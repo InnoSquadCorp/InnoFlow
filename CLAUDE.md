@@ -665,7 +665,7 @@ Rules:
   (`DiagramNumbering.nestingLimit`). While no transition leads from one of
   those phases to another, the work grows only in proportion to them; where
   transitions connect them (a ring of a hundred, a chain of a thousand,
-  sixteen that all lead to one another) it can run out, and their order can
+  twenty that all lead to one another) it can run out, and their order can
   then follow hash order.
 - Generated action path members strip one leading underscore, so `_loadedCasePath` becomes `loadedCasePath`.
 
