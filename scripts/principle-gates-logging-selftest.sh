@@ -66,11 +66,13 @@ before="$(trap -p EXIT)"
 if [[ "${FIXTURE_CONDITIONAL:-0}" == 1 ]]; then
   status=0
   run_gate_negative_controls || status=$?
-  [[ "$(trap -p EXIT)" == "$before" ]]
+  [[ "$(trap -p EXIT)" == "$before" ]] ||
+    { echo "run_gate_negative_controls changed the caller's EXIT trap" >&2; exit 1; }
   exit "$status"
 fi
 run_principle_gates
-[[ "$(trap -p EXIT)" == "$before" ]]
+[[ "$(trap -p EXIT)" == "$before" ]] ||
+  { echo "run_principle_gates changed the caller's EXIT trap" >&2; exit 1; }
 SH
 
 export PATH="$fixture/bin:$PATH"
@@ -83,40 +85,61 @@ run_fixture() {
   bash "$fixture/run.sh" "$SCRIPT_DIR/principle-gates-lib.sh" "$fixture"
 }
 
-run_fixture >"$fixture/success.log" 2>&1
+run_fixture >"$fixture/success.log" 2>&1 || { cat "$fixture/success.log" >&2; exit 1; }
 marker_count="$(grep -c '^\[swift-test-inventory\] compiler: ' "$fixture/success.log" || true)"
 [[ "$marker_count" == 1 ]] || { echo "Expected one real compiler marker, found $marker_count" >&2; exit 1; }
 grep -Fx '[swift-test-inventory] compiler: Apple Swift version 6.4 (swiftlang-6.4.0.34.1 clang-2100.3.34.1)' "$fixture/success.log" >/dev/null
-[[ "$(grep -c '^\[swift-test-inventory\] host-runtime: ' "$fixture/success.log")" == 1 ]]
+[[ "$(grep -c '^\[swift-test-inventory\] host-runtime: ' "$fixture/success.log")" == 1 ]] ||
+  { echo "Expected one host-runtime marker in the parent output" >&2; exit 1; }
 if grep -E '\(selftest\)|FAKE-DEVICE-ID|999 tests|unexpected signal|Test Suite|stdout diagnostic|stderr diagnostic' "$fixture/success.log"; then
   echo 'Synthetic selftest evidence leaked into the parent output' >&2
   exit 1
 fi
-[[ "$(wc -l <"$FIXTURE_CALLS" | tr -d ' ')" == 4 ]]
-[[ "$(cat "$FIXTURE_TRAP")" == 'caller cleanup' ]]
-[[ -z "$(find "$fixture/logs" -type f -print)" ]]
+[[ "$(wc -l <"$FIXTURE_CALLS" | tr -d ' ')" == 4 ]] ||
+  { echo "Expected 4 fixture calls, got: $(tr '\n' ' ' <"$FIXTURE_CALLS")" >&2; exit 1; }
+[[ "$(cat "$FIXTURE_TRAP")" == 'caller cleanup' ]] ||
+  { echo "Expected the caller's EXIT trap to run once, got: $(cat "$FIXTURE_TRAP")" >&2; exit 1; }
+[[ -z "$(find "$fixture/logs" -type f -print)" ]] ||
+  { echo "Selftest logs were left behind: $(find "$fixture/logs" -type f -print)" >&2; exit 1; }
 
 for failure in principle-gates-selftest.sh:42 check-concurrency-safety-selftest.sh:13; do
   export FIXTURE_FAIL_SCRIPT="${failure%:*}" FIXTURE_FAIL_STATUS="${failure##*:}"
   status=0
   run_fixture >"$fixture/failure.log" 2>&1 || status=$?
-  [[ "$status" == "$FIXTURE_FAIL_STATUS" ]]
+  [[ "$status" == "$FIXTURE_FAIL_STATUS" ]] || {
+    cat "$fixture/failure.log" >&2
+    echo "Failing $FIXTURE_FAIL_SCRIPT exited $status, expected $FIXTURE_FAIL_STATUS" >&2
+    exit 1
+  }
   grep -F "$FIXTURE_FAIL_SCRIPT stdout diagnostic" "$fixture/failure.log" >/dev/null
   grep -F "$FIXTURE_FAIL_SCRIPT stderr diagnostic" "$fixture/failure.log" >/dev/null
-  ! grep -F 'builds' "$FIXTURE_CALLS" >/dev/null
+  if grep -F 'builds' "$FIXTURE_CALLS" >/dev/null; then
+    echo "Builds ran after $FIXTURE_FAIL_SCRIPT failed" >&2
+    exit 1
+  fi
   expected_calls=1
   [[ "$FIXTURE_FAIL_SCRIPT" == principle-gates-selftest.sh ]] || expected_calls=2
-  [[ "$(wc -l <"$FIXTURE_CALLS" | tr -d ' ')" == "$expected_calls" ]]
-  [[ "$(cat "$FIXTURE_TRAP")" == 'caller cleanup' ]]
-  [[ -z "$(find "$fixture/logs" -type f -print)" ]]
+  [[ "$(wc -l <"$FIXTURE_CALLS" | tr -d ' ')" == "$expected_calls" ]] ||
+    { echo "Expected $expected_calls fixture calls after $FIXTURE_FAIL_SCRIPT failed, got: $(tr '\n' ' ' <"$FIXTURE_CALLS")" >&2; exit 1; }
+  [[ "$(cat "$FIXTURE_TRAP")" == 'caller cleanup' ]] ||
+    { echo "Expected the caller's EXIT trap to run once after $FIXTURE_FAIL_SCRIPT failed, got: $(cat "$FIXTURE_TRAP")" >&2; exit 1; }
+  [[ -z "$(find "$fixture/logs" -type f -print)" ]] ||
+    { echo "Selftest logs were left behind after $FIXTURE_FAIL_SCRIPT failed: $(find "$fixture/logs" -type f -print)" >&2; exit 1; }
   # Conditional callers disable errexit; a first failure must still stop the
   # second selftest and must not be replaced by a later successful status.
   status=0
   FIXTURE_CONDITIONAL=1 run_fixture >"$fixture/conditional.log" 2>&1 || status=$?
-  [[ "$status" == "$FIXTURE_FAIL_STATUS" ]]
-  [[ "$(wc -l <"$FIXTURE_CALLS" | tr -d ' ')" == "$expected_calls" ]]
-  [[ "$(cat "$FIXTURE_TRAP")" == 'caller cleanup' ]]
-  [[ -z "$(find "$fixture/logs" -type f -print)" ]]
+  [[ "$status" == "$FIXTURE_FAIL_STATUS" ]] || {
+    cat "$fixture/conditional.log" >&2
+    echo "Conditional caller of failing $FIXTURE_FAIL_SCRIPT exited $status, expected $FIXTURE_FAIL_STATUS" >&2
+    exit 1
+  }
+  [[ "$(wc -l <"$FIXTURE_CALLS" | tr -d ' ')" == "$expected_calls" ]] ||
+    { echo "Conditional caller: expected $expected_calls fixture calls after $FIXTURE_FAIL_SCRIPT failed, got: $(tr '\n' ' ' <"$FIXTURE_CALLS")" >&2; exit 1; }
+  [[ "$(cat "$FIXTURE_TRAP")" == 'caller cleanup' ]] ||
+    { echo "Conditional caller: expected its EXIT trap to run once, got: $(cat "$FIXTURE_TRAP")" >&2; exit 1; }
+  [[ -z "$(find "$fixture/logs" -type f -print)" ]] ||
+    { echo "Conditional caller: selftest logs were left behind: $(find "$fixture/logs" -type f -print)" >&2; exit 1; }
 done
 
 # Exercise the unchanged production identity checker against the actual

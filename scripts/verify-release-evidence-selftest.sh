@@ -120,7 +120,7 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
-[[ -n "$raw" && -n "$kind" ]]
+[[ -n "$raw" && -n "$kind" ]] || { echo "fake xcrun: missing result kind or --path" >&2; exit 64; }
 cat "$raw/$kind.json"
 if [[ "${SELFTEST_MUTATE_RAW_ON_SUMMARY:-0}" == "1" && "$kind" == "summary" ]]; then
   printf '\nmutated during semantic validation\n' >>"$raw/summary.json"
@@ -138,7 +138,7 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
-[[ -n "$destination" && -n "$fixture" ]]
+[[ -n "$destination" && -n "$fixture" ]] || { echo "fake xcodebuild: missing -resultBundlePath or --fixture" >&2; exit 64; }
 cp -R "$SELFTEST_XCRESULT_FIXTURES/$fixture.xcresult" "$destination"
 echo "TEST SUCCEEDED"
 SH

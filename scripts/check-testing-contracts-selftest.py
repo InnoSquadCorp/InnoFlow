@@ -8,6 +8,7 @@ import tempfile
 root = Path(__file__).resolve().parent.parent
 checker = root / 'scripts/check-testing-contracts.py'
 paths = ['Sources/InnoFlowTesting', 'Sources/InnoFlowCore/FlowScope.swift', 'Tests/InnoFlowSwiftUIIntegrationTests/StoreScopeSelectionTests.swift', 'Tests/InnoFlowTestingTests/StoreEffectRuntimeTests.swift']
+paths += [str(path.relative_to(root)) for path in sorted((root / 'scripts').glob('*-selftest.sh'))]
 mutations = [
     ('source-column', 'Sources/InnoFlowTesting/TestStore+Public.swift', 'column: UInt = #column', 'column: UInt = 1'),
     ('test-framework-routing', 'Sources/InnoFlowTesting/TestStore+Assertions.swift', 'if TestStoreReportingContext.reportsThroughSwiftTesting', 'if false'),
@@ -24,6 +25,61 @@ mutations = [
     # A time limit on a test inside the suite does not bound the suite attribute.
     ('suite-time-limit-outside-attribute', 'Tests/InnoFlowSwiftUIIntegrationTests/StoreScopeSelectionTests.swift', None,
      '\n@Suite(.enabled(if: true, "nested (call)"))\nstruct UnboundedSuite {\n  @Test(.timeLimit(.minutes(1))) func bounded() {}\n}\n'),
+    ('selftest-bare-check', 'scripts/verify-github-evidence-run-selftest.sh',
+     '[[ "$1" == api ]] || { echo "fake gh: unexpected command: $*" >&2; exit 64; }', '[[ "$1" == api ]]'),
+]
+# Bash selftest statements appended to one selftest: each rejected snippet must
+# be reported at the line of the statement it ends with an unconsumed check
+# (offset within the snippet), and each accepted snippet must pass.
+shell_target = 'scripts/verify-github-evidence-run-selftest.sh'
+rejected_shell = [
+    ('bare [[ ]]', '[[ "$a" == b ]]\n', 0),
+    ('bare [[ ]] with a comment', '[[ -f ready ]]  # ready\n', 0),
+    ('multi-line [[ ]]', '[[ "$a" == b &&\n  "$c" == d ]]\n', 0),
+    ('[[ ]] ending an && list', 'true &&\n  [[ "$a" == b ]]\n', 0),
+    ('[[ ]] ending an || list', 'false || [[ "$a" == b ]]\n', 0),
+    ('[[ ]] before another command', '[[ "$a" == b ]]; echo done\n', 0),
+    ('[[ ]] after then', 'if true; then [[ "$a" == b ]]; fi\n', 0),
+    ('[[ ]] ending an if body', 'if true; then\n  [[ "$a" == b ]]\nfi\n', 1),
+    ('[[ ]] in a brace group', '{ [[ "$a" == b ]]; } >/dev/null\n', 0),
+    ('[[ ]] in a case arm', 'case "$1" in\n  --path) [[ -n "$2" ]] ;;\nesac\n', 1),
+    ('[[ ]] ending a function', 'probe() {\n  [[ -s log ]]\n}\n', 1),
+    ('[[ ]] in a heredoc stub', "cat >stub <<'SH'\n[[ \"$1\" == api ]]\necho ok\nSH\n", 1),
+    ('[[ ]] in a bash -c body', "bash -c '\n  [[ \"$1\" == x ]]\n  echo ok\n' bash y\n", 1),
+    ('[[ ]] inside a one-line bash -c script', "bash -c 'set -e; [[ \"$1\" == x ]]; echo ok' bash y\n", 0),
+    ('[[ ]] ending a one-line bash -c script', "bash -c 'set -e; [[ \"$PWD\" == /tmp ]]' bash\n", 0),
+    ('[[ ]] inside a one-line sh -c script', 'sh -c "set -e; [[ \\"$1\\" == x ]]; echo ok" sh y\n', 0),
+    ('[[ ]] inside a one-line function', 'probe() { [[ -s log ]]; echo ok; }\n', 0),
+    ('[[ ]] inside a function keyword body', 'function probe { [[ -s log ]]; echo ok; }\n', 0),
+    ('redirected [[ ]]', '[[ "$a" == b ]] >/dev/null\necho after\n', 0),
+    ('redirected (( ))', '(( count == 2 )) 2>/dev/null\necho after\n', 0),
+    ('[[ ]] in the body of a condition on its own lines', 'if\n  [[ "$a" == b ]]\nthen\n  [[ "$c" == d ]]\nfi\n', 3),
+    ('bare (( ))', '(( count == 2 ))\n', 0),
+    ('negated command', '! grep -q x file\n', 0),
+    ('negated pipeline in a loop', 'for x in a; do\n  ! printf x | grep -q y\ndone\n', 1),
+    ('negated command after an escaped pipe', "printf '%s\\n' \\|\n! true\n", 1),
+    ('negated command after an escaped backslash', 'echo \\\\\n! true\n', 1),
+    ('negated command in a subshell without a space', '(! true; echo survived)\n', 0),
+]
+accepted_shell = [
+    ('consumed on the same line', '[[ "$a" == b ]] || { echo "a is $a" >&2; exit 1; }\n'),
+    ('consumed on the next line', '[[ "$a" == b &&\n  "$c" == d ]] ||\n  { echo "a is $a" >&2; exit 1; }\n'),
+    ('consumed by a multi-line group', '[[ "$a" == b ]] || {\n  echo "a is $a" >&2\n  exit 1\n}\n'),
+    ('function status', 'probe() {\n  [[ -s log ]] || return 1\n}\n'),
+    ('conditional action', '[[ -f ready ]] && break\n[[ -z "$d" ]] || options=(--derived-data "$d")\n'),
+    ('conditions', 'if [[ "$a" == b ]] ||\n    ! grep -q x file; then\n  echo hit\nelif (( n > 1 )); then\n  :\nfi\n'
+                   'while [[ $# -gt 0 ]]; do shift; done\nuntil ! pgrep -q x; do sleep 1; done\n'),
+    ('conditions on their own lines', 'if\n  [[ "$a" == b ]]\nthen\n  :\nelif\n  ! grep -q x file\nthen\n  :\nfi\n'
+                                      'while\n  (( n > 0 ))\ndo\n  n=0\ndone\n'),
+    ('a later command of a condition', 'if grep -q x file; [[ "$a" == b ]]; then :; fi\n'),
+    ('consumed after a redirection', '[[ "$a" == b ]] >/dev/null || { echo "a is $a" >&2; exit 1; }\n'),
+    ('consumed after a line continuation', '[[ "$a" == b ]] \\\n  || { echo "a is $a" >&2; exit 1; }\n'),
+    ('consumed negation', '! grep -q x file || { echo "x found" >&2; exit 1; }\n'),
+    ('consumed in a one-line bash -c script', "bash -c 'set -e; [[ \"$PWD\" == /tmp ]] || exit 1; ! false || exit 1' bash\n"),
+    ('consumed in a one-line function', 'probe() { [[ -s log ]] || return 1; }\n'),
+    ('arithmetic in a subshell', '( (( n > 0 )) || exit 1 )\n((n)) || true\n'),
+    ('substitutions and arithmetic', 'value="$( [[ -n "$a" ]] && echo "$(( n + 1 ))" || echo no )"\ncount=$(( count + 1 ))\n'),
+    ('comments and strings', '# [[ "$a" == b ]]\necho "[[ quoted ]] ! (( x ))"  # ! not a command\n'),
 ]
 with tempfile.TemporaryDirectory(prefix='innoflow-testing-contracts-') as directory:
     target = Path(directory)
@@ -51,4 +107,25 @@ with tempfile.TemporaryDirectory(prefix='innoflow-testing-contracts-') as direct
         if result.returncode == 0:
             raise SystemExit('Negative control unexpectedly passed: ' + name)
         print('PASS negative control:', name)
+    path = target / shell_target
+    original = path.read_text()
+    if not original.endswith('\n'):
+        raise SystemExit('Shell control target must end with a newline: ' + shell_target)
+    first_line = original.count('\n') + 1
+    for name, snippet, offset in rejected_shell:
+        path.write_text(original + snippet)
+        result = run()
+        path.write_text(original)
+        reported = [line for line in result.stdout.splitlines() if line.startswith('FAIL: scripts/')]
+        expected = f'FAIL: {shell_target}:{first_line + offset}: '
+        if result.returncode == 0 or len(reported) != 1 or not reported[0].startswith(expected):
+            raise SystemExit(f'Shell negative control not reported at {expected!r}: {name}\n{result.stdout}')
+        print('PASS negative control: selftest check,', name)
+    for name, snippet in accepted_shell:
+        path.write_text(original + snippet)
+        result = run()
+        path.write_text(original)
+        if result.returncode:
+            raise SystemExit(f'Consumed shell check was rejected: {name}\n{result.stdout}')
+        print('PASS control: consumed selftest check,', name)
 print('PASS: baseline and all testing-contract negative controls')

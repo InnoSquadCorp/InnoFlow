@@ -199,7 +199,7 @@ run_probe() {
   "$SCRIPT_DIR/run-focused-platform-runtime-tests.sh" \
     --destination "platform=iOS Simulator,id=FAKE-DEVICE-ID" \
     --package-root "$TMP_ROOT/package" || return $?
-  [[ -s "$FOCUSED_RUNTIME_COMMAND_LOG" ]]
+  [[ -s "$FOCUSED_RUNTIME_COMMAND_LOG" ]] || { echo "run_probe: no test command was run" >&2; return 1; }
 }
 
 run_probe
