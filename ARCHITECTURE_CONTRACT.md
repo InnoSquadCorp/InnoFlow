@@ -389,11 +389,16 @@ children, and derived `SelectedStore` projections.
   or payload-domain exhaustiveness; those remain `requireComplete(...)` tests.
 - `PhaseTransitionGraph.mermaidDiagram()` and `dotGraph(name:)` export stable,
   deterministic documentation source from the same declared topology. Phases
-  are numbered in `String(reflecting:)` order; phases that share a description
-  are numbered by the phases they come from and lead to, and phases that the
-  transitions cannot tell apart either by the numbering whose edges sort
-  first, so the output depends only on the descriptions and the transitions,
-  never on hash order.
+  are numbered in `String(reflecting:)` order, phases that share that
+  description by `String(describing:)` and then by the bytes of the two;
+  phases that share both descriptions are numbered by the phases they come
+  from and lead to, and phases that the transitions cannot tell apart either
+  by the numbering whose edges sort first, so the output depends only on the
+  descriptions and the transitions. Finding that last numbering stops after
+  a fixed amount of work, which covers the tied phases of a hand-written
+  graph. A graph in which more than a dozen phases share both descriptions
+  can need more: it still exports every phase and transition, but the order
+  of those phases can then follow hash order.
 - `validatePhaseTransitions(...)` still exists for backward compatibility.
 - Guard-bearing transitions remain intentionally out of scope for `PhaseTransitionGraph`; see [ADR-phase-transition-guards](docs/adr/ADR-phase-transition-guards.md).
 - Conditional phase resolution lives in `PhaseMap`; see [ADR-declarative-phase-map](docs/adr/ADR-declarative-phase-map.md).
@@ -505,7 +510,10 @@ unfinished. The running drain reduces it, drains its follow-ups and schedules
 its effects as above before the call that started that drain returns.
 
 Lifetime ownership metadata does not introduce a scheduling boundary. A bare
-child `.send` or output stays synchronous through `optionalChild`; emitted
+child `.send` or output that the store would handle synchronously without
+`optionalChild` stays synchronous through it: that is the case while the
+parent returns no effect of its own for the action, since a child effect
+merged with a parent effect is interpreted like any `merge`. Emitted
 actions retain the captured owner until queue admission. Reentrant removal or
 replacement can reject that queued action with the normal drop observation.
 Once an action is admitted, the new reducer composition determines ownership:

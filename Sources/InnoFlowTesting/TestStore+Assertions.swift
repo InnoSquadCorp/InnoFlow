@@ -21,6 +21,12 @@ package struct TestStoreSourceLocation: Sendable {
     /// a failure has no user call site of its own.
     private var runningTestLocation: SourceLocation?
   #endif
+  /// Which generated step this location was built for, if any. An
+  /// exploration numbers the steps of an attempt and gives each one a
+  /// location that carries its number, so it can tell which step a failure
+  /// is attributed to, also when an effect the step started reports it
+  /// later. It changes nothing a report shows.
+  package var generatedStep: Int?
 
   package init(
     fileID: StaticString = #fileID,
@@ -39,19 +45,22 @@ package struct TestStoreSourceLocation: Sendable {
   package init(_ origin: EffectOrigin) {
     self.init(
       fileID: origin.fileID, filePath: origin.file, line: origin.line, column: origin.column)
+    let carried = origin.attribution as? TestStoreOriginAttribution
     #if canImport(Testing)
-      runningTestLocation = origin.attribution as? SourceLocation
+      runningTestLocation = carried?.runningTestLocation
     #endif
+    generatedStep = carried?.generatedStep
   }
 
   /// What an effect origin carries beyond the static coordinates, so a
-  /// failure of the effect names the same place as this location.
+  /// failure of the effect names the same place, and the same generated
+  /// step, as this location.
   var originAttribution: (any Sendable)? {
+    var carried = TestStoreOriginAttribution(generatedStep: generatedStep)
     #if canImport(Testing)
-      return runningTestLocation
-    #else
-      return nil
+      carried.runningTestLocation = runningTestLocation
     #endif
+    return carried.isEmpty ? nil : carried
   }
 
   /// The coordinates a report names: the running test for an unattributed
@@ -102,6 +111,23 @@ package struct TestStoreSourceLocation: Sendable {
       )
     }
   #endif
+}
+
+/// What a `TestStoreSourceLocation` keeps through an `EffectOrigin` beyond its
+/// static coordinates.
+private struct TestStoreOriginAttribution: Sendable {
+  var generatedStep: Int?
+  #if canImport(Testing)
+    var runningTestLocation: SourceLocation?
+  #endif
+
+  var isEmpty: Bool {
+    #if canImport(Testing)
+      return generatedStep == nil && runningTestLocation == nil
+    #else
+      return generatedStep == nil
+    #endif
+  }
 }
 
 extension EffectOrigin {

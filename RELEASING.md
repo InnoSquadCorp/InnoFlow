@@ -51,7 +51,7 @@ This document defines the minimum release quality bar for InnoFlow.
 
 Current stable public release: `6.0.2` (published on GitHub Releases, 2026-10-08)
 
-Release target: `6.1.0` (candidate prepared 2026-12-11; not tagged or published)
+Release target: `6.1.0` (candidate prepared 2026-12-12; not tagged or published)
 
 6.0.2's [Release Gate run 37826649872](https://github.com/InnoSquadCorp/InnoFlow/actions/runs/37826649872)
 completed the exact-SHA validation, evidence and publication gates at tag commit
@@ -340,10 +340,14 @@ Use `--check-id <id>` for a focused CI diagnostic attempt; the official workflow
 always executes the complete inventory. Keep the evidence root and its
 adjacent `.work` directory outside the source checkout. Failed attempts stay
 in the evidence root; a modified previously recorded artifact requires a new
-evidence root rather than relabeling or deleting the old receipt. A failed
-check also prints the end of its output in the job log, at most 40 lines of at
-most 500 bytes each, with workflow commands stopped meanwhile; the attempt's
-`output.log` keeps all of it. A runtime check deletes a simulator that fails
+evidence root rather than relabeling or deleting the old receipt. A check
+whose command exits with a failure also prints the end of that command's
+output in the job log, at most 40 lines of at most 500 bytes each, with
+workflow commands stopped meanwhile; the attempt's `output.log` keeps all of
+it. A check that fails later, at receipt validation or the manifest update,
+prints the validator's message instead. The failed attempt is recorded before
+anything is printed, and printing is best effort: a closed or unread standard
+error changes neither the record nor the exit status. A runtime check deletes a simulator that fails
 `simctl boot` or `simctl bootstatus -b` and creates the next one from the next
 reviewed device type, wrapping around, for at most three boots. It never changes
 the runtime or its OS version. The runner

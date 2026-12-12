@@ -632,17 +632,20 @@ Rules:
 
 - `PhaseMap` is post-reduce and owns the declared phase key path.
 - Base reducers must not mutate that phase directly once `PhaseMap` is active.
-  A direct write is reported as `directPhaseMutation`. In a debug build an
-  assertion then stops the program, except while a `TestStore` reduces the
-  action, which records a test failure instead. Wherever the reduction
-  continues, the phase layer restores the pre-reduce state, drops the base
-  reducer's effect and applies the declared transition. The restore copies
-  the `State` value back: changes made inside objects it references remain.
+  A base reducer that returns with another phase than it started with is
+  reported as `directPhaseMutation`; a write that leaves the phase equal is
+  not detected. In a debug build an assertion then stops the program, except
+  while a `TestStore` reduces the action, which records a test failure
+  instead. Wherever the reduction continues, the phase layer restores the
+  pre-reduce state, drops what the base reducer returned (its effect and any
+  output) and applies the declared transition. The restore copies the
+  `State` value back: changes made inside objects it references remain.
 - A resolution to the source phase follows the rule's `selfTransitionPolicy`
   (`.ignore`, the default, leaves the phase unchanged), whether or not the
   rule's targets list that phase; only a resolution to another phase outside
   the declared targets is an `undeclaredTarget`.
-- Illegal transitions assert in debug builds.
+- Illegal transitions assert in debug builds, with the same `TestStore`
+  exception.
 - Store runtime remains phase-agnostic.
 - `PhaseTransitionGraph` remains topology-only. Guard-bearing graph metadata is still out of scope.
 - Use `requireComplete(...)` only when a feature opts into explicit trigger
@@ -651,10 +654,13 @@ Rules:
   directly declared `Phase` case must be referenced as a source or target at
   compile time. It does not prove predicate or payload-domain exhaustiveness.
 - Mermaid and DOT exports must stay deterministic for documentation diffs:
-  phases sort by `String(reflecting:)`, phases that share a description by
-  the phases they come from and lead to, and phases that the transitions
-  cannot tell apart either by the numbering whose edges sort first, never by
-  hash order.
+  phases sort by `String(reflecting:)`, then `String(describing:)`, then the
+  bytes of the two; phases that share both descriptions by the phases they
+  come from and lead to, and phases that the transitions cannot tell apart
+  either by the numbering whose edges sort first. Finding that numbering
+  stops after a fixed amount of work (`DiagramNumbering.workLimit`): only
+  past it, which takes more than a dozen phases sharing both descriptions,
+  can the order of those phases follow hash order.
 - Generated action path members strip one leading underscore, so `_loadedCasePath` becomes `loadedCasePath`.
 
 ## Testing

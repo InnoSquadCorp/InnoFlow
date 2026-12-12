@@ -99,15 +99,16 @@ The important split is:
 - Prefer `CasePath`-based `On(...)` rules first, `Equatable` actions second, and keep `On(where:)`
   as an escape hatch for triggers that cannot be expressed more directly.
 
-If the base reducer mutates the declared phase directly while `PhaseMap` is active, the phase
-layer treats that as a programmer error: it reports `PhaseMapViolation.directPhaseMutation` to the
-map's diagnostics. In a debug build an assertion then stops the program, except while a
+If the base reducer returns with another phase than it started with while `PhaseMap` is active,
+the phase layer treats that as a programmer error: it reports
+`PhaseMapViolation.directPhaseMutation` to the map's diagnostics. A write that leaves the phase
+equal is not detected. In a debug build an assertion then stops the program, except while a
 `TestStore` reduces the action, which records a test failure instead. Wherever the reduction
 continues, the phase layer discards it, because its other work was computed against the rejected
-phase: it restores the state from before the base reducer ran, drops the effect the base reducer
-returned, and applies the declared `PhaseMap` transition for the previous phase to the restored
-state. The restore copies the `State` value back: changes made inside objects it references
-remain.
+phase: it restores the state from before the base reducer ran, drops what the base reducer
+returned (its effect and any output), and applies the declared `PhaseMap` transition for the
+previous phase to the restored state. The restore copies the `State` value back: changes made
+inside objects it references remain.
 
 ## 3. Render with `Store` and collection-scoped rows
 

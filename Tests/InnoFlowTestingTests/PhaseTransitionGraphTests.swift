@@ -312,6 +312,176 @@ struct PhaseTransitionGraphTests {
     }
     #expect(retained.count == 96)
   }
+
+  @Test("Exports order descriptions that differ only in their bytes by those bytes")
+  func exportsOrderCanonicallyEquivalentDescriptionsByBytes() {
+    // One scalar, and "e" with a combining accent: equal strings, other bytes.
+    let composed = LabeledPhase(id: 1, label: "\u{E9}")
+    let decomposed = LabeledPhase(id: 2, label: "e\u{301}")
+    #expect(composed.label == decomposed.label)
+    let mermaid = Array(
+      "stateDiagram-v2\n  state \"e\u{301}\" as phase0\n  state \"\u{E9}\" as phase1".utf8)
+
+    // Earlier graphs and sets stay alive, so each export hashes its phases
+    // into storage at another address, which seeds another iteration order.
+    var retained: [Any] = []
+    for round in 0..<32 {
+      let graph = PhaseTransitionGraph<LabeledPhase>([composed: [], decomposed: []])
+      #expect(Array(graph.mermaidDiagram().utf8) == mermaid, "round \(round)")
+      retained.append(graph)
+      retained.append(Set([composed, decomposed]))
+    }
+    #expect(retained.count == 64)
+  }
+
+  // MARK: - Numbering work limit
+
+  @Test("Numbering does not depend on the order in which the phases are given")
+  func numberingIgnoresTheGivenOrder() {
+    // The samples come from the generator's own values, not from the
+    // standard library's sampling, so every toolchain numbers the same graphs.
+    var generator = SplitMix64(seed: 0x5EED)
+    func below(_ bound: Int) -> Int { Int(generator.below(UInt64(bound))) }
+    func shuffled<Element>(_ elements: [Element]) -> [Element] {
+      var elements = elements
+      for index in elements.indices.dropLast() {
+        elements.swapAt(index, index + below(elements.count - index))
+      }
+      return elements
+    }
+
+    for sample in 0..<200 {
+      let count = 1 + below(7)
+      let labels = 1 + below(3)
+      let keys = (0..<count).map { _ in below(labels) }
+      var edges: [(source: Int, target: Int)] = []
+      for source in 0..<count {
+        for target in 0..<count where below(4) == 0 {
+          edges.append((source, target))
+        }
+      }
+
+      var signatures: Set<String> = []
+      for _ in 0..<4 {
+        let renamed = shuffled(Array(0..<count))
+        var givenKeys = Array(repeating: 0, count: count)
+        var successors = Array(repeating: [Int](), count: count)
+        for phase in 0..<count {
+          givenKeys[renamed[phase]] = keys[phase]
+        }
+        for edge in shuffled(edges) {
+          successors[renamed[edge.source]].append(renamed[edge.target])
+        }
+        let outcome = DiagramNumbering(keys: givenKeys, successors: successors).numbering()
+        #expect(outcome.isComplete, "sample \(sample)")
+        var positions = Array(repeating: 0, count: count)
+        for (position, phase) in outcome.order.enumerated() {
+          positions[phase] = position
+        }
+        let numbered = successors.enumerated()
+          .flatMap { source, targets in targets.map { [positions[source], positions[$0]] } }
+          .sorted { $0.lexicographicallyPrecedes($1) }
+        signatures.insert("\(outcome.order.map { givenKeys[$0] }) \(numbered)")
+      }
+      #expect(signatures.count == 1, "sample \(sample)")
+    }
+  }
+
+  @Test("Numbering the tied phases of a small graph stays within its work limit")
+  func numberingCompletesWithinItsWorkLimit() {
+    let graphs: [(name: String, successors: [[Int]])] = [
+      ("one six-cycle and two three-cycles", Self.cycles(copies: 1)),
+      ("sixteen phases without transitions", Array(repeating: [], count: 16)),
+      ("a ring of thirty-two", (0..<32).map { [($0 + 1) % 32] }),
+      (
+        "ten phases, each leading to all others",
+        (0..<10).map { phase in (0..<10).filter { $0 != phase } }
+      ),
+    ]
+    for graph in graphs {
+      let outcome = DiagramNumbering(
+        keys: Array(repeating: "S", count: graph.successors.count), successors: graph.successors
+      ).numbering()
+      #expect(outcome.isComplete, "\(graph.name)")
+      #expect(outcome.work < DiagramNumbering.workLimit, "\(graph.name)")
+      #expect(outcome.order.sorted() == Array(graph.successors.indices), "\(graph.name)")
+    }
+  }
+
+  @Test("Numbering stops at its work limit and still returns every phase")
+  func numberingStopsAtItsWorkLimit() {
+    let graphs: [(name: String, successors: [[Int]])] = [
+      // No symmetry maps a six-cycle onto a three-cycle, and the transitions
+      // around a phase look the same in both: the search has to compare the
+      // numberings of every arrangement of the twelve cycles.
+      ("four times a six-cycle and two three-cycles", Self.cycles(copies: 4)),
+      // The first numbering alone fixes two thousand phases one by one.
+      ("two thousand phases without transitions", Array(repeating: [], count: 2_000)),
+      // Splitting the classes once takes five hundred passes.
+      ("a ring of a thousand", (0..<1_000).map { [($0 + 1) % 1_000] }),
+    ]
+    for graph in graphs {
+      let outcome = DiagramNumbering(
+        keys: Array(repeating: "S", count: graph.successors.count), successors: graph.successors
+      ).numbering()
+      let pass = graph.successors.count + graph.successors.reduce(0) { $0 + $1.count }
+      #expect(!outcome.isComplete, "\(graph.name)")
+      #expect(outcome.work <= DiagramNumbering.workLimit + 2 * pass, "\(graph.name)")
+      #expect(outcome.order.sorted() == Array(graph.successors.indices), "\(graph.name)")
+    }
+  }
+
+  @Test("An export past the work limit still shows every phase and transition")
+  func exportsPastTheWorkLimitStayWhole() {
+    let successors = Self.cycles(copies: 4)
+    let phases = successors.indices.map { LabeledPhase(id: $0, label: "S") }
+    var adjacency: [LabeledPhase: Set<LabeledPhase>] = [:]
+    for (source, targets) in successors.enumerated() {
+      adjacency[phases[source]] = Set(targets.map { phases[$0] })
+    }
+    let lines = PhaseTransitionGraph(adjacency).mermaidDiagram()
+      .split(separator: "\n").map(String.init)
+
+    #expect(lines.first == "stateDiagram-v2")
+    #expect(
+      Array(lines.dropFirst().prefix(48)) == (0..<48).map { "  state \"S\" as phase\($0)" })
+    var next: [Int: Int] = [:]
+    for line in lines.dropFirst(49) {
+      let ends = line.split(separator: " ").filter { $0.hasPrefix("phase") }
+        .compactMap { Int($0.dropFirst("phase".count)) }
+      #expect(ends.count == 2, "\(line)")
+      guard ends.count == 2 else { continue }
+      #expect(next.updateValue(ends[1], forKey: ends[0]) == nil, "\(line)")
+    }
+    #expect(next.count == 48)
+    // Every phase is still on a cycle of its own length: 24 on six-cycles
+    // and 24 on three-cycles.
+    var lengths: [Int: Int] = [:]
+    for start in 0..<48 {
+      var length = 1
+      var phase = next[start]
+      while let current = phase, current != start, length <= 48 {
+        length += 1
+        phase = next[current]
+      }
+      lengths[length, default: 0] += 1
+    }
+    #expect(lengths == [3: 24, 6: 24])
+  }
+
+  /// `copies` times a six-phase cycle and two three-phase cycles, as the
+  /// successors of phases numbered from zero.
+  private static func cycles(copies: Int) -> [[Int]] {
+    var successors: [[Int]] = []
+    for copy in 0..<copies {
+      for (offset, length) in [(0, 6), (6, 3), (9, 3)] {
+        for step in 0..<length {
+          successors.append([12 * copy + offset + (step + 1) % length])
+        }
+      }
+    }
+    return successors
+  }
 }
 
 private enum ExportPhase: Hashable, Sendable {

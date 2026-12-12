@@ -28,18 +28,22 @@ import Foundation
 /// and an explicit opt-in `PhaseMap` shape; it is intentionally deferred until
 /// real workloads show the linear walk is on the hot path.
 public enum PhaseMapViolation<Action: Sendable, Phase: Hashable & Sendable>: Sendable {
-  /// The base reducer wrote the phase key path that `PhaseMap` owns. In a
-  /// debug build an assertion then stops the program, except while a
-  /// `TestStore` reduces the action, which records a test failure instead.
-  /// Wherever the reduction continues, the phase layer discards it: it
-  /// restores the state from before the base reducer ran, drops the effect
-  /// the base reducer returned, and then applies the declared transition for
-  /// `previousPhase` to the restored state. The restore copies the `State`
-  /// value back: changes made inside objects it references remain.
+  /// The base reducer returned with another phase than it started with at
+  /// the key path that `PhaseMap` owns. A write that leaves the phase equal
+  /// is not detected. In a debug build an assertion then stops the program,
+  /// except while a `TestStore` reduces the action, which records a test
+  /// failure instead. Wherever the reduction continues, the phase layer
+  /// discards it: it restores the state from before the base reducer ran,
+  /// drops what the base reducer returned (its effect and any output), and
+  /// then applies the declared transition for `previousPhase` to the
+  /// restored state. The restore copies the `State` value back: changes
+  /// made inside objects it references remain.
   case directPhaseMutation(action: Action, previousPhase: Phase, postReducePhase: Phase)
   /// An `On(...)` rule resolved to a phase other than its source phase that
   /// its declared targets do not list. The phase layer keeps the source
-  /// phase, keeps the base reducer's other work and asserts in debug builds.
+  /// phase and the base reducer's other work, and reports the violation as
+  /// it reports a direct phase mutation: an assertion in a debug build, a
+  /// test failure while a `TestStore` reduces the action.
   /// A resolution to the source phase is never an undeclared target: the
   /// rule's ``SelfTransitionPolicy`` decides it.
   case undeclaredTarget(
@@ -49,8 +53,8 @@ public enum PhaseMapViolation<Action: Sendable, Phase: Hashable & Sendable>: Sen
     declaredTargets: Set<Phase>
   )
   /// An `On(...)` rule resolved to the source phase while its
-  /// `selfTransitionPolicy` was `.forbid`. The runtime makes no state change
-  /// and asserts in debug builds.
+  /// `selfTransitionPolicy` was `.forbid`. The phase layer makes no state
+  /// change and reports the violation the same way.
   case illegalSelfTransition(action: Action, phase: Phase)
 }
 
