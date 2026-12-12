@@ -60,7 +60,7 @@ jobs:
         run: |
           set -euo pipefail
           evidence_root="$RUNNER_TEMP/innoflow-release-preflight-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          [[ ! -e "$evidence_root" && ! -L "$evidence_root" ]]
+          [[ ! -e "$evidence_root" && ! -L "$evidence_root" ]] || { echo "::error::$evidence_root already exists"; exit 1; }
           echo "root=$evidence_root" >>"$GITHUB_OUTPUT"
 
       - name: Provision exact runtime and execute required check
@@ -122,7 +122,7 @@ jobs:
         run: |
           set -euo pipefail
           evidence_root="$RUNNER_TEMP/innoflow-release-preflight-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          [[ ! -e "$evidence_root" && ! -L "$evidence_root" ]]
+          [[ ! -e "$evidence_root" && ! -L "$evidence_root" ]] || { echo "::error::$evidence_root already exists"; exit 1; }
           echo "root=$evidence_root" >>"$GITHUB_OUTPUT"
       - name: Merge unchanged receipts and verify all 28 required checks
         working-directory: components/InnoFlow
