@@ -22,7 +22,7 @@ SH
 cat >"$fixture_root/bin/xcrun" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ "$*" == *"xcresulttool get build-results"* ]]
+[[ "$*" == *"xcresulttool get build-results"* ]] || { echo "fake xcrun: unexpected arguments: $*" >&2; exit 64; }
 printf '%s\n' '{"actionTitle":"Building workspace InnoFlow","status":"succeeded","startTime":100,"endTime":101,"destination":{"platform":"macOS","osVersion":"27.0","deviceId":"fixture","deviceName":"Mac"},"errorCount":0,"warningCount":0,"analyzerWarningCount":0,"errors":[],"warnings":[],"analyzerWarnings":[]}'
 SH
 chmod +x "$fixture_root/bin/xcodebuild" "$fixture_root/bin/xcrun"

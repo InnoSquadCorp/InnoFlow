@@ -126,9 +126,181 @@ for directory in sorted(path for path in (root / 'Tests').iterdir() if path.is_d
 if not suites:
     failures.append('No @Suite attribute found under Tests/<Target>; the time-limit check would be vacuous')
 
+
+# Bash 3.2, the /bin/bash of macOS and of the macOS runners that run the bash
+# selftests, does not stop at a failed `[[ … ]]` or `(( … ))` under `set -e`,
+# also when its output is redirected, and no bash stops at a failed
+# `!`-negated command. A selftest check whose status nothing consumes
+# therefore asserts nothing. The scan is textual: it reads every line,
+# including heredoc stubs and quoted `bash -c` bodies, as shell code, and a
+# `bash -c` or `sh -c` script quoted on one line as code of its own, so a
+# check that is a script's, function's or subshell's own status is written
+# `|| exit 1` or `|| return 1` as well. A condition, from `if`, `elif`,
+# `while` or `until` to its `then` or `do`, consumes the statuses of its
+# commands, also when the keyword stands alone on its line.
+def shell_lex(text):
+    """Split one logical shell line at `;`, `;;` and `&` into command lists, and
+    each list at `&&` and `||` into its elements, outside quotes, substitutions,
+    arithmetic and `[[ ]]`. Return the lists, the innermost context still open
+    at the end, and the code before a trailing comment."""
+    lists, elements, stack = [], [], []
+    start = index = 0
+    while index < len(text):
+        character = text[index]
+        top = stack[-1] if stack else None
+        word_start = index == 0 or text[index - 1] in ' \t;&|()'
+        if top == "'":
+            if character == "'":
+                stack.pop()
+        elif top in ('"', '`'):
+            if character == '\\':
+                index += 1
+            elif character == top:
+                stack.pop()
+            elif top == '"' and text.startswith(('$(', '${'), index):
+                stack.append(text[index:index + 2])
+                index += 1
+            elif top == '"' and character == '`':
+                stack.append('`')
+        elif character == '\\':
+            index += 1
+        elif character == '#' and word_start:
+            break
+        elif character in '\'"`':
+            stack.append(character)
+        elif text.startswith('$((', index) or (word_start and text.startswith('((', index)):
+            stack.append('((')
+            index += 2 if character == '$' else 1
+        elif top == '((' and text.startswith('))', index):
+            stack.pop()
+            index += 1
+        elif text.startswith(('$(', '${'), index):
+            stack.append(text[index:index + 2])
+            index += 1
+        elif character == '(' and stack:
+            stack.append('(')
+        elif character == ')' and top in ('(', '$('):
+            stack.pop()
+        elif character == '}' and top == '${':
+            stack.pop()
+        elif word_start and text.startswith('[[', index) and text[index + 2:index + 3] in ('', ' ', '\t'):
+            stack.append('[[')
+            index += 1
+        elif top == '[[' and text.startswith(']]', index) and text[index - 1] in ' \t':
+            stack.pop()
+            index += 1
+        elif not stack and text.startswith(('&&', '||'), index):
+            elements.append(text[start:index])
+            start = index + 2
+            index += 1
+        elif not stack and (character == ';' or (
+                character == '&' and text[index - 1:index] not in ('>', '<') and text[index + 1:index + 2] != '>')):
+            lists.append(elements + [text[start:index]])
+            elements = []
+            start = index + 1
+        index += 1
+    end = min(index, len(text))
+    lists.append(elements + [text[start:end]])
+    return lists, (stack[-1] if stack else None), text[:end].rstrip()
+
+
+def continuation(code):
+    """How a logical line that ends with `code` goes on: '\\' for a
+    line-continuation backslash, '|' for a trailing `|`, `||` or `&&`, and None
+    when it ends there. An escaped character is a word, so `\\|` and `\\\\`
+    end the line."""
+    for operator in ('\\', '||', '|', '&&'):
+        if code.endswith(operator):
+            head = code[:-len(operator)]
+            escaped = (len(head) - len(head.rstrip('\\'))) % 2 == 1
+            if operator == '\\':
+                return None if escaped else '\\'
+            # In `\||` only the first `|` is escaped; the second one pipes.
+            return '|' if not escaped or operator == '||' else None
+    return None
+
+
+def shell_statements(lines):
+    """Yield (line number, code) of each logical line: a line joined with the
+    lines that a line-continuation `\\`, a trailing `|`, `||` or `&&` or an
+    unclosed `[[` continues."""
+    pending, first = None, 0
+    for number, line in enumerate(lines, 1):
+        code = shell_lex(line.strip())[2]
+        if not code:
+            continue
+        if pending is None:
+            pending, first = code, number
+        else:
+            pending += ' ' + code
+        _, context, joined = shell_lex(pending)
+        goes_on = continuation(joined) if context in (None, '[[') else None
+        if goes_on == '\\':
+            pending = joined[:-1].rstrip()
+        if goes_on or context == '[[':
+            continue
+        yield first, pending
+        pending = None
+    if pending is not None:
+        yield first, pending
+
+
+# Words that open a body, a subshell (`((` opens arithmetic instead), a
+# function body or a case arm before its first command.
+body_openers = re.compile(
+    r'\A(?:(?:then|do|else|\{|[^\s()\'"]+\)|(?:function\s+)?[A-Za-z_][\w:.-]*\s*\(\s*\)\s*\{'
+    r'|function\s+[A-Za-z_][\w:.-]*\s+\{)\s+|\((?!\()\s*)+')
+# Redirections after a check do not consume its status.
+redirections = r'(?:\s*(?:\d*(?:>>|>&|<&|>\||<>|>|<)|&>>?)\s*[^\s;&|<>]+)*'
+unconsumed_checks = [
+    (re.compile(r'\[\[\s.*\s\]\]' + redirections, re.S), 'a failed [[ ]] does not stop set -e in bash 3.2 (macOS /bin/bash); write '
+     '`[[ … ]] || { echo "<what failed>" >&2; exit 1; }`, or `|| exit 1`/`|| return 1` for a script or function status'),
+    (re.compile(r'\(\(.*\)\)' + redirections, re.S), 'a failed (( )) does not stop set -e in bash 3.2 (macOS /bin/bash); write '
+     '`(( … )) || { echo "<what failed>" >&2; exit 1; }`, or `|| exit 1`/`|| return 1` for a script or function status'),
+    (re.compile(r'!\s.*', re.S), 'no bash stops set -e at a failed !-negated command; write '
+     '`if <command>; then echo "<what failed>" >&2; exit 1; fi`'),
+]
+# A `bash -c` or `sh -c` script quoted on one line.
+shell_c_scripts = re.compile(
+    r'''(?<![\w./-])(?:[\w./-]*/)?(?:ba)?sh(?:\s+-[A-Za-z]*o\s+[\w-]+|\s+--?[A-Za-z][\w-]*)*?\s+-[A-Za-z]*c\s+'''
+    r'''(?:'([^']*)'|"((?:[^"\\]|\\.)*)")''')
+
+
+def unconsumed(statements):
+    """Yield (line number, remedy) of each check whose status nothing consumes."""
+    condition = across = False
+    for number, code in statements:
+        for elements in shell_lex(code)[0]:
+            head = elements[0].strip()
+            if condition:
+                if not re.match(r'(?:then|do)\b', head):
+                    continue
+                condition = False
+            opener = body_openers.sub('', head)
+            if re.match(r'(?:if|elif|while|until)\b', opener):
+                condition, across = True, re.fullmatch(r'(?:if|elif|while|until)', opener) is not None
+                continue
+            last = body_openers.sub('', elements[-1].strip())
+            for pattern, remedy in unconsumed_checks:
+                if pattern.fullmatch(last):
+                    yield number, remedy
+                    break
+        condition = condition and across
+        for script in shell_c_scripts.finditer(code):
+            body = script[1] if script[1] is not None else script[2]
+            yield from ((number, remedy) for _, remedy in unconsumed([(number, body)]))
+
+
+selftests = sorted((root / 'scripts').glob('*-selftest.sh'))
+for path in selftests:
+    for number, remedy in unconsumed(shell_statements(path.read_text().split('\n'))):
+        failures.append(f'{path.relative_to(root)}:{number}: {remedy}')
+if not selftests:
+    failures.append('No scripts/*-selftest.sh found; the selftest errexit check would be vacuous')
+
 if failures:
     for failure in failures:
         print('FAIL:', failure)
     sys.exit(1)
 print(f'PASS: testing source locations, framework routing, lexical scope, deterministic waits, '
-      f'and time limits of {suites} suites')
+      f'time limits of {suites} suites, and consumed check statuses in {len(selftests)} bash selftests')
