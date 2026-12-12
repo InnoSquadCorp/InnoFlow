@@ -51,12 +51,28 @@ package struct EffectOrigin: Sendable {
   package let fileID: StaticString
   package let line: UInt
   package let column: UInt
+  /// What the testing layer keeps about the place this origin was created
+  /// from beyond the coordinates above, such as the running test it reports
+  /// at when a step has no call site of its own, and which generated step
+  /// that was. The runtime only carries it.
+  package let attribution: (any Sendable)?
 
   package init(file: StaticString, line: UInt, fileID: StaticString? = nil, column: UInt = 1) {
+    self.init(file: file, line: line, fileID: fileID, column: column, attribution: nil)
+  }
+
+  package init(
+    file: StaticString,
+    line: UInt,
+    fileID: StaticString?,
+    column: UInt,
+    attribution: (any Sendable)?
+  ) {
     self.file = file
     self.fileID = fileID ?? file
     self.line = line
     self.column = column
+    self.attribution = attribution
   }
 }
 

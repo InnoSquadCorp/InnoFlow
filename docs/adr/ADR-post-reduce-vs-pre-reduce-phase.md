@@ -50,7 +50,8 @@ Cons:
 
 The base reducer runs unmodified. After it returns, the phase decorator inspects the action
 and the post-reduce state, resolves the declared phase rule, and writes the new phase value.
-Illegal transitions assert in debug builds; release builds keep the existing phase.
+Illegal transitions assert in debug builds, or record a test failure while a `TestStore`
+reduces the action; release builds keep the existing phase.
 
 Pros:
 
@@ -105,7 +106,14 @@ ordinary `switch action` code when a feature needs them.
 - conditional transitions can read post-action state, including effect-driven values, because
   resolution happens after the reducer has run
 - features that need to reject an action outright still do so in the reducer body; the phase
-  layer never silently swallows the action's non-phase work
+  layer never swallows the action's non-phase work because a transition is illegal or
+  undeclared. The one exception is a base reducer that changes the phase itself, returning
+  with another phase than it started with, which bypasses phase ownership: the decorator
+  reports `directPhaseMutation`, whose assertion stops a debug build unless a `TestStore` is
+  reducing; wherever the reduction continues, it restores the whole pre-reduce state value and
+  drops what the base reducer returned, its effect and any output, since all of it was
+  computed against the rejected phase, and then applies the declared transition for the
+  previous phase. A write that leaves the phase equal is not detected
 - a future requirement for hard pre-reduce blocking would need a new ADR rather than a quiet
   change to `PhaseMap`'s execution position
 - the post-reduce shape composes cleanly with `validatePhaseTransitions(...)` and

@@ -87,6 +87,10 @@ public struct TestStoreExplorationContext<State: Sendable>: Sendable {
   public let elapsedTime: Duration
 }
 
+/// Where a failure was reported. An exploration step has no call site of its
+/// own, so under Swift Testing this names the running test rather than a line
+/// inside InnoFlowTesting. XCTest exposes no running test location, so there
+/// it keeps the framework's coordinates.
 public struct TestStoreExplorationSourceLocation: Sendable, Equatable {
   public let fileID: String
   public let filePath: String
@@ -94,10 +98,11 @@ public struct TestStoreExplorationSourceLocation: Sendable, Equatable {
   public let column: UInt
 
   package init(_ location: TestStoreSourceLocation) {
-    fileID = location.fileID.description
-    filePath = location.filePath.description
-    line = location.line
-    column = location.column
+    let reported = location.reportedCoordinates
+    fileID = reported.fileID
+    filePath = reported.filePath
+    line = reported.line
+    column = reported.column
   }
 }
 
@@ -139,6 +144,9 @@ where R.State: Equatable, R.Action: Equatable {
 
   /// A directly runnable typed scenario. Each advance uses the destination
   /// store's clock, so the result never captures a disposed exploration store.
+  /// Its steps have no call site of their own: a failure is reported at the
+  /// latest assertion the test made on the store, or at the running Swift
+  /// Testing test when the scenario starts before any.
   public var scenario: TestStoreScenario<R> {
     .init(
       seed: seed,
@@ -149,7 +157,8 @@ where R.State: Equatable, R.Action: Equatable {
             guard !Task.isCancelled else { return .cancelled }
             do { try await executeExplorationChoice(choice, on: store) } catch is CancellationError
             { return .cancelled } catch {
-              store.issueReporter("Exploration replay failed: \(error)", .init())
+              store.issueReporter(
+                "Exploration replay failed: \(error)", store.latestInteractionLocation)
             }
             return Task.isCancelled ? .cancelled : .completed
           })
@@ -221,14 +230,14 @@ public struct TestStoreExplorer<R: Reducer> where R.State: Equatable, R.Action: 
     var validated = false
     var cleanupCompleted = original.cleanupCompleted
     var replayBlocked = !cleanupCompleted
-    if let failure = original.failure, failure.kind == .diagnostic, !original.cancelled,
+    if original.failure?.kind == .diagnostic, !original.cancelled,
       !original.invalid, !replayBlocked,
       !Task.isCancelled
     {
       let confirmation = await attempt(replaying: best, maxSteps: best.count)
       cleanupCompleted = cleanupCompleted && confirmation.cleanupCompleted
       replayBlocked = !cleanupCompleted
-      validated = confirmation.matches(failure)
+      validated = confirmation.matches(original)
       if minimize, validated {
         var granularity = 2
         while best.count >= 2, !Task.isCancelled, !replayBlocked {
@@ -243,7 +252,7 @@ public struct TestStoreExplorer<R: Reducer> where R.State: Equatable, R.Action: 
               replayBlocked = true
               break
             }
-            if result.matches(failure) {
+            if result.matches(original) {
               best = candidate
               granularity = max(2, granularity - 1)
               reduced = true
@@ -261,7 +270,7 @@ public struct TestStoreExplorer<R: Reducer> where R.State: Equatable, R.Action: 
           let finalCheck = await attempt(replaying: best, maxSteps: best.count)
           cleanupCompleted = cleanupCompleted && finalCheck.cleanupCompleted
           replayBlocked = !cleanupCompleted
-          validated = finalCheck.matches(failure)
+          validated = finalCheck.matches(original)
           if !validated { best = original.steps }
         }
       }
@@ -276,16 +285,31 @@ public struct TestStoreExplorer<R: Reducer> where R.State: Equatable, R.Action: 
       cleanupCompleted: cleanupCompleted)
   }
 
+  /// What a diagnostic is attributed to. A generated step has no call site
+  /// of its own, so the place its failures are reported at says nothing
+  /// about the step: it is the latest assertion the test made on the store,
+  /// or the running test. The kind of the step is compared instead, so that
+  /// the same message from an effect another kind of step started is another
+  /// failure. A diagnostic reported anywhere else, such as an invariant's
+  /// declaration, is compared by that place.
+  private enum FailureOrigin: Equatable {
+    case send, receive, finish
+    case location(TestStoreExplorationSourceLocation)
+  }
+
   private struct Attempt {
     var steps: [Choice] = []
     var failure: TestStoreExplorationFailure?
+    var failureOrigin: FailureOrigin?
     var invalid = false
     var cancelled = false
     var cleanupCompleted = false
-    func matches(_ target: TestStoreExplorationFailure) -> Bool {
-      !invalid && !cancelled && cleanupCompleted && failure?.kind == target.kind
-        && failure?.signature == target.signature
-        && failure?.sourceLocation == target.sourceLocation
+    /// Whether this attempt reproduced the failure of `target`: the same
+    /// kind and signature, attributed to the same kind of step.
+    func matches(_ target: Attempt) -> Bool {
+      guard let failure, let expected = target.failure else { return false }
+      return !invalid && !cancelled && cleanupCompleted && failure.kind == expected.kind
+        && failure.signature == expected.signature && failureOrigin == target.failureOrigin
     }
   }
 
@@ -295,10 +319,12 @@ public struct TestStoreExplorer<R: Reducer> where R.State: Equatable, R.Action: 
     var result = Attempt()
     var diagnostic: String?
     var diagnosticLocation: TestStoreExplorationSourceLocation?
+    var diagnosticStep: Int?
     store.issueReporter = { message, location in
       if diagnostic == nil {
         diagnostic = message
         diagnosticLocation = .init(location)
+        diagnosticStep = location.generatedStep
       }
     }
     store.warningReporter = { _, _ in }
@@ -355,7 +381,7 @@ public struct TestStoreExplorer<R: Reducer> where R.State: Equatable, R.Action: 
       }
       result.steps.append(choice)
       do {
-        try await executeExplorationChoice(choice, on: store)
+        try await executeExplorationChoice(choice, on: store, step: index)
         if case .advance(let duration, _) = choice.operation { elapsedTime += duration }
       } catch is CancellationError {
         result.cancelled = true
@@ -365,6 +391,8 @@ public struct TestStoreExplorer<R: Reducer> where R.State: Equatable, R.Action: 
           result.failure = .init(
             kind: .diagnostic, signature: explorationFailureSignature(message),
             message: message, stepIndex: index, sourceLocation: diagnosticLocation)
+          result.failureOrigin = origin(
+            step: diagnosticStep, location: diagnosticLocation, in: result.steps)
         } else {
           result.failure = .init(
             kind: .configuration, signature: "exploration precondition: \(error)",
@@ -380,6 +408,8 @@ public struct TestStoreExplorer<R: Reducer> where R.State: Equatable, R.Action: 
         result.failure = .init(
           kind: .diagnostic, signature: explorationFailureSignature(message),
           message: message, stepIndex: index, sourceLocation: diagnosticLocation)
+        result.failureOrigin = origin(
+          step: diagnosticStep, location: diagnosticLocation, in: result.steps)
         break
       }
     }
@@ -388,7 +418,8 @@ public struct TestStoreExplorer<R: Reducer> where R.State: Equatable, R.Action: 
     // fabricated reducer reproduction. Keep any original diagnostic intact.
     store.issueReporter = { _, _ in }
     await store.cancelAllEffects()
-    _ = await store.finishResult(timeout: store.effectTimeout)
+    _ = await store.finishResult(
+      timeout: store.effectTimeout, location: store.latestInteractionLocation)
     // A cancelled caller makes finishResult return .cancelled even for an
     // already idle store. The physical activity ledger is the authority;
     // cancellation acceptance alone cannot prove completion.
@@ -408,6 +439,25 @@ public struct TestStoreExplorer<R: Reducer> where R.State: Equatable, R.Action: 
   }
 }
 
+extension TestStoreExplorer {
+  /// The origin of a diagnostic reported at a location that carries `step`,
+  /// the number of one of `steps`, or at `location` otherwise. Only steps
+  /// that send, receive or finish give their number to a location.
+  private func origin(
+    step: Int?, location: TestStoreExplorationSourceLocation?, in steps: [Choice]
+  ) -> FailureOrigin? {
+    if let step, steps.indices.contains(step) {
+      switch steps[step].operation {
+      case .send: return .send
+      case .receive: return .receive
+      case .finish: return .finish
+      case .advance, .cancelEffects: break
+      }
+    }
+    return location.map(FailureOrigin.location)
+  }
+}
+
 private enum ExplorationInteractionError: Error {
   case missingManualClock
   case invalidClockAdvance
@@ -416,14 +466,22 @@ private enum ExplorationInteractionError: Error {
 
 @MainActor
 private func executeExplorationChoice<R: Reducer>(
-  _ choice: TestStoreExplorationChoice<R.Action>, on store: TestStore<R>
+  _ choice: TestStoreExplorationChoice<R.Action>, on store: TestStore<R>, step: Int? = nil
 ) async throws where R.State: Equatable, R.Action: Equatable {
   try Task.checkCancellation()
+  // A generated step has no call site of its own. Its failures, including
+  // those of the effects it starts, name the latest assertion the test made
+  // on this store, or the running test, never this file. In an exploration
+  // the location also carries the step's number in its attempt, which is how
+  // the exploration recognizes the step a failure is attributed to; a
+  // scenario replaying the steps does not number them.
+  var location = store.latestInteractionLocation
+  location.generatedStep = step
   switch choice.operation {
-  case .send(let action): await store.send(action)
-  case .receive(let action): await store.receive(action)
+  case .send(let action): await store.send(action, location: location)
+  case .receive(let action): await store.receive(action, location: location)
   case .cancelEffects: await store.cancelAllEffects()
-  case .finish: await store.finish()
+  case .finish: await store.finish(location: location)
   case .advance(let duration, let sleepers):
     guard duration >= .zero, sleepers >= 0 else {
       throw ExplorationInteractionError.invalidClockAdvance

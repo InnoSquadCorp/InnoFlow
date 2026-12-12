@@ -119,7 +119,10 @@ A source notification is not guaranteed. Of the 254 CI runs completed since the
 publisher existed (measured 2026-12-06), GitHub started no publisher run for any of
 the six recovery runs the coordinator dispatched with `GITHUB_TOKEN`, one for each of
 the sixteen runs that token only re-ran, and none for two of the other 232. The
-publisher therefore also runs every three hours as a reconcile. Its read-only
+publisher therefore also runs on a schedule as a reconcile. Its cron asks for a run
+every three hours, but GitHub starts scheduled runs best-effort, with no
+execution-time guarantee: from 2026-12-07 to 2026-12-10 it started seven, 8.3 to 15.6
+hours apart, so the reconcile bounds no publication delay. Its read-only
 `select-source` job reads current main and ends when Pages reports `succeed` for that
 commit. Otherwise it lists the successful push and dispatch runs of `ci.yml` and
 `docs.yml` for that commit and proves the newest of them, up to `CANDIDATES` in
@@ -158,7 +161,7 @@ whenever it runs, and the job for current main publishes whatever arrived around
 Under the default, with one deployment running and the deployment of current main
 waiting, a third job that the publisher then refuses (a late source of an older
 commit, a manual `Documentation` run of another ref) would cancel that publication and
-leave it to the next reconcile, up to three hours away. The cost is that such a job
+leave it to the next reconcile, whenever GitHub starts it. The cost is that such a job
 now runs to its refusal, a failed run instead of a cancelled one, and that every
 waiting notification for one commit deploys it again; a scheduled job still creates
 nothing for a commit that is live. GitHub documents the queue as holding up to 100

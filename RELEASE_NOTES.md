@@ -2,7 +2,7 @@
 
 ## 6.1.0 Release
 
-Release candidate prepared on **2026-12-08**. It is not tagged or published:
+Release candidate prepared on **2026-12-12**. It is not tagged or published:
 6.0.2 remains the published stable release until this candidate's main CI,
 28-check Release Preflight, evidence producer and verify-only Release Gate
 succeed and its publication is separately approved.

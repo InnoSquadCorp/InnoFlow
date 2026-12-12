@@ -44,6 +44,8 @@ cat >"$policy" <<'JSON'
     {"id":"voiceover","stage":"local-preflight","requirement":"required","profile":"manual","environment":{"assistiveTechnology":"VoiceOver"}},
     {"id":"mutator","stage":"local-preflight","requirement":"optional","profile":"command","allowedCommand":"sh -c","component":"fixture","commandContract":{"executable":"sh","exactArguments":["-c","printf mutation >> source.txt"]}},
     {"id":"interruptor","stage":"local-preflight","requirement":"optional","profile":"command","allowedCommand":"sh -c","component":"fixture","commandContract":{"executable":"sh","exactArguments":["-c","kill -TERM \"$PPID\"; sleep 1"]}},
+    {"id":"silent-failure","stage":"local-preflight","requirement":"optional","profile":"static","allowedCommand":"false","component":"fixture","commandContract":{"executable":"false","exactArguments":[]}},
+    {"id":"failing-output","stage":"local-preflight","requirement":"optional","profile":"command","allowedCommand":"sh -c","component":"fixture","commandContract":{"executable":"sh","exactArguments":["-c","echo failing output; exit 7"]}},
     {"id":"remote","stage":"pre-publication","requirement":"required","profile":"command","allowedCommand":"printf","component":"fixture","commandContract":{"executable":"printf"},"trustedProducerRequired":true}
   ],
   "matrices":[]
@@ -420,6 +422,75 @@ printf 'preexisting mutation\n' >>"$repository/source.txt"
 expect_failure "candidate mutation before execution" record static-empty before-mutation.log before-mutation.receipt -- true
 [[ ! -e "$evidence/before-mutation.log" ]] || { echo "Command ran for stale candidate" >&2; exit 1; }
 git -C "$repository" checkout -q -- source.txt
+# A failed command names its cause to the caller: the end of its output, with
+# workflow commands stopped meanwhile, or that it printed nothing.
+if record core failed-core.log failed-core.receipt -- printf 'core output %d\n' 1 bad >/dev/null 2>"$fixture_root/failed-core.err"; then
+  echo "Failed evidence command was accepted" >&2
+  exit 1
+fi
+grep -qx 'Evidence command exited with status 1; the end of failed-core.log (at most 40 lines of at most 500 bytes each):' \
+  "$fixture_root/failed-core.err"
+grep -q 'invalid number' "$fixture_root/failed-core.err"
+grep -qx 'core output 1' "$fixture_root/failed-core.err"
+token="$(sed -n 's/^::stop-commands::\([0-9a-f]\{32\}\)$/\1/p' "$fixture_root/failed-core.err")"
+[[ -n "$token" && "$(tail -n 1 "$fixture_root/failed-core.err")" == "::$token::" ]] ||
+  { echo "Failure tail did not resume workflow commands at its end" >&2; exit 1; }
+if record silent-failure silent-failure.log silent-failure.receipt -- false >/dev/null 2>"$fixture_root/silent-failure.err"; then
+  echo "Failed silent evidence command was accepted" >&2
+  exit 1
+fi
+[[ "$(cat "$fixture_root/silent-failure.err")" == 'Evidence command exited with status 1 without output' ]] ||
+  { echo "Silent evidence command failure was not named" >&2; exit 1; }
+# Printing is best effort. A caller that closed standard error, or whose
+# reader of it is gone, still gets the attempt and the exit status it would
+# have got: for a failed command, and for an attempt that is blocked.
+attempts_with_status() {
+  awk -F '\t' -v status="$1" 'NR > 1 && $3 == status' "$evidence/attempts.tsv" | wc -l | tr -d ' '
+}
+recorded_failures="$(attempts_with_status FAIL)"
+set +e
+record failing-output closed-stderr.log closed-stderr.receipt -- sh -c 'echo failing output; exit 7' >/dev/null 2>&-
+closed_stderr_exit=$?
+set -e
+[[ $closed_stderr_exit -eq 7 ]] ||
+  { echo "Closed standard error changed the exit status to $closed_stderr_exit" >&2; exit 1; }
+[[ "$(attempts_with_status FAIL)" -eq $((recorded_failures + 1)) ]] ||
+  { echo "Closed standard error lost the FAIL attempt" >&2; exit 1; }
+[[ ! -e "$evidence/closed-stderr.receipt" ]] ||
+  { echo "Failed evidence command received a receipt" >&2; exit 1; }
+# The reader closes its end and says so before the recorder starts, so the
+# recorder never finds a reader, however the two sides are scheduled.
+unread_stderr_closed="$fixture_root/unread-stderr.closed"
+set +e
+{
+  waited=0
+  until [[ -e "$unread_stderr_closed" || $waited -ge 600 ]]; do
+    sleep 0.05
+    waited=$((waited + 1))
+  done
+  record failing-output unread-stderr.log unread-stderr.receipt -- sh -c 'echo failing output; exit 7'
+} 2>&1 >/dev/null | {
+  exec <&-
+  : >"$unread_stderr_closed"
+}
+unread_stderr_exit="${PIPESTATUS[0]}"
+set -e
+[[ -e "$unread_stderr_closed" ]] ||
+  { echo "The reader of standard error did not close it" >&2; exit 1; }
+[[ $unread_stderr_exit -eq 7 ]] ||
+  { echo "Unread standard error changed the exit status to $unread_stderr_exit" >&2; exit 1; }
+[[ "$(attempts_with_status FAIL)" -eq $((recorded_failures + 2)) ]] ||
+  { echo "Unread standard error lost the FAIL attempt" >&2; exit 1; }
+# The artifact of the failed command above exists, so this attempt is blocked.
+recorded_blocks="$(attempts_with_status BLOCKED)"
+set +e
+record core failed-core.log failed-core.receipt -- printf 'core output %d\n' 1 bad >/dev/null 2>&-
+blocked_exit=$?
+set -e
+[[ $blocked_exit -eq 1 ]] ||
+  { echo "Closed standard error changed a blocked attempt's exit status to $blocked_exit" >&2; exit 1; }
+[[ "$(attempts_with_status BLOCKED)" -eq $((recorded_blocks + 1)) ]] ||
+  { echo "Closed standard error lost the BLOCKED attempt" >&2; exit 1; }
 
 remote_row="$(record remote remote.log remote.receipt --producer-json "$producer_json" -- printf 'PASS\n')"
 write_manifest "$all_local

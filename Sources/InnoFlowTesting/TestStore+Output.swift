@@ -14,9 +14,11 @@ extension TestStore {
   /// `Store` reduced before it published that output, so an output that
   /// comes after the expected one is never skipped. A `.zero` timeout
   /// examines only the output at the head of the buffer: a match there is
-  /// received, and a mismatch reduces no action ahead of it. While a
-  /// composite task the store follows can still deliver ahead of that output,
-  /// whatever it delivers, a `.zero` timeout times out instead.
+  /// received, and a mismatch reduces no action ahead of it. With no output
+  /// buffered, a `.zero` timeout reduces no action either and times out;
+  /// the same holds whenever the timeout has run out. While a composite task
+  /// the store follows can still deliver ahead of that output, whatever it
+  /// delivers, a `.zero` timeout times out instead.
   public func receiveOutput(
     _ expectedOutput: R.Output,
     timeout: Duration? = nil,
@@ -125,7 +127,7 @@ extension TestStore {
     matching matcher: (R.Output) -> TestStoreActionMatch<Value>
   ) async -> Value? {
     noteTestInteraction(location: location)
-    let resolvedTimeout = timeout ?? effectTimeout
+    let resolvedTimeout = effectiveTimeout(timeout)
     let deadline = wallClock.now.advanced(by: resolvedTimeout)
     var didProgress = false
 
@@ -172,6 +174,13 @@ extension TestStore {
       if let buffered = outputQueue.popBuffered() {
         queuedOutput = buffered
       } else if !exhaustivity.isOn {
+        // With no time left, as with a zero timeout, the call examines only
+        // an output that is already buffered and reduces no action: reducing
+        // one here would publish an output this call no longer examines.
+        guard wallClock.now < deadline else {
+          reportTimeout()
+          return nil
+        }
         // Prefer an already-delivered output, then advance exactly one FIFO
         // action before checking outputs again. An action flood cannot starve
         // the output side, and the original deadline covers all progress.
@@ -185,10 +194,6 @@ extension TestStore {
           await applyUnassertedAction(action, location: location)
           didProgress = true
           continue
-        }
-        guard wallClock.now < deadline else {
-          reportTimeout()
-          return nil
         }
         let changed = await finishActivity.waitForChange(after: revision, until: deadline)
         if !changed {

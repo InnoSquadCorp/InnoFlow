@@ -106,10 +106,21 @@ func validatesItemsPhaseTransitions() async {
 Rules:
 
 - `PhaseMap` runs after the base reducer and owns the declared phase key path.
-- Base reducers should not mutate that phase directly once `PhaseMap` is active.
-- Same-phase actions are ignored by the phase layer.
+- Base reducers should not mutate that phase directly once `PhaseMap` is active. A base reducer
+  that returns with another phase than it started with is reported as `directPhaseMutation`; a
+  write that leaves the phase equal is not detected. In a debug build an assertion then stops
+  the program, except while a `TestStore` reduces the action, which records a test failure
+  instead. Wherever the reduction continues, the phase layer restores the pre-reduce state,
+  drops what the base reducer returned (its effect and any output) and applies the declared
+  transition. The restore copies the `State` value back: changes made inside objects it
+  references remain.
+- A resolution to the source phase follows the rule's `selfTransitionPolicy`, whether or not the
+  rule's targets list that phase: `.ignore` (the default) leaves the phase unchanged, `.forbid`
+  reports `illegalSelfTransition`, and `.allow` rewrites the phase.
 - `PhaseMap` remains partial by default. Unmatched phase/action pairs are legal no-ops unless tests opt into stricter validation.
-- Illegal transitions and undeclared dynamic targets assert in debug builds.
+- A forbidden self-transition and a dynamic target outside the declared targets are reported
+  like a direct phase mutation: an assertion in a debug build, a test failure while a `TestStore`
+  reduces the action. A resolution to the source phase is never an undeclared target.
 - `@InnoFlow(phaseManaged: true)` applies `Self.phaseMap` automatically and warns for Phase cases never referenced by name from the static phase map.
 - `@InnoFlow(phaseManaged: true, strictPhaseTotality: true)` promotes that direct declaration-coverage diagnostic to an error. It does not evaluate predicates, helper-built DSL fragments, dynamic targets, or graph reachability.
 - `PhaseTransitionGraph` is a topology validation tool, not a general state-machine runtime.

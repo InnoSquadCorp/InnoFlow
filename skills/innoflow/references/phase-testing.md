@@ -4,7 +4,7 @@
 
 Use `PhaseMap` for meaningful domain phases. In the [LoadFeature example](../assets/consumer/Sources/FlowSkillExample/Features.swift), `@InnoFlow(phaseManaged: true, strictPhaseTotality: true)` applies the static map after the base reducer. The base reducer updates payload/error data, not `phase`; do not add a second `.phaseMap(...)` wrapper.
 
-`PhaseTransitionGraph` validates topology; it does not own transitions or implement transport/session reconnection. PhaseMap's default trigger matching is partial. `strictPhaseTotality` requires phase management and checks directly declared phase source/target coverage, not predicate or payload-domain exhaustiveness. `requireComplete(...)` is a separate explicit trigger-completeness assertion. Same-phase actions are ignored by the phase layer; illegal transitions assert in debug builds. Model retry/cancel transitions deliberately.
+`PhaseTransitionGraph` validates topology; it does not own transitions or implement transport/session reconnection. PhaseMap's default trigger matching is partial. `strictPhaseTotality` requires phase management and checks directly declared phase source/target coverage, not predicate or payload-domain exhaustiveness. `requireComplete(...)` is a separate explicit trigger-completeness assertion. Same-phase resolutions follow each rule's `selfTransitionPolicy` and are ignored by default; illegal transitions and undeclared targets assert in debug builds, or record a test failure while a `TestStore` reduces the action. Model retry/cancel transitions deliberately.
 
 ## Exhaustive TestStore
 

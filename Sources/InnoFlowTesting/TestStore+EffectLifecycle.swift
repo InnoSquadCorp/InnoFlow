@@ -112,10 +112,7 @@ extension TestStore {
       reportRunFailure: { [weak self] message, origin, context in
         guard let self else { return }
         self.recordEffectEvent(.failed(message), context: context)
-        let source =
-          origin.map(TestStoreSourceLocation.init)
-          ?? self.terminalVerificationSource
-          ?? .init()
+        let source = origin.map(TestStoreSourceLocation.init) ?? self.latestInteractionLocation
         self.issueReporter(message, source)
       },
       finishTrackedTask: { [weak self] token in

@@ -17,7 +17,12 @@ public struct StoreInstrumentationMetricsSnapshot: Sendable, Equatable {
   public var runFailed: Int = 0
   public var actionEmitted: Int = 0
   public var actionDropped: Int = 0
+  /// Every output event, including outputs suppressed by accepted cancellation.
   public var outputDelivered: Int = 0
+  /// Output events with no live `outputs()` subscriber. Besides outputs that
+  /// reached no one, this counts outputs delivered only to a
+  /// `send(_:capturingOutputs:)` capture and outputs suppressed by
+  /// cancellation, which ``outputSuppressedByCancellation`` also counts.
   public var outputWithoutSubscribers: Int = 0
   public var outputSubscriberDrops: Int = 0
   public var outputDispatchCaptureDrops: Int = 0

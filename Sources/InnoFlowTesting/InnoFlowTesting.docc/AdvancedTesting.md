@@ -14,7 +14,9 @@ Each `On` declaration has a zero-based trigger index in declaration order.
 Coverage is measured for each declared `(source phase, target phase, trigger)`
 edge. A resolver with two targets needs both outcomes to cover both edges.
 Guarded `nil`, an unmatched action and an ignored self transition do not count.
-An accepted `.allow` self transition counts. Coverage never calls a matcher or
+An accepted `.allow` self transition counts when its rule declares the source
+phase as a target; coverage measures declared edges only, so one outside the
+declared targets is applied without counting. Coverage never calls a matcher or
 resolver again, so recording cannot change resolver side effects or outcomes.
 
 `report()` returns covered/uncovered sets and hit counts. Use
@@ -37,7 +39,8 @@ maps at one declaration site, use a separate recorder for each configuration.
 The `choices:` initializer receives current state. The `generator:` initializer
 also receives the step index and elapsed logical time. Return an ordered list
 of `.send`, `.receive`, `.advance`, `.cancelEffects` or `.finish` choices. Every
-choice has an integer weight; zero disables it and overflow is a diagnostic.
+choice has an integer weight; zero disables it, and weights whose sum
+overflows `UInt64` end the search with a `.configuration` failure.
 Action choices require a Swift source expression, such as `.increment`, for
 copyable scenario output. The generator may throw; its error is returned as a
 search failure. Generator/configuration errors are not advertised as reducer
