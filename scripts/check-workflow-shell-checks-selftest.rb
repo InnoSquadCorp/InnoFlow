@@ -160,6 +160,7 @@ end
   ["after a quoted brace in a parameter expansion", "x=${x:-'}'}; [[ a == b ]]; echo\n", [[1, :dbracket]]],
   ["after a quoted brace in a double-quoted parameter expansion", "x=\"${x:-'}\"'}\"; [[ a == b ]]; echo\n", [[1, :dbracket]]],
   ["after an ANSI-C quote in a parameter expansion", "x=${x:-$'a\\'b'}; [[ a == b ]]; echo\n", [[1, :dbracket]]],
+  ["after a quoted double quote in a parameter expansion in POSIX mode", "set -o posix\nx=\"${x:-'\"'}\"\n[[ a == b ]]\necho\n", [[3, :dbracket]]],
   ["after a here-document in a substitution", "x=$(cat <<'EOF'\nit's ) here\nEOF\n)\n[[ -f x ]]\necho\n", [[5, :dbracket]]],
   ["after a comment in a substitution", "x=$(echo a # it's\n)\n[[ -f x ]]\necho\n", [[3, :dbracket]]],
   ["after a here-document that its substitution ends before", "x=$(cat <<EOF)\n[[ -f x ]]\nEOF\necho\n", [[2, :dbracket]]],

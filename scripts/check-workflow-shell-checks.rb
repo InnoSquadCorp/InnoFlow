@@ -34,7 +34,11 @@
 # inside it. Bash 3.2 counts parentheses and quotes inside a substitution
 # instead, so it misreads a case pattern without its opening parenthesis, or
 # an unmatched parenthesis or quote in a here-document, there. Quotes inside
-# `${ }` quote as Bash 3.2 reads them, also within double quotes.
+# `${ }` quote as Bash 3.2 reads them, also within double quotes and in POSIX
+# mode. Bash 5.2 in POSIX mode reads a single quote inside a double-quoted
+# `${ }` literally; the scan does not model that, because Bash 3.2.57 rejects
+# such a quote in every mode (`set -o posix`, `--posix`, `POSIXLY_CORRECT`,
+# `sh`), so a script that needs it cannot run on the macOS runners.
 
 require "psych"
 
@@ -387,7 +391,7 @@ module WorkflowShellChecks
 
     # Skips from an opening character to its match, past nested quotes and
     # expansions. Bash 3.2 reads single quotes and `$'…'` as quotes inside
-    # `${ }` also when it stands in double quotes.
+    # `${ }` also when it stands in double quotes, in every mode.
     def skip_balanced(open, close)
       depth = 0
       while @index < @text.length
