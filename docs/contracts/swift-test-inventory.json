@@ -86,6 +86,7 @@
     "Tests/InnoFlowTestingTests/EffectRunSchedulerTests.swift": "9e42da76eb7e630b5449d1de5cdd4e61979d1ffdb9c1c34f5f80d06788f372fe",
     "Tests/InnoFlowTestingTests/EffectTaskPerformTests.swift": "35349c14488a07636161b787a9ca88ba5311e7f845e625c2fc8dda8158d268ec",
     "Tests/InnoFlowTestingTests/EffectTaskRunSequenceErrorTests.swift": "7fad0bc3713454e530f1748336dcac1cc09ad49dbeb55bd5dd0aab8455027384",
+    "Tests/InnoFlowTestingTests/ExplorationFailureOriginTests.swift": "83dd1f120d86a9a2f21a3525bd6ad1737f19d15363c2d87a50e914119bced3aa",
     "Tests/InnoFlowTestingTests/ExplorationReplayAttributionTests.swift": "90b0feec09a75ca57177a155d3f132684c270790d50c7fb69f7cadd9271c223a",
     "Tests/InnoFlowTestingTests/ExplorerFirstDiagnosticConsistencyTests.swift": "8fe30098a8408275c5a8d9f5d1dd0e3736d97494cf4be4f88996600b62c71acb",
     "Tests/InnoFlowTestingTests/ExplorerSafetyConsistencyTests.swift": "115e16b0dd35ef2c0aa388a2e3854f48c244af5ee35a0e0055fccb984d65b877",
@@ -97,7 +98,7 @@
     "Tests/InnoFlowTestingTests/OptionalChildLifetimeConsistencyTests.swift": "693f40812a843c87b947a11d9c3e223f48f74c1bdcaf9f81a163f6beb39ee4fb",
     "Tests/InnoFlowTestingTests/OwnedSynchronousEffectConsistencyTests.swift": "1be868e77d8d59b9bbcb0002018db5acde3aad786eadf0409da801f8af4f1edc",
     "Tests/InnoFlowTestingTests/PhaseExplorationConsistencyTests.swift": "0b4abd78bfac96f88dbd0d90082a57a2f028f0531811e1e32320c8f1d045a181",
-    "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift": "7c58df88d4a3f9c0bdfa3f483929af2ced1c0fe1f1f2e13c57e9456d89f2b863",
+    "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift": "c4c27687e5b0068e1215415d40eb9402337aaec9920070dfc0d0d12578f3414d",
     "Tests/InnoFlowTestingTests/ReducerCompositionTests.swift": "aaae9837506b648886b77f2e784c7baed62133fff744429e9a13e0e988c9ed46",
     "Tests/InnoFlowTestingTests/ReducerOnChangeTests.swift": "c1efde2f065a25b168b0e3b397d64fd61d689edb50fa4026f70b158e5b8d766b",
     "Tests/InnoFlowTestingTests/RuntimeConsistencyTests.swift": "a777f38bc57eec73e0b89a2816745e7d7f2cbc8e5cd4581b39f8c39417e3d1ef",
@@ -6794,6 +6795,33 @@
       "target": "InnoFlowTestingTests"
     },
     {
+      "attribute": "@Test(\"A failure of an effect carries the generated step that started it\")",
+      "conditionalContexts": [],
+      "displayName": "A failure of an effect carries the generated step that started it",
+      "file": "Tests/InnoFlowTestingTests/ExplorationFailureOriginTests.swift",
+      "identifier": "ExplorationFailureOriginTests/effectFailureCarriesItsGeneratedStep()",
+      "line": 83,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"Minimization rejects a replay whose failure another kind of step caused\")",
+      "conditionalContexts": [],
+      "displayName": "Minimization rejects a replay whose failure another kind of step caused",
+      "file": "Tests/InnoFlowTestingTests/ExplorationFailureOriginTests.swift",
+      "identifier": "ExplorationFailureOriginTests/minimizationKeepsTheStepKindOfTheFailure()",
+      "line": 102,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"A replay is validated although only the first store held an assertion\")",
+      "conditionalContexts": [],
+      "displayName": "A replay is validated although only the first store held an assertion",
+      "file": "Tests/InnoFlowTestingTests/ExplorationFailureOriginTests.swift",
+      "identifier": "ExplorationFailureOriginTests/replayIsValidatedAcrossReportingPlaces()",
+      "line": 130,
+      "target": "InnoFlowTestingTests"
+    },
+    {
       "attribute": "@Test(\"An exploration failure names the running test\")",
       "conditionalContexts": [],
       "displayName": "An exploration failure names the running test",
@@ -7577,12 +7605,30 @@
       "target": "InnoFlowTestingTests"
     },
     {
+      "attribute": "@Test(\"Exports order descriptions that differ only in their bytes by those bytes\")",
+      "conditionalContexts": [],
+      "displayName": "Exports order descriptions that differ only in their bytes by those bytes",
+      "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
+      "identifier": "PhaseTransitionGraphTests/exportsOrderCanonicallyEquivalentDescriptionsByBytes()",
+      "line": 316,
+      "target": "InnoFlowTestingTests"
+    },
+    {
       "attribute": "@Test(\"Exports order phases that share a debug description by their transitions, not hash order\")",
       "conditionalContexts": [],
       "displayName": "Exports order phases that share a debug description by their transitions, not hash order",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/exportsOrderTiedPhasesByTheirTransitions()",
       "line": 197,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"An export past the work limit still shows every phase and transition\")",
+      "conditionalContexts": [],
+      "displayName": "An export past the work limit still shows every phase and transition",
+      "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
+      "identifier": "PhaseTransitionGraphTests/exportsPastTheWorkLimitStayWhole()",
+      "line": 605,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -7628,6 +7674,96 @@
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/linearGraph()",
       "line": 25,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"Numbering one connected group of tied phases stays within its work limit\")",
+      "conditionalContexts": [],
+      "displayName": "Numbering one connected group of tied phases stays within its work limit",
+      "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
+      "identifier": "PhaseTransitionGraphTests/numberingCompletesWithinItsWorkLimit()",
+      "line": 485,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"Phases with a key of their own, and the transitions to them, cost no work\")",
+      "conditionalContexts": [],
+      "displayName": "Phases with a key of their own, and the transitions to them, cost no work",
+      "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
+      "identifier": "PhaseTransitionGraphTests/numberingCountsWorkAmongTiedPhasesOnly()",
+      "line": 471,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"Numbering does not depend on the order in which the phases are given\")",
+      "conditionalContexts": [],
+      "displayName": "Numbering does not depend on the order in which the phases are given",
+      "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
+      "identifier": "PhaseTransitionGraphTests/numberingIgnoresTheGivenOrder()",
+      "line": 339,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"Groups of one size that their classes do not tell apart are ordered by their edges\")",
+      "conditionalContexts": [],
+      "displayName": "Groups of one size that their classes do not tell apart are ordered by their edges",
+      "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
+      "identifier": "PhaseTransitionGraphTests/numberingOrdersGroupsByTheirEdges()",
+      "line": 420,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"Tied phases are numbered apart again once the phases that connected them are fixed\")",
+      "conditionalContexts": [],
+      "displayName": "Tied phases are numbered apart again once the phases that connected them are fixed",
+      "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
+      "identifier": "PhaseTransitionGraphTests/numberingSeparatesTiedPhasesBelowFixedOnes()",
+      "line": 396,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"Tied phases that no transition among them connects are numbered apart\")",
+      "conditionalContexts": [],
+      "displayName": "Tied phases that no transition among them connects are numbered apart",
+      "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
+      "identifier": "PhaseTransitionGraphTests/numberingSeparatesUnconnectedTiedPhases()",
+      "line": 353,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"Numbering stops at its nesting limit and still returns every phase\")",
+      "conditionalContexts": [],
+      "displayName": "Numbering stops at its nesting limit and still returns every phase",
+      "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
+      "identifier": "PhaseTransitionGraphTests/numberingStopsAtItsNestingLimit()",
+      "line": 530,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"Numbering stops at its work limit and still returns every phase\")",
+      "conditionalContexts": [],
+      "displayName": "Numbering stops at its work limit and still returns every phase",
+      "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
+      "identifier": "PhaseTransitionGraphTests/numberingStopsAtItsWorkLimit()",
+      "line": 501,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"Of the numberings below the phases of a class, the one whose edges sort first wins\")",
+      "conditionalContexts": [],
+      "displayName": "Of the numberings below the phases of a class, the one whose edges sort first wins",
+      "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
+      "identifier": "PhaseTransitionGraphTests/numberingTriesEveryPhaseOfAClass()",
+      "line": 440,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"A numbering that reports no limit stopped it is the one without limits\")",
+      "conditionalContexts": [],
+      "displayName": "A numbering that reports no limit stopped it is the one without limits",
+      "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
+      "identifier": "PhaseTransitionGraphTests/numberingsThatSmallerLimitsLeaveCompleteAgree()",
+      "line": 566,
       "target": "InnoFlowTestingTests"
     },
     {

@@ -53,7 +53,7 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   Android lint/APK assembly, npm package/type manifests, and platform-specific
   consumer builds alongside the existing Swift workflow.
 
-## [6.1.0] - 2026-12-11
+## [6.1.0] - 2026-12-12
 
 ### Added
 
@@ -298,10 +298,13 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   `simctl bootstatus -b` deletes that simulator and creates the next one from
   the next reviewed device type, wrapping around, for at most three boots ten
   seconds apart, and reports the cause of every failed boot. It never changes
-  the runtime or its OS version. A failed check prints the end of its output
-  in the job log, at most 40 lines of at most 500 bytes each, with workflow
-  commands stopped meanwhile, and the runner carries that tail into the
-  failure message even when a line was cut inside a multibyte character.
+  the runtime or its OS version. A check whose command exits with a failure
+  prints the end of that command's output in the job log, at most 40 lines
+  of at most 500 bytes each, with workflow commands stopped meanwhile, and
+  the runner carries that tail into the failure message even when a line was
+  cut inside a multibyte character. The failed attempt is recorded before
+  the tail is printed, and printing is best effort: a closed or unread
+  standard error changes neither the record nor the exit status.
 - The GitHub client that the Dependabot merge coordinator, Ready and rerun
   scripts share sends a `GET` that GitHub answers with 500, 502, 503 or 504
   again after 5 and then 15 seconds, at most four times in one run of a
@@ -551,17 +554,32 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
 - `PhaseTransitionGraph.mermaidDiagram()` and `dotGraph(name:)` no longer
   depend on hash order when phases share a `String(reflecting:)`
   description, through a custom `debugDescription` for example. Such phases
-  are numbered by the phases they come from and lead to, and phases that the
-  transitions cannot tell apart either by the numbering whose edges sort
-  first, so the output depends only on the descriptions and the transitions,
-  and the diagram and the DOT graph of one graph number its phases alike. A
-  graph whose phases have distinct descriptions exports exactly as before.
+  are ordered by `String(describing:)`, then by the bytes of the two
+  descriptions. Phases that share both are numbered by the phases they come
+  from and lead to, and phases that the transitions cannot tell apart either
+  group by group (a group being the ones that transitions among them
+  connect), each group by the numbering, of those tried for it, whose edges
+  sort first, so the output depends only on the descriptions and the
+  transitions, and the diagram and the DOT graph of one graph number its
+  phases alike. Numbering the phases that share both descriptions stops
+  after a fixed amount of work, counted in those phases and the transitions
+  among them, and at a fixed nesting depth. While no transition leads from
+  one of those phases to another, the work grows only in proportion to
+  them. Where transitions connect them, as in a ring of a hundred, a chain
+  of a thousand or twenty that all lead to one another, it can run out:
+  the graph still exports every phase and transition, but the order of the
+  phases that share both descriptions can then follow hash order, as it did
+  before. A graph whose phases have distinct descriptions exports exactly
+  as before.
 - A failure in a `TestStoreExplorer` exploration step, or in a step of a
   scenario replayed from an exploration, is reported at the latest assertion
   the test made on the store, or at the running Swift Testing test before the
   first one, instead of at a line inside `TestStoreExplorer.swift`; an
-  exploration failure's `sourceLocation` names the running test. XCTest
-  exposes no running test location and still sees framework coordinates.
+  exploration failure's `sourceLocation` names that place. XCTest exposes
+  no running test location and still sees framework coordinates. A replay
+  still reproduces a failure only when it is attributed to the same kind of
+  step (a send, a receive or a finish), so minimization does not keep a
+  shorter sequence in which another kind of step leads to the same message.
 - A `timeout:` above one day given to `TestStore` `receive`, `receiveOutput`,
   `finish` or `TestStoreDispatch.finish(timeout:)` is clamped to one day like
   the store's effect timeout, instead of trapping with "Not enough bits to
@@ -572,7 +590,7 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
 - A non-exhaustive `receiveOutput` with no output buffered and no time left,
   as with a zero timeout, reduces no buffered action and times out. It used to
   reduce one and time out without examining the output that reduction
-  published, which a later zero-timeout call then received.
+  published, which stayed buffered for a later call.
 
 ### Notes
 
@@ -596,10 +614,13 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   member. See `MIGRATION.md`.
 - The documentation now states behavior it contradicted, which this release
   does not change: a `send` made while the store drains its action queue is
-  queued and returns before it is reduced; a base reducer that writes the
-  `PhaseMap`-owned phase loses all its state changes and its effect, not only
-  the phase write, wherever the reduction continues (in a release build, and
-  under `TestStore`, which records a test failure instead of asserting);
+  queued and returns before it is reduced; a base reducer that returns with
+  another `PhaseMap`-owned phase than it started with loses the state value
+  it changed, its effect and its output, not only the phase write, wherever
+  the reduction continues (in a release build, and under `TestStore`, which
+  records a test failure instead of asserting), while changes it made inside
+  objects the state references remain, and a write that leaves the phase
+  equal is not detected;
   a resolution to the source phase follows the rule's
   `selfTransitionPolicy` whether or not its targets list that phase;
   `IfLet` and `IfCaseLet` report a missing child to `didDropAction` only

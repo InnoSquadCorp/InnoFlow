@@ -632,17 +632,20 @@ Rules:
 
 - `PhaseMap` is post-reduce and owns the declared phase key path.
 - Base reducers must not mutate that phase directly once `PhaseMap` is active.
-  A direct write is reported as `directPhaseMutation`. In a debug build an
-  assertion then stops the program, except while a `TestStore` reduces the
-  action, which records a test failure instead. Wherever the reduction
-  continues, the phase layer restores the pre-reduce state, drops the base
-  reducer's effect and applies the declared transition. The restore copies
-  the `State` value back: changes made inside objects it references remain.
+  A base reducer that returns with another phase than it started with is
+  reported as `directPhaseMutation`; a write that leaves the phase equal is
+  not detected. In a debug build an assertion then stops the program, except
+  while a `TestStore` reduces the action, which records a test failure
+  instead. Wherever the reduction continues, the phase layer restores the
+  pre-reduce state, drops what the base reducer returned (its effect and any
+  output) and applies the declared transition. The restore copies the
+  `State` value back: changes made inside objects it references remain.
 - A resolution to the source phase follows the rule's `selfTransitionPolicy`
   (`.ignore`, the default, leaves the phase unchanged), whether or not the
   rule's targets list that phase; only a resolution to another phase outside
   the declared targets is an `undeclaredTarget`.
-- Illegal transitions assert in debug builds.
+- Illegal transitions assert in debug builds, with the same `TestStore`
+  exception.
 - Store runtime remains phase-agnostic.
 - `PhaseTransitionGraph` remains topology-only. Guard-bearing graph metadata is still out of scope.
 - Use `requireComplete(...)` only when a feature opts into explicit trigger
@@ -651,10 +654,19 @@ Rules:
   directly declared `Phase` case must be referenced as a source or target at
   compile time. It does not prove predicate or payload-domain exhaustiveness.
 - Mermaid and DOT exports must stay deterministic for documentation diffs:
-  phases sort by `String(reflecting:)`, phases that share a description by
-  the phases they come from and lead to, and phases that the transitions
-  cannot tell apart either by the numbering whose edges sort first, never by
-  hash order.
+  phases sort by `String(reflecting:)`, then `String(describing:)`, then the
+  bytes of the two; phases that share both descriptions by the phases they
+  come from and lead to; and phases that the transitions cannot tell apart
+  either group by group (a group being the ones that transitions among them
+  connect), each group by the numbering, of those tried for it, whose edges
+  sort first. Numbering the phases that share both descriptions stops after
+  a fixed amount of work (`DiagramNumbering.workLimit`), counted in those
+  phases and the transitions among them, and at a fixed nesting depth
+  (`DiagramNumbering.nestingLimit`). While no transition leads from one of
+  those phases to another, the work grows only in proportion to them; where
+  transitions connect them (a ring of a hundred, a chain of a thousand,
+  twenty that all lead to one another) it can run out, and their order can
+  then follow hash order.
 - Generated action path members strip one leading underscore, so `_loadedCasePath` becomes `loadedCasePath`.
 
 ## Testing
@@ -883,4 +895,4 @@ Scheduled runs recheck their exact cancellation context before reserving capacit
 
 ### Testing diagnostics and reproducible lifetimes
 
-A scenario or explorer clock step waits for its sleeper threshold within the store's `effectTimeout` only; an unmet threshold is a reported failure (scenario) or a `.configuration` failure (explorer), never a completed step or a reducer reproduction. A failure that no user call site led to — a scenario step without call-site parameters that runs before any assertion on its store — is attributed to the running Swift Testing test, never to framework code. Canonical Testing assertions carry fileID, filePath, line and column through asynchronous and scoped paths. Explicit legacy file: calls remain supported without default-call ambiguity. Active Swift Testing records a source-located Issue; XCTest uses XCTFail at filePath/line because XCTest exposes no column parameter. Public FlowScope construction is lexical via withFlowScope only. Scenario advance requires onceSleepersReach explicitly. Dispatch effectLedger is testing-only, bounded, typed, and closes after physical completion; it never changes reducer/runtime semantics.
+A scenario or explorer clock step waits for its sleeper threshold within the store's `effectTimeout` only; an unmet threshold is a reported failure (scenario) or a `.configuration` failure (explorer), never a completed step or a reducer reproduction. A failure that no user call site led to — a scenario step without call-site parameters that runs before any assertion on its store — is attributed to the running Swift Testing test, never to framework code. Every generated step therefore reports at one place, so an exploration recognizes a reproduction by the failure's kind and signature and by the kind of step (send, receive or finish) the failure is attributed to, or by the reported place for a failure reported elsewhere, such as an invariant's declaration (`ExplorationFailureOriginTests`). Canonical Testing assertions carry fileID, filePath, line and column through asynchronous and scoped paths. Explicit legacy file: calls remain supported without default-call ambiguity. Active Swift Testing records a source-located Issue; XCTest uses XCTFail at filePath/line because XCTest exposes no column parameter. Public FlowScope construction is lexical via withFlowScope only. Scenario advance requires onceSleepersReach explicitly. Dispatch effectLedger is testing-only, bounded, typed, and closes after physical completion; it never changes reducer/runtime semantics.

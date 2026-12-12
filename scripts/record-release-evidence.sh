@@ -91,10 +91,21 @@ record_attempt() {
   "$script_dir/release-evidence-tool.rb" "${attempt_arguments[@]}" -- "${evidence_command[@]}" >/dev/null
 }
 
+# What this script prints about a failure is best effort. A caller that closed
+# standard error, or stopped reading it, must cost neither the attempt record
+# nor the exit status, so a failed write is ignored, also one to a pipe nobody
+# reads. Called only when no evidence command is running or yet to run, since
+# a command would inherit the ignored signal.
+ignore_unread_diagnostics() {
+  trap '' PIPE
+}
+
 blocked() {
   local message="$1" exit_value="${2:-1}"
-  echo "$message" >&2
-  record_attempt BLOCKED "$exit_value" '{}' || echo "Failed to preserve BLOCKED attempt $attempt_id" >&2
+  ignore_unread_diagnostics
+  echo "$message" >&2 || true
+  record_attempt BLOCKED "$exit_value" '{}' ||
+    echo "Failed to preserve BLOCKED attempt $attempt_id" >&2 || true
   exit "$exit_value"
 }
 
@@ -159,7 +170,9 @@ fi
 interrupted() {
   local signal="$1" code="$2"
   trap - INT TERM HUP
-  record_attempt INTERRUPTED "$code" "{\"signal\":\"$signal\"}" || echo "Failed to preserve INTERRUPTED attempt $attempt_id" >&2
+  ignore_unread_diagnostics
+  record_attempt INTERRUPTED "$code" "{\"signal\":\"$signal\"}" ||
+    echo "Failed to preserve INTERRUPTED attempt $attempt_id" >&2 || true
   exit "$code"
 }
 # The command's output reaches only the artifact, which a reader sees only in a
@@ -195,8 +208,14 @@ set -e
 finished_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 trap - INT TERM HUP
 if [[ $exit_code -ne 0 ]]; then
-  report_failure_tail || echo "Evidence command exited with status $exit_code; see $artifact_relative" >&2
-  record_attempt FAIL "$exit_code" '{}'
+  # The attempt is recorded before its output is printed, and the printing
+  # cannot end the script: see ignore_unread_diagnostics.
+  ignore_unread_diagnostics
+  record_status=0
+  record_attempt FAIL "$exit_code" '{}' || record_status=$?
+  report_failure_tail ||
+    echo "Evidence command exited with status $exit_code; see $artifact_relative" >&2 || true
+  [[ $record_status -eq 0 ]] || echo "Failed to preserve FAIL attempt $attempt_id" >&2 || true
   exit "$exit_code"
 fi
 
