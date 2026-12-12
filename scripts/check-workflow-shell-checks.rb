@@ -466,31 +466,38 @@ module WorkflowShellChecks
     end
 
     # `[[ … ]]` ends at a `]]` word. `&&`, `||`, `<`, `>`, parentheses and
-    # comments inside it are part of the expression.
+    # comments inside it are part of the expression. A word, and so a `]]` or
+    # a comment, starts after an unescaped blank or operator character: an
+    # escaped character, a quote or an expansion goes on with the word, and a
+    # backslash-newline, which bash removes, changes nothing.
     def scan_double_bracket
       line = @line
       start = @index
       advance(2)
+      word_start = false
       while @index < @text.length
         character = @text[@index]
-        if at?("]]") && " \t\n)".include?(@text[@index - 1]) &&
-            (@index + 2 >= @text.length || METACHARACTERS.include?(@text[@index + 2]))
+        if word_start && at?("]]") && (@index + 2 >= @text.length || METACHARACTERS.include?(@text[@index + 2]))
           advance(2)
           break
-        elsif character == "\\"
-          advance(2)
-        elsif character == "'"
-          skip_single_quoted
-        elsif character == '"'
-          skip_double_quoted
-        elsif character == "`"
-          skip_backquoted
-        elsif character == "$"
-          skip_dollar(ansi_c: true)
-        elsif character == "#" && METACHARACTERS.include?(@text[@index - 1])
+        elsif word_start && character == "#"
           advance while @index < @text.length && @text[@index] != "\n"
+        elsif character == "\\"
+          word_start = false unless @text[@index + 1] == "\n"
+          advance(2)
         else
-          advance
+          word_start = METACHARACTERS.include?(character)
+          if character == "'"
+            skip_single_quoted
+          elsif character == '"'
+            skip_double_quoted
+          elsif character == "`"
+            skip_backquoted
+          elsif character == "$"
+            skip_dollar(ansi_c: true)
+          else
+            advance
+          end
         end
       end
       emit(:dbracket, start, line)
