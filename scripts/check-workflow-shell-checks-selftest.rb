@@ -3,7 +3,7 @@
 
 # Negative and positive controls for check-workflow-shell-checks.rb: shell
 # forms it must reject or accept, the workflow-file mapping of its findings,
-# its command-line exit statuses, and a reversion of every converted check in
+# its command-line exit statuses, and a reversion of every consumed check in
 # the repository's workflows.
 
 require "open3"
@@ -22,6 +22,55 @@ end
 
 def run_checker(*arguments)
   Open3.capture3(RbConfig.ruby, CHECKER, *arguments)
+end
+
+# The row of a file's lines and the column that an offset into the text of a
+# literal run block falls on.
+def literal_position(run, lines, offset)
+  before = run.value[0...offset]
+  row = before.count("\n")
+  column = offset - (before.rindex("\n") || -1) - 1
+  file_row = run.start_line + 1 + row
+  indent = lines[file_row].chomp.length - run.value.lines[row].chomp.length
+  [file_row, indent + column]
+end
+
+# Makes each `[[ ]]` or `(( ))` whose status `&&` or `||` consumes in the
+# literal bash run blocks of a workflow file unconsumed, one at a time, by
+# writing `; :` right after it, and expects the checker to find it at its
+# line. The checks come from the checker's lexer, so text in here-documents
+# and strings is never changed, and the consumer may be written any way.
+# Returns the number of checks reverted.
+def revert_consumed_checks(source, directory)
+  name = File.basename(source)
+  lines = File.readlines(source)
+  copy = File.join(directory, name)
+  File.write(copy, lines.join)
+  baseline = WorkflowShellChecks.check_file(copy).findings
+  FAILURES << "#{name} must pass before its checks are reverted: #{baseline.inspect}" unless baseline.empty?
+  reverted = 0
+  WorkflowShellChecks.bash_run_blocks(source).each do |run|
+    next unless run.style == Psych::Nodes::Scalar::LITERAL
+
+    tokens = WorkflowShellChecks::Lexer.new(run.value).tokens
+    tokens.each_with_index do |check, index|
+      following = tokens[index + 1]
+      next unless %i[dbracket arith].include?(check.kind) && following&.kind == :op && %w[&& ||].include?(following.text)
+      # `&&` and `||` read the status of a whole pipeline: that of `!`, or
+      # of the command a check is piped into.
+      next if index.positive? && ["!", "|", "|&"].include?(tokens[index - 1].text)
+
+      row, column = literal_position(run, lines, check.offset + check.text.length)
+      mutated = lines.dup
+      mutated[row] = mutated[row].dup.insert(column, "; :")
+      File.write(copy, mutated.join)
+      line = run.start_line + 1 + check.line
+      actual = WorkflowShellChecks.check_file(copy).findings.map { |_, number, kind| [number, kind] }
+      FAILURES << "reverting #{name}:#{line} must be found there, got #{actual.inspect}" unless actual == [[line, check.kind]]
+      reverted += 1
+    end
+  end
+  reverted
 end
 
 # Each form leaves the status of a check unconsumed; [line, kind] is the finding.
@@ -45,6 +94,7 @@ end
   ["check in a subshell", "( [[ -f x ]] )\necho\n", [[1, :dbracket]]],
   ["check after a subshell condition", "if ( true ); then [[ -f x ]]; fi\n", [[1, :dbracket]]],
   ["check after a group condition", "if { true; }; then [[ -f x ]]; fi\n", [[1, :dbracket]]],
+  ["check after a group condition without a separator", "if { true; } then [[ -f x ]]; fi\n", [[1, :dbracket]]],
   ["check in a group after a pipe", "echo | { [[ -f x ]]; }\n", [[1, :dbracket]]],
   ["check in a function body", "check() {\n  [[ -f x ]]\n}\ncheck\n", [[2, :dbracket]]],
   ["check in a function keyword body", "function check {\n  ! test -f x\n}\n", [[2, :bang]]],
@@ -54,6 +104,18 @@ end
   ["check in the last case arm", "case \"$x\" in\n  (a) echo ;;\n  *) [[ -f x ]]\nesac\n", [[3, :dbracket]]],
   ["backgrounded check", "[[ -f x ]] &\nwait\n", [[1, :dbracket]]],
   ["check piped into a command", "[[ -f x ]] | cat\necho\n", [[1, :dbracket]]],
+  ["check piped into a command whose status is consumed", "[[ a == b ]] | true || exit 1\n", [[1, :dbracket]]],
+  ["check in the middle of a pipeline", "echo | [[ -t 0 ]] | cat || exit 1\n", [[1, :dbracket]]],
+  ["check piped on a continued line", "true |\n  (( n )) |& cat || exit 1\n", [[2, :arith]]],
+  ["check overwritten in an if condition", "if [[ a == b ]]; true; then echo; fi\n", [[1, :dbracket]]],
+  ["! overwritten in a while condition", %(while ! read -r x\n  test -n "$x"\ndo :; done\n), [[1, :bang]]],
+  ["check that ends an && list overwritten in a condition", "if a && [[ b ]]; c; then :; fi\n", [[1, :dbracket]]],
+  ["pipeline check overwritten in a condition", "if true | [[ a ]]; true; then :; fi\n", [[1, :dbracket]]],
+  ["check piped in a condition", "if [[ a ]] | cat; then :; fi\n", [[1, :dbracket]]],
+  ["backgrounded check in a condition", "if [[ a ]] & then :; fi\n", [[1, :dbracket]]],
+  ["check overwritten in a group in a condition", "if { [[ a ]]; b; }; then :; fi\n", [[1, :dbracket]]],
+  ["group check overwritten in a condition", "if { [[ a ]]; }; true; then :; fi\n", [[1, :dbracket]]],
+  ["subshell check overwritten in an elif condition", "if a; then :; elif ( (( n )) ); b; then :; fi\n", [[1, :arith]]],
   ["time does not consume", "time [[ -f x ]]\necho\n", [[1, :dbracket]]],
   ["trailing comment", "[[ -f x ]] # comment\necho\n", [[1, :dbracket]]],
   ["after a comment with an apostrophe", "echo a # it's fine\n[[ -f x ]]\necho\n", [[2, :dbracket]]],
@@ -62,11 +124,20 @@ end
   ["after a here-document", "cat <<'EOF'\n[[ not code ]]\nEOF\n[[ -f x ]]\necho\n", [[4, :dbracket]]],
   ["after a <<- here-document", "cat <<-EOF\n\tbody\n\tEOF\n[[ -f x ]]\necho\n", [[4, :dbracket]]],
   ["after two here-documents on one line", "cat <<A <<\"B\"\na\nA\nb\nB\n(( x ))\n", [[6, :arith]]],
+  ["after a here-document whose quoted delimiter holds a quote", "cat <<'A\"B'\nbody\nA\"B\n[[ -f x ]]\necho\n", [[4, :dbracket]]],
+  ["after a here-document whose delimiter escapes a quote", "cat <<A\\\"B\nbody\nA\"B\n[[ -f x ]]\necho\n", [[4, :dbracket]]],
+  ["after a here-document whose double-quoted delimiter keeps a backslash", "cat <<\"A\\xB\"\nbody\nA\\xB\n[[ -f x ]]\n", [[4, :dbracket]]],
+  ["after a here-document with an ANSI-C quoted delimiter", "cat <<$'A'\nbody\nA\n[[ -f x ]]\necho\n", [[4, :dbracket]]],
   ["after a multi-line quoted string", "ruby -e '\nputs 1\n'\n[[ -f x ]]\necho\n", [[4, :dbracket]]],
   ["after a line continuation", "echo a \\\n  b\n[[ -f x ]]\necho\n", [[3, :dbracket]]],
   ["after a GitHub expression", %(echo "${{ inputs.x }}"\n[[ -n "${{ env.Y }}" ]]\necho\n), [[2, :dbracket]]],
   ["after nested substitutions", %(x="$(echo "$(date)")"; [[ -n "$x" ]]\necho\n), [[1, :dbracket]]],
   ["after quotes nested in a quoted substitution", %(echo "$(echo "'")"\n[[ -f x ]]\n), [[2, :dbracket]]],
+  ["after a case pattern in a quoted substitution", "echo \"$(case x in x) printf '%s' '\"';; esac)\"\n[[ a == b ]]\necho\n", [[2, :dbracket]]],
+  ["after a here-document in a substitution", "x=$(cat <<'EOF'\nit's ) here\nEOF\n)\n[[ -f x ]]\necho\n", [[5, :dbracket]]],
+  ["after a comment in a substitution", "x=$(echo a # it's\n)\n[[ -f x ]]\necho\n", [[3, :dbracket]]],
+  ["after a here-document that its substitution ends before", "x=$(cat <<EOF)\n[[ -f x ]]\nEOF\necho\n", [[2, :dbracket]]],
+  ["after a here-document in a process substitution", "diff <(cat <<'EOF'\nit's\nEOF\n) f\n[[ -f x ]]\n", [[5, :dbracket]]],
   ["after an ANSI-C string", "printf $'it\\'s\\n'\n[[ -f x ]]\n", [[2, :dbracket]]],
   ["after an escaped quote", "echo \\\"a\n[[ -f x ]]\n", [[2, :dbracket]]],
   ["after an unquoted bracket expression", "tr -d [[:space:]] <in\n[[ -f x ]]\n", [[2, :dbracket]]],
@@ -83,13 +154,23 @@ end
   ["&& conditional", "[[ -f x ]] && echo found\n"],
   ["&& chain ending in a command", "[[ -f x ]] && [[ -f y ]] && echo both\n"],
   ["(( )) and ! with ||", "(( n > 0 )) || exit 1\n! test -e x || exit 1\n"],
+  ["check redirected without a blank", "[[ a == b ]]>/dev/null || exit 1\n"],
+  ["redirected checks", "[[ a == b ]] 2>&1 </dev/null || exit 1\n(( n ))>/dev/null || exit 1\n"],
+  ["]] right after a parenthesis", "[[ ( a == b )]] || exit 1\n"],
+  ["pipeline continued after a pipe", "! true |\n  cat || echo handled\n! false | # comment\n\n  cat || exit 1\n"],
+  ["pipeline continued after a here-document", "! cat <<EOF |\nbody\nEOF\n  grep -q x || exit 1\n"],
   ["if condition", "if [[ -f x ]]; then echo; fi\n"],
   ["multi-line if condition", "if [[ -f x ]] &&\n   [[ -f y ]]; then\n  echo\nfi\n"],
   ["continued if condition", "if [[ -f x ]] \\\n  && [[ -f y ]]\nthen :; fi\n"],
   ["elif condition", "if a; then :; elif [[ -f x ]]; then :; fi\n"],
   ["while and until conditions", "while [[ -f x ]]; do sleep 1; done\nuntil test -f y && ! test -f x; do :; done\n"],
   ["negated if condition", "if ! grep -q x f; then exit 1; fi\n"],
+  ["checks joined in a condition", "if [[ a ]] && [[ b ]] || [[ c ]]; then :; fi\n"],
+  ["check after other commands of a condition", "while read -r x; [[ -n $x ]]; do :; done\n"],
   ["group and subshell in a condition", "if { [[ -f x ]]; }; then :; fi\nwhile ( (( n )) ); do :; done\n"],
+  ["group in a condition consumed by &&", "if { [[ a ]]; } && b; then :; fi\n"],
+  ["subshell that ends a condition", "until ( true; (( n )) ); do :; done\n"],
+  ["then right after a group", "if { [[ a ]]; } then :; fi\n"],
   ["checks quoted as arguments", %(echo '[[ -f x ]]' "! x" '(( 1 ))'\n)],
   ["! as an argument", "find . ! -name x -print\n"],
   ["! inside [[ ]]", %([[ ! -e "$p" && ! -L "$p" ]] || exit 1\n)],
@@ -118,6 +199,17 @@ Dir.mktmpdir("workflow-shell-checks-") do |directory|
     name: Fixture
     on: workflow_dispatch
     jobs:
+      scripts:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        defaults:
+          run:
+            shell: python
+        steps:
+          - name: Shared script, first used where Python runs it
+            run: &shared_script |
+              [[ -n "$HOME" ]]
+              echo shared
       build:
         runs-on: macos-26
         timeout-minutes: 5
@@ -142,6 +234,14 @@ Dir.mktmpdir("workflow-shell-checks-") do |directory|
             run: |
               [[ -d / ]]
               echo
+          - name: Shared script under bash
+            run: *shared_script
+          - name: Folded block
+            run: >
+              echo setup;
+              [[ -d / ]]
+          - name: Escaped newline
+            run: "echo a\n[[ -d / ]]"
       other:
         runs-on: ubuntu-latest
         timeout-minutes: 5
@@ -153,16 +253,20 @@ Dir.mktmpdir("workflow-shell-checks-") do |directory|
               ! $true
   YAML
   findings = WorkflowShellChecks.check_file(File.join(workflows, "fixture.yml"))
-  expected = [[11, :dbracket], [13, :bang], [17, :arith], [26, :dbracket]]
+  expected = [[22, :dbracket], [24, :bang], [28, :arith], [37, :dbracket], [13, :dbracket], [42, :dbracket], [46, :dbracket]]
   actual = findings.findings.map { |_, line, kind| [line, kind] }
   FAILURES << "fixture findings: expected #{expected.inspect}, got #{actual.inspect}" unless actual == expected
-  FAILURES << "fixture run blocks: expected 4, got #{findings.run_blocks}" unless findings.run_blocks == 4
+  FAILURES << "fixture run blocks: expected 7, got #{findings.run_blocks}" unless findings.run_blocks == 7
+  notes = findings.findings.map(&:last)
+  folded_note = "line 1 of the folded text of the run block that starts here"
+  FAILURES << "fixture notes: only the folded block needs one, got #{notes.inspect}" unless notes == [nil] * 5 + [folded_note, nil]
 
   _, error, status = run_checker(workflows)
   FAILURES << "fixture CLI must exit 1, got #{status.exitstatus}" unless status.exitstatus == 1
   expected.each do |line, _|
     FAILURES << "fixture CLI must name fixture.yml:#{line}" unless error.include?("fixture.yml:#{line}: ")
   end
+  FAILURES << "fixture CLI must place the folded check" unless error.include?("fixture.yml:42: #{folded_note}: ")
 
   File.write(File.join(workflows, "fixture.yml"), "on: push\njobs:\n  a:\n    steps:\n      - run: |\n          [[ -d / ]] || exit 1\n")
   output, _, status = run_checker(workflows)
@@ -179,30 +283,35 @@ Dir.mktmpdir("workflow-shell-checks-") do |directory|
   _, _, status = run_checker(File.join(directory, "missing"))
   FAILURES << "a missing directory must exit 2" unless status.exitstatus == 2
 
-  # Reverting any check the repository's workflows consume with `|| { …; exit 1; }`
-  # must fail at that line.
-  converted = /\A(\s*\[\[ .+ \]\]) \|\| \{ .*; exit 1; \}\n\z/
-  mutated_files = []
-  Dir.glob(File.join(ROOT, ".github", "workflows", "*.{yml,yaml}")).sort.each do |source|
-    lines = File.readlines(source)
-    copy = File.join(directory, File.basename(source))
-    File.write(copy, lines.join)
-    baseline = WorkflowShellChecks.check_file(copy).findings
-    FAILURES << "#{File.basename(source)} must pass before its checks are reverted: #{baseline.inspect}" unless baseline.empty?
-    lines.each_with_index do |line, index|
-      match = converted.match(line)
-      next unless match
+  # The reversion changes code only: a guard quoted in a here-document stays,
+  # and a guard whose `||` ends its line is reverted like any other.
+  reversions = File.join(directory, "reversions")
+  Dir.mkdir(reversions)
+  guards = File.join(directory, "guards.yml")
+  File.write(guards, <<~'YAML')
+    on: push
+    jobs:
+      a:
+        runs-on: macos-26
+        steps:
+          - run: |
+              cat >script.sh <<'EOF'
+              [[ -n "$1" ]] || { echo "::error::example"; exit 1; }
+              EOF
+              [[ -d / ]] ||
+                { echo "::error::missing root"; exit 1; }
+              (( 1 )) && echo ok
+  YAML
+  reverted = revert_consumed_checks(guards, reversions)
+  FAILURES << "the guard fixture must revert its 2 checks, reverted #{reverted}" unless reverted == 2
 
-      File.write(copy, (lines[0...index] + ["#{match[1]}\n"] + lines[(index + 1)..-1]).join)
-      reverted = WorkflowShellChecks.check_file(copy).findings.map { |_, number, kind| [number, kind] }
-      unless reverted == [[index + 1, :dbracket]]
-        FAILURES << "reverting #{File.basename(source)}:#{index + 1} must be found there, got #{reverted.inspect}"
-      end
-      mutated_files << File.basename(source)
+  # Reverting any consumed check in the repository's workflows must fail at
+  # that check; each workflow that guards release evidence has such checks.
+  Dir.glob(File.join(ROOT, ".github", "workflows", "*.{yml,yaml}")).sort.each do |source|
+    reverted = revert_consumed_checks(source, reversions)
+    if %w[cd.yml release-evidence.yml release-preflight.yml].include?(File.basename(source)) && reverted.zero?
+      FAILURES << "no consumed check in #{File.basename(source)} was reverted"
     end
-  end
-  %w[cd.yml release-evidence.yml release-preflight.yml].each do |name|
-    FAILURES << "no converted check in #{name} was reverted" unless mutated_files.include?(name)
   end
 end
 

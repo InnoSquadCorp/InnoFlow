@@ -9,7 +9,8 @@
 # `(( ))` unless it is the last command of the script, a function or a
 # subshell, and no bash stops at a failed `!` command. A check whose status
 # nothing consumes therefore lets its step continue. A check consumes its
-# status in an if/elif/while/until condition or when `&&` or `||` follows it:
+# status when `&&` or `||` follows it, or as the last command of an
+# if/elif/while/until condition:
 #
 #   [[ … ]] || { echo "::error::<what failed>"; exit 1; }
 #
@@ -17,12 +18,21 @@
 # Linux runners, so a check keeps failing its step when a line is appended
 # after it or its job moves to another runner. A check that ends a `{ }`
 # group, a subshell or a compound body is rejected even when that compound's
-# own status is consumed; put the `||` on the check itself.
+# own status is consumed; put the `||` on the check itself. A check piped
+# into another command is rejected even when the pipeline's status is
+# consumed: without pipefail that status is the last command's. A pipeline
+# that a check ends stops the step like any failed pipeline. In a condition,
+# a check that another command follows before `then` or `do` decides nothing.
 #
 # The scan splits the script the way bash does: quoted strings, expansions,
 # comments, here-document bodies, redirection targets, array literals, loop
-# headers and case patterns are not commands. Text inside `$( )`, backquotes,
-# or strings passed to `eval` or `bash -c` is not scanned.
+# headers and case patterns are not commands. Text inside `$( )`, `<( )`,
+# backquotes, or strings passed to `eval` or `bash -c` is not scanned. A
+# command or process substitution ends where bash 4 and later end it, past
+# the quotes, comments, here-documents and case patterns inside it. Bash 3.2
+# counts parentheses and quotes inside a substitution instead, so it misreads
+# a case pattern without its opening parenthesis, or an unmatched parenthesis
+# or quote in a here-document, there.
 
 require "psych"
 
@@ -36,7 +46,8 @@ module WorkflowShellChecks
       'write `if <command>; then echo "::error::<what failed>"; exit 1; fi`',
   }.freeze
 
-  Token = Struct.new(:kind, :text, :line)
+  # `offset` is where the token starts in the scanned text.
+  Token = Struct.new(:kind, :text, :line, :offset)
 
   # Splits a script into words, operators, newlines, redirections (each with
   # its target), `[[ … ]]` and `(( … ))` commands. A here-document body is
@@ -46,6 +57,9 @@ module WorkflowShellChecks
     REDIRECTIONS = ["<<<", "<<-", "<<", "<&", "<>", "<", ">>", ">&", ">|", ">", "&>>", "&>"].freeze
     METACHARACTERS = " \t\n;&|()<>"
     ASSIGNMENT_PREFIX = /\A[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=\z/.freeze
+    CASE_TERMINATORS = [";;", ";&", ";;&"].freeze
+    # Reserved words that a command follows.
+    COMMAND_PREFIXES = %w[! do elif else if then time until while].freeze
 
     def initialize(text)
       @text = text
@@ -56,38 +70,45 @@ module WorkflowShellChecks
     end
 
     def tokens
-      loop do
-        skip_blanks
-        break if @index >= @text.length
-
-        if @text[@index] == "\n"
-          @tokens << Token.new(:newline, "\n", @line)
-          advance
-          skip_heredoc_bodies
-        elsif @text[@index] == "#"
-          advance while @index < @text.length && @text[@index] != "\n"
-        elsif at?("<(") || at?(">(")
-          scan_word
-        elsif (redirection = REDIRECTIONS.find { |candidate| at?(candidate) })
-          scan_redirection(redirection)
-        elsif at?("((")
-          line = @line
-          start = @index
-          skip_balanced("(", ")")
-          @tokens << Token.new(:arith, @text[start...@index], line)
-        elsif (operator = OPERATORS.find { |candidate| at?(candidate) })
-          @tokens << Token.new(:op, operator, @line)
-          advance(operator.length)
-        elsif at?("[[") && blank_or_end?(@index + 2)
-          scan_double_bracket
-        else
-          scan_word
-        end
-      end
+      read_token while @index < @text.length
       @tokens
     end
 
     private
+
+    # Reads one token, or skips blanks or a comment.
+    def read_token
+      skip_blanks
+      return if @index >= @text.length
+
+      start = @index
+      line = @line
+      if @text[@index] == "\n"
+        advance
+        emit(:newline, start, line)
+        skip_heredoc_bodies
+      elsif @text[@index] == "#"
+        advance while @index < @text.length && @text[@index] != "\n"
+      elsif at?("<(") || at?(">(")
+        scan_word
+      elsif (redirection = REDIRECTIONS.find { |candidate| at?(candidate) })
+        scan_redirection(redirection)
+      elsif at?("((")
+        skip_balanced("(", ")")
+        emit(:arith, start, line)
+      elsif (operator = OPERATORS.find { |candidate| at?(candidate) })
+        advance(operator.length)
+        emit(:op, start, line)
+      elsif at?("[[") && blank_or_end?(@index + 2)
+        scan_double_bracket
+      else
+        scan_word
+      end
+    end
+
+    def emit(kind, start, line)
+      @tokens << Token.new(kind, @text[start...@index], line, start)
+    end
 
     def at?(string)
       @text[@index, string.length] == string
@@ -139,19 +160,55 @@ module WorkflowShellChecks
       advance(operator.length)
       advance while @index < @text.length && " \t".include?(@text[@index])
       target = read_word
-      @heredocs << [target.delete("'\"\\"), operator == "<<-"] if ["<<", "<<-"].include?(operator)
-      @tokens << Token.new(:redirection, @text[start...@index], line)
+      @heredocs << [heredoc_delimiter(target), operator == "<<-"] if ["<<", "<<-"].include?(operator)
+      emit(:redirection, start, line)
+    end
+
+    # The line that ends a here-document: its word after quote removal.
+    # Quotes are removed, not what they quote.
+    def heredoc_delimiter(word)
+      delimiter = +""
+      index = 0
+      while index < word.length
+        character = word[index]
+        if character == "\\"
+          delimiter << word[index + 1].to_s
+          index += 2
+        elsif character == "'" || word[index, 2] == "$'"
+          index += character == "$" ? 2 : 1
+          while index < word.length && word[index] != "'"
+            if character == "$" && word[index] == "\\" && "\\'".include?(word[index + 1].to_s)
+              index += 1
+            end
+            delimiter << word[index].to_s
+            index += 1
+          end
+          index += 1
+        elsif character == '"' || word[index, 2] == '$"'
+          index += character == "$" ? 2 : 1
+          while index < word.length && word[index] != '"'
+            index += 1 if word[index] == "\\" && "$`\"\\".include?(word[index + 1].to_s)
+            delimiter << word[index].to_s
+            index += 1
+          end
+          index += 1
+        else
+          delimiter << character
+          index += 1
+        end
+      end
+      delimiter
     end
 
     def scan_word
       line = @line
       start = @index
-      text = read_word
-      # Every metacharacter has its own branch in #tokens; fail instead of
+      read_word
+      # Every metacharacter has its own branch in #read_token; fail instead of
       # looping if a change breaks that.
       raise "cannot read a shell word at line #{line}" if @index == start
 
-      @tokens << Token.new(:word, text, line)
+      emit(:word, start, line)
     end
 
     # Reads one shell word. Quoted strings, expansions, process substitutions
@@ -172,7 +229,7 @@ module WorkflowShellChecks
           skip_dollar(ansi_c: true)
         elsif @index == start && (at?("<(") || at?(">("))
           advance
-          skip_balanced("(", ")")
+          skip_substitution
         elsif character == "(" && @text[start...@index].match?(ASSIGNMENT_PREFIX)
           skip_balanced("(", ")")
         elsif METACHARACTERS.include?(character)
@@ -216,9 +273,12 @@ module WorkflowShellChecks
     end
 
     def skip_dollar(ansi_c:)
-      if at?("$(")
+      if at?("$((")
         advance
         skip_balanced("(", ")")
+      elsif at?("$(")
+        advance
+        skip_substitution
       elsif at?("${")
         advance
         skip_balanced("{", "}")
@@ -255,6 +315,63 @@ module WorkflowShellChecks
       end
     end
 
+    # Skips a command or process substitution from its "(" to the ")" that
+    # ends it. Its text is read as a script, whose tokens are dropped: a ")"
+    # in a comment, a quoted string or a here-document is not its end, and
+    # neither is the ")" that ends a case pattern. A here-document whose body
+    # is not inside the substitution has none: the lines after it are
+    # commands.
+    def skip_substitution
+      outer_tokens = @tokens
+      outer_heredocs = @heredocs
+      @tokens = []
+      @heredocs = []
+      advance
+      depth = 0
+      cases = []
+      command_start = true
+      while @index < @text.length
+        count = @tokens.length
+        read_token
+        next if @tokens.length == count
+
+        token = @tokens.last
+        case token.kind
+        when :op
+          if token.text == ")" && cases.last == :pattern
+            cases[-1] = :body
+          elsif token.text == ")"
+            break if depth.zero?
+
+            depth -= 1
+          elsif token.text == "("
+            depth += 1 unless cases.last == :pattern
+          elsif CASE_TERMINATORS.include?(token.text) && cases.last == :body
+            cases[-1] = :pattern
+          end
+          command_start = true
+        when :word
+          if cases.last == :subject
+            cases[-1] = :pattern if token.text == "in"
+          elsif cases.last == :pattern
+            cases.pop if token.text == "esac"
+          elsif command_start && token.text == "case"
+            cases << :subject
+          elsif command_start && token.text == "esac" && cases.last == :body
+            cases.pop
+          end
+          command_start = token.text == "{" || (command_start && COMMAND_PREFIXES.include?(token.text))
+        when :newline
+          command_start = true
+        else
+          command_start = false
+        end
+      end
+    ensure
+      @tokens = outer_tokens
+      @heredocs = outer_heredocs
+    end
+
     # `[[ … ]]` ends at a `]]` word. `&&`, `||`, `<`, `>` and parentheses
     # inside it are part of the expression.
     def scan_double_bracket
@@ -263,8 +380,8 @@ module WorkflowShellChecks
       advance(2)
       while @index < @text.length
         character = @text[@index]
-        if at?("]]") && " \t\n".include?(@text[@index - 1]) &&
-            (@index + 2 >= @text.length || " \t\n;&|)".include?(@text[@index + 2]))
+        if at?("]]") && " \t\n)".include?(@text[@index - 1]) &&
+            (@index + 2 >= @text.length || METACHARACTERS.include?(@text[@index + 2]))
           advance(2)
           break
         elsif character == "\\"
@@ -281,26 +398,39 @@ module WorkflowShellChecks
           advance
         end
       end
-      @tokens << Token.new(:dbracket, @text[start...@index], line)
+      emit(:dbracket, start, line)
     end
   end
 
-  Frame = Struct.new(:kind, :part, :pipeline)
-  Pipeline = Struct.new(:line, :kind, :negated)
+  # `pending` is a check that ended a pipeline of a condition: the end of the
+  # condition consumes it, a command that follows it overwrites its status.
+  Frame = Struct.new(:kind, :part, :pipeline, :pending)
+  # A pipeline being read: the line it starts on, the line and kind of its
+  # current command (kind nil until it is known), whether `!` negates it,
+  # whether a command is piped into its current one, and the [line, kind] of
+  # the check whose status a group or subshell in a condition passes on.
+  Pipeline = Struct.new(:line, :command_line, :kind, :negated, :piped, :carried)
 
   # Follows reserved words only as far as needed to know whether a pipeline
   # stands in a condition, ends with `&&` or `||`, or ends otherwise.
   class Parser
     SEPARATORS = [";", "&"].freeze
-    CASE_TERMINATORS = [";;", ";&", ";;&"].freeze
+    CASE_TERMINATORS = Lexer::CASE_TERMINATORS
+    # A newline after one of these continues the command.
+    CONTINUATIONS = ["&&", "||", "|", "|&"].freeze
+    # Reserved words that may follow a group or subshell without a separator.
+    AFTER_COMPOUND = %w[then do else elif fi done esac }].freeze
+    CHECKS = %i[dbracket arith].freeze
 
     attr_reader :findings
 
     def initialize(tokens)
       @tokens = tokens
       @findings = []
-      @frames = [Frame.new(:script, :body, nil)]
+      @frames = [Frame.new(:script, :body, nil, nil)]
       @command_position = true
+      @continued = false
+      @after_compound = false
       @index = 0
       parse
     end
@@ -314,11 +444,17 @@ module WorkflowShellChecks
     def parse
       while @index < @tokens.length
         token = @tokens[@index]
-        case token.kind
-        when :newline then separator
-        when :op then operator(token)
-        when :dbracket, :arith then check_command(token)
-        when :word then word(token)
+        if token.kind == :newline
+          separator(token) unless @continued
+        else
+          @continued = false
+          after_compound = @after_compound
+          @after_compound = false
+          case token.kind
+          when :op then operator(token)
+          when :dbracket, :arith then check_command(token)
+          when :word then word(token, after_compound)
+          end
         end
         @index += 1
       end
@@ -330,37 +466,85 @@ module WorkflowShellChecks
     end
 
     def start_pipeline(line, kind)
-      if frame.pipeline.nil?
-        frame.pipeline = Pipeline.new(line, kind, false)
-      elsif frame.pipeline.kind.nil?
-        frame.pipeline.kind = kind
+      pipeline = frame.pipeline
+      if pipeline.nil?
+        overwrite_pending
+        frame.pipeline = Pipeline.new(line, line, kind, false, false, nil)
+      elsif pipeline.kind.nil?
+        pipeline.kind = kind
+        pipeline.command_line = line
       end
     end
 
-    # Records the current pipeline of the innermost frame when it is a check
-    # whose status nothing consumes. The first command of a pipeline decides:
-    # piped into another command, a check loses its status without pipefail.
-    def finish(consumed:)
+    # A command after a pending check of a condition decides the condition
+    # in its place.
+    def overwrite_pending
+      @findings << frame.pending if frame.pending
+      frame.pending = nil
+    end
+
+    # The [line, kind] of the check or `!` whose status is the pipeline's.
+    def deciding_check(pipeline)
+      return [pipeline.line, :bang] if pipeline.negated
+      return [pipeline.command_line, pipeline.kind] if CHECKS.include?(pipeline.kind)
+
+      pipeline.carried
+    end
+
+    # Ends the current pipeline of the innermost frame and records the check
+    # that decides its status when nothing consumes that status. In a
+    # condition, a pipeline that `;` or a newline ends is pending instead.
+    def finish(consumed:, async: false)
       pipeline = frame.pipeline
       frame.pipeline = nil
-      return if pipeline.nil? || consumed || frame.part == :condition
+      return if pipeline.nil? || consumed
 
-      if pipeline.negated
-        @findings << [pipeline.line, :bang]
-      elsif %i[dbracket arith].include?(pipeline.kind)
-        @findings << [pipeline.line, pipeline.kind]
+      check = deciding_check(pipeline)
+      return if check.nil?
+
+      if frame.part == :condition && !async
+        frame.pending = check
+      elsif async || pipeline.negated || !pipeline.piped || !CHECKS.include?(pipeline.kind)
+        # A failed pipeline of more than one command stops the step, also
+        # when a check ends it.
+        @findings << check
       end
+    end
+
+    # A command piped into another loses its status unless pipefail is set,
+    # whatever consumes the pipeline's status.
+    def pipe
+      pipeline = frame.pipeline
+      if pipeline
+        check = CHECKS.include?(pipeline.kind) ? [pipeline.command_line, pipeline.kind] : pipeline.carried
+        @findings << check if check
+        pipeline.kind = nil
+        pipeline.carried = nil
+        pipeline.piped = true
+      end
+      @command_position = true
     end
 
     def open_frame(kind, part, line)
       start_pipeline(line, :compound)
-      @frames << Frame.new(kind, part, nil)
+      @frames << Frame.new(kind, part, nil, nil)
     end
 
+    # The last pipeline of a group or subshell in a condition decides the
+    # status of that compound, which the enclosing pipeline carries.
     def close_frame
-      finish(consumed: false)
+      carried = nil
+      if frame.part == :condition && %i[group subshell].include?(frame.kind)
+        carried = frame.pipeline ? deciding_check(frame.pipeline) : frame.pending
+        frame.pipeline = nil
+        frame.pending = nil
+      else
+        finish(consumed: false)
+      end
       @frames.pop if @frames.length > 1
+      frame.pipeline.carried = carried if carried && frame.pipeline
       @command_position = false
+      @after_compound = true
     end
 
     # A group or subshell inside a condition belongs to that condition.
@@ -368,27 +552,27 @@ module WorkflowShellChecks
       frame.part == :condition ? :condition : :body
     end
 
-    def separator
+    def separator(token)
       return if %i[subject pattern].include?(frame.part)
 
-      finish(consumed: false)
+      finish(consumed: false, async: token.text == "&")
       @command_position = true
     end
 
     def operator(token)
       case token.text
-      when *SEPARATORS then separator
+      when *SEPARATORS then separator(token)
       when *CASE_TERMINATORS
         finish(consumed: false)
         frame.part = :pattern if frame.kind == :case
       when "&&", "||"
         finish(consumed: true)
         @command_position = true
-      when "|", "|&"
-        @command_position = true
+      when "|", "|&" then pipe
       when "(" then open_parenthesis(token)
       when ")" then close_parenthesis
       end
+      @continued = CONTINUATIONS.include?(token.text)
     end
 
     def open_parenthesis(token)
@@ -420,13 +604,14 @@ module WorkflowShellChecks
       @command_position = false
     end
 
-    def word(token)
+    def word(token, after_compound)
       case frame.part
       when :subject
         frame.part = :pattern if token.text == "in"
       when :pattern
         close_frame if token.text == "esac"
       else
+        @command_position = true if after_compound && AFTER_COMPOUND.include?(token.text)
         reserved_word_or_command(token) if @command_position
       end
     end
@@ -465,10 +650,16 @@ module WorkflowShellChecks
       end
     end
 
+    # `then` and `do` end a condition, whose last pipeline decides it.
     def switch_part(kind, part)
       return unless frame.kind == kind
 
-      finish(consumed: false)
+      if frame.part == :condition
+        frame.pipeline = nil
+        frame.pending = nil
+      else
+        finish(consumed: false)
+      end
       frame.part = part
     end
   end
@@ -482,15 +673,29 @@ module WorkflowShellChecks
   Report = Struct.new(:findings, :run_blocks)
 
   # Scans the bash run blocks of a workflow file. Each finding is
-  # [path, line in the file, kind].
+  # [path, line in the file, kind, note]; a note says where in its run
+  # block a check is when the file line cannot.
   def self.check_file(path)
     report = Report.new([], 0)
+    bash_run_blocks(path).each do |run|
+      report.run_blocks += 1
+      scan(run.value).each do |line, kind|
+        number, note = file_line(run, line)
+        report.findings << [path, number, kind, note]
+      end
+    end
+    report
+  end
+
+  # The scalar nodes of the bash run blocks of a workflow file, each once:
+  # an anchored block counts where a bash step first uses it.
+  def self.bash_run_blocks(path)
+    blocks = []
     Psych.parse_stream(File.read(path)).children.each do |document|
       anchors = {}
       collect_anchors(document.root, anchors)
       root = resolve(document.root, anchors)
       workflow_shell = default_shell(root, anchors)
-      seen = {}
       pairs(value_for(root, "jobs", anchors)).each do |_, job_node|
         job = resolve(job_node, anchors)
         job_shell = default_shell(job, anchors) || workflow_shell
@@ -500,20 +705,26 @@ module WorkflowShellChecks
         steps.children.each do |step_node|
           step = resolve(step_node, anchors)
           run = value_for(step, "run", anchors)
-          next unless run.is_a?(Psych::Nodes::Scalar) && !seen.key?(run.object_id)
+          next unless run.is_a?(Psych::Nodes::Scalar) && bash?(shell_of(step, anchors) || job_shell)
 
-          seen[run.object_id] = true
-          next unless bash?(shell_of(step, anchors) || job_shell)
-
-          report.run_blocks += 1
-          # A block scalar's text starts on the line after its indicator.
-          block = [Psych::Nodes::Scalar::LITERAL, Psych::Nodes::Scalar::FOLDED].include?(run.style)
-          first_line = run.start_line + (block ? 2 : 1)
-          scan(run.value).each { |line, kind| report.findings << [path, first_line + line - 1, kind] }
+          blocks << run unless blocks.any? { |block| block.equal?(run) }
         end
       end
     end
-    report
+    blocks
+  end
+
+  # The file line of line `line` of a run block's text, and a note when the
+  # block folds its lines, so that a line of its text is no line of the file.
+  def self.file_line(run, line)
+    if run.style == Psych::Nodes::Scalar::LITERAL
+      # A literal block's text starts on the line after its indicator.
+      [run.start_line + 1 + line, nil]
+    elsif run.style != Psych::Nodes::Scalar::FOLDED && run.start_line == run.end_line
+      [run.start_line + 1, nil]
+    else
+      [run.start_line + 1, "line #{line} of the folded text of the run block that starts here"]
+    end
   end
 
   def self.bash?(shell)
@@ -568,9 +779,10 @@ if $PROGRAM_NAME == __FILE__
     warn "[workflow-shell-checks] Cannot read #{path}: #{error.message}"
     exit 1
   end
-  findings.each do |path, line, kind|
+  findings.each do |path, line, kind, note|
     display = path.start_with?("#{root}/") ? path.delete_prefix("#{root}/") : path
-    warn "[workflow-shell-checks] #{display}:#{line}: #{WorkflowShellChecks::REMEDIES.fetch(kind)}"
+    where = note ? "#{display}:#{line}: #{note}" : "#{display}:#{line}"
+    warn "[workflow-shell-checks] #{where}: #{WorkflowShellChecks::REMEDIES.fetch(kind)}"
   end
   exit 1 unless findings.empty?
   if run_blocks.zero?
