@@ -8,6 +8,9 @@ import json
 import os
 import sys
 
+RUNTIME_PREFIX = "com.apple.CoreSimulator.SimRuntime."
+KINDS = {"Disk Image": "disk", "Patchable Cryptex Disk Image": "pcryptex", "Cryptex Disk Image": "cryptex"}
+
 
 def load(path):
     try:
@@ -25,16 +28,20 @@ def read_text(path):
         return ""
 
 
+def short_runtime(identifier):
+    return (identifier or "?").replace(RUNTIME_PREFIX, "")
+
+
 def runtime_part(runtimes, runtime):
     if not isinstance(runtimes, dict) or "__error__" in runtimes:
-        return "runtime ?(%s)" % (runtimes.get("__error__") if isinstance(runtimes, dict) else "invalid")
+        return "runtime ?"
     entries = [item for item in runtimes.get("runtimes", []) if item.get("identifier") == runtime]
     if not entries:
         return "runtime MISSING"
     parts = []
     for item in entries:
         bundle = item.get("bundlePath") or ""
-        text = "runtime avail=%s build=%s bundle_exists=%s" % (
+        text = "runtime avail=%s build=%s bundle=%s" % (
             item.get("isAvailable"), item.get("buildversion"), os.path.exists(bundle) if bundle else "-")
         if item.get("availabilityError"):
             text += " err=" + item["availabilityError"]
@@ -50,30 +57,39 @@ def device_part(devices, runtime, udid):
     for key, items in (devices.get("devices") or {}).items():
         for item in items:
             if item.get("udid") == udid:
-                text = "device state=%s avail=%s runtime=%s" % (
-                    item.get("state"), item.get("isAvailable"), "same" if key == runtime else key)
+                text = "device %s avail=%s%s" % (
+                    item.get("state"), item.get("isAvailable"), "" if key == runtime else " runtime=" + key)
                 if item.get("availabilityError"):
                     text += " err=" + item["availabilityError"]
                 return text
     return "device MISSING"
 
 
-def image_part(listing, runtime):
+def image_text(image):
+    mount = image.get("mountPath") or ""
+    if mount.startswith("/Library/Developer/CoreSimulator/Volumes/"):
+        where = "Volumes"
+    elif "cryptexd" in mount:
+        where = "cryptexd"
+    elif mount:
+        where = "other"
+    else:
+        where = "-"
+    if mount and not os.path.exists(mount):
+        where += "(gone)"
+    return "%s/%s@%s" % (image.get("state"), KINDS.get(image.get("kind"), image.get("kind")), where)
+
+
+def images_part(listing, runtime):
     if not isinstance(listing, dict) or "__error__" in listing:
-        return "image ?"
-    images = [value for value in listing.values()
-              if isinstance(value, dict) and value.get("runtimeIdentifier") == runtime]
-    if not images:
-        return "image MISSING"
-    parts = []
-    for image in images:
-        mount = image.get("mountPath") or ""
-        text = "image state=%s kind=%s build=%s mounted=%s" % (
-            image.get("state"), image.get("kind"), image.get("build"), os.path.exists(mount) if mount else "-")
-        if mount:
-            text += " at=" + mount[-60:]
-        parts.append(text)
-    return " / ".join(parts)
+        return "images ?"
+    images = [value for value in listing.values() if isinstance(value, dict)]
+    target = [image for image in images if image.get("runtimeIdentifier") == runtime]
+    others = sorted("%s:%s" % (short_runtime(image.get("runtimeIdentifier")), image.get("state"))
+                    for image in images
+                    if image.get("runtimeIdentifier") != runtime and image.get("state") != "Ready")
+    text = "target %d: %s" % (len(target), " ".join(image_text(image) for image in target) or "none")
+    return text + " | others-not-ready=" + (",".join(others) or "none")
 
 
 def main():
@@ -82,7 +98,7 @@ def main():
     device = device_part(load(prefix + "-devices.json"), runtime, udid)
     if device:
         parts.append(device)
-    parts.append(image_part(load(prefix + "-runtime-list.json"), runtime))
+    parts.append(images_part(load(prefix + "-runtime-list.json"), runtime))
     volumes = []
     for line in read_text(prefix + "-mount.txt").splitlines():
         if "/CoreSimulator/Volumes/" in line and " on " in line:

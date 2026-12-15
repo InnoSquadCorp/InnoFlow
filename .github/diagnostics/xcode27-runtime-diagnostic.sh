@@ -3,14 +3,21 @@
 # release evidence and is not meant for main. It repeats one Release Preflight
 # runtime check on an xcode-27 runner (create, boot, then the same focused
 # runtime script with the same options) and records the simulator state before,
-# during and after it. `replace` first deletes the installed runtime image and
-# installs the 27.0 runtime the way Release Preflight provisions a missing one
-# (xcodebuild -downloadPlatform / -importPlatform), then repeats the check.
+# during and after it.
+#
+# On xcode-27-arm64 20261123.0387.2 the tvOS 27.0 and watchOS 27.0 runtimes are
+# registered twice and run from a disk-image fallback mount; simdiskimaged then
+# remounts them as a cryptex about every ten minutes, which drops the runtime
+# and shuts its simulators down (actions/runner-images#14946, Apple 191574717).
+# `repair` applies the image-side fix of actions/runner-images PR 15416 inside
+# the job before the check: every runtime on a fallback mount is re-registered
+# once, as a plain disk image from its own DMG, so it is never remounted.
+# `reproduce` runs the check without that repair.
 # Written for Bash 3.2: every test sits in a condition that consumes its status.
 set -euo pipefail
 
-if [ "$#" -ne 7 ]; then
-  echo "usage: $0 reproduce|replace <platform> <runtime-id> <device-type> <destination-platform> <idle-minutes> <out-dir>" >&2
+if [ "$#" -ne 9 ]; then
+  echo "usage: $0 reproduce|repair <platform> <runtime-id> <device-type> <destination-platform> <observe-seconds> <idle-seconds> <sample-seconds> <out-dir>" >&2
   exit 64
 fi
 phase="$1"
@@ -18,8 +25,10 @@ platform="$2"
 runtime="$3"
 device_type="$4"
 destination_platform="$5"
-idle_minutes="$6"
-out="$7"
+observe_seconds="$6"
+idle_seconds="$7"
+sample_seconds="$8"
+out="$9"
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 root="$(cd "$here/../.." && pwd -P)"
@@ -28,6 +37,10 @@ started_local="$(date '+%Y-%m-%d %H:%M:%S')"
 
 note() {
   printf '[diag %s %s %s] %s\n' "$(date -u +%H:%M:%S)" "$platform" "$phase" "$*"
+}
+
+images() {
+  xcrun simctl runtime list -j | /usr/bin/python3 "$here/xcode27-runtime-images.py" "$@"
 }
 
 snapshot() {
@@ -45,50 +58,130 @@ snapshot() {
 environment() {
   env_file="$out/environment-$phase-$1.txt"
   {
+    echo "== image ImageOS=${ImageOS:-} ImageVersion=${ImageVersion:-}"
     echo "== sw_vers"
     sw_vers || true
     echo "== DEVELOPER_DIR=${DEVELOPER_DIR:-} xcode-select=$(xcode-select -p 2>&1 || true)"
     echo "== xcodebuild -version"
     xcodebuild -version || true
-    echo "== Xcode apps"
-    ls -1d /Applications/Xcode*.app || true
     echo "== CoreSimulator framework"
-    for plist in /Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/Info.plist \
-      /Library/Developer/PrivateFrameworks/CoreSimulator.framework/Resources/Info.plist; do
-      if [ -f "$plist" ]; then
-        /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' "$plist" || true
-      fi
-    done
-    echo "== ~/Library/Developer/CoreSimulator"
-    ls -la "$HOME/Library/Developer/CoreSimulator" || true
-    if [ -f "$HOME/Library/Developer/CoreSimulator/RuntimeMap.plist" ]; then
-      echo "== RuntimeMap.plist"
-      plutil -p "$HOME/Library/Developer/CoreSimulator/RuntimeMap.plist" | head -n 150 || true
-    else
-      echo "== RuntimeMap.plist: absent"
-    fi
-    echo "== simctl runtime match list"
-    xcrun simctl runtime match list || true
+    /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' \
+      /Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/Info.plist || true
     echo "== simctl runtime list"
     xcrun simctl runtime list || true
-    echo "== simulator SDKs of the selected Xcode"
-    xcodebuild -showsdks -json | /usr/bin/python3 -c '
-import json, sys
-for sdk in json.load(sys.stdin):
-    if "simulator" in sdk.get("platform", ""):
-        print(sdk.get("canonicalName"), sdk.get("sdkVersion"), sdk.get("productBuildVersion"))
-' || true
-    echo "== /Library/Developer/CoreSimulator"
-    ls -la /Library/Developer/CoreSimulator /Library/Developer/CoreSimulator/Volumes /Library/Developer/CoreSimulator/Images 2>&1 || true
+    echo "== simctl list runtimes"
+    xcrun simctl list runtimes || true
+    echo "== /Library/Developer/CoreSimulator/Volumes"
+    ls -la /Library/Developer/CoreSimulator/Volumes 2>&1 || true
     echo "== disk"
     df -h / /System/Volumes/Data 2>&1 || true
   } >"$env_file" 2>&1 || true
   cat "$env_file"
 }
 
+observe() {
+  label="$1"
+  seconds="$2"
+  udid="${3:--}"
+  elapsed=0
+  while [ "$elapsed" -lt "$seconds" ]; do
+    sleep "$sample_seconds"
+    elapsed=$((elapsed + sample_seconds))
+    snapshot "$label-${elapsed}s" "$udid"
+  done
+}
+
+# actions/runner-images PR 15416, Repair-XcodeSimulatorRuntimes, in Bash.
+repair_fallback_runtimes() {
+  repair_log="$out/repair.log"
+  builds="$(images fallback-builds || true)"
+  if [ -z "$builds" ]; then
+    note "RESULT repair none_needed"
+    return 0
+  fi
+  note "runtimes on a disk-image fallback mount: $(echo "$builds" | tr '\n' ' ')"
+  cache="$HOME/Library/Caches/XcodeInstall"
+  mkdir -p "$cache"
+  for build in $builds; do
+    note "$build registrations: $(images registrations "$build" | tr '\n' ' ')"
+    note "$build image files: $(images dmg-paths "$build" | tr '\n' ' ')"
+    dmg=""
+    while IFS= read -r candidate; do
+      [ -n "$candidate" ] || continue
+      found="$(sudo find "$candidate" -name '*.dmg' -size +100M 2>/dev/null | head -n 1 || true)"
+      if [ -n "$found" ]; then
+        dmg="$found"
+        break
+      fi
+    done <<EOF
+$(images dmg-paths "$build" || true)
+EOF
+    if [ -z "$dmg" ]; then
+      note "RESULT repair failed $build no_dmg"
+      return 1
+    fi
+    copy="$cache/$build.dmg"
+    note "$build: keeping a clone of $dmg"
+    if ! { sudo cp -c "$dmg" "$copy" && sudo chown "$USER" "$copy"; } >>"$repair_log" 2>&1; then
+      note "RESULT repair failed $build copy"
+      return 1
+    fi
+    retries=30
+    asset_waits=0
+    while :; do
+      registrations="$(images registrations "$build" || true)"
+      if sudo test -e "$dmg"; then asset_left=1; else asset_left=0; fi
+      if [ -z "$registrations" ] && [ "$asset_left" -eq 0 ]; then
+        break
+      fi
+      if [ "$retries" -eq 0 ]; then
+        note "RESULT repair failed $build still_registered=[$(echo "$registrations" | tr '\n' ' ')] asset_left=$asset_left"
+        return 1
+      fi
+      retries=$((retries - 1))
+      if [ -n "$registrations" ]; then
+        for registration in $registrations; do
+          xcrun simctl runtime delete "$registration" >>"$repair_log" 2>&1 || true
+        done
+      else
+        asset_waits=$((asset_waits + 1))
+        if [ $((asset_waits % 3)) -eq 0 ]; then
+          xcrun simctl runtime scan-and-mount >>"$repair_log" 2>&1 || true
+        fi
+      fi
+      sleep 10
+    done
+    note "$build: every registration and its MobileAsset are gone after $((30 - retries)) rounds"
+    if ! xcrun simctl runtime add "$copy" >>"$repair_log" 2>&1; then
+      note "RESULT repair failed $build add"
+      tail -n 20 "$repair_log" || true
+      return 1
+    fi
+    rm -f "$copy"
+    note "$build: added as a disk image"
+  done
+  if sudo launchctl kickstart -k system/com.apple.CoreSimulator.simdiskimaged >>"$repair_log" 2>&1; then
+    note "restarted simdiskimaged"
+  else
+    note "simdiskimaged restart failed"
+  fi
+  retries=12
+  while :; do
+    sleep 10
+    if unfixed="$(images verify $builds)"; then
+      note "RESULT repair ok builds=$(echo "$builds" | tr '\n' ' ')"
+      return 0
+    fi
+    if [ "$retries" -eq 0 ]; then
+      note "RESULT repair failed not_registered_once: $(echo "$unfixed" | tr '\n' ';')"
+      return 1
+    fi
+    retries=$((retries - 1))
+  done
+}
+
 run_sequence() {
   tag="$1"
-  idle="$2"
   snapshot "$tag-start"
   if dev="$(xcrun simctl create "Diag-$platform-$tag" "$device_type" "$runtime")"; then
     note "created device $dev ($device_type on $runtime)"
@@ -104,12 +197,7 @@ run_sequence() {
     tail -n 20 "$out/$tag-boot.log" || true
   fi
   snapshot "$tag-booted" "$dev"
-  minute=0
-  while [ "$minute" -lt "$idle" ]; do
-    sleep 60
-    minute=$((minute + 1))
-    snapshot "$tag-idle-${minute}m" "$dev"
-  done
+  observe "$tag-idle" "$idle_seconds" "$dev"
   note "starting the focused runtime check with the Release Preflight options"
   (
     cd "$root"
@@ -120,7 +208,7 @@ run_sequence() {
   ) >"$out/$tag-focused.log" 2>&1 &
   focused_pid=$!
   while kill -0 "$focused_pid" 2>/dev/null; do
-    sleep 60
+    sleep "$sample_seconds"
     snapshot "$tag-focused" "$dev"
   done
   if wait "$focused_pid"; then
@@ -132,97 +220,37 @@ run_sequence() {
   note "RESULT $tag focused_exit=$focused_status"
   grep -E '^\[(focused-runtime|swift-test-inventory)\]|cannot determine|native architecture is nil|Unable to boot|error:' \
     "$out/$tag-focused.log" | tail -n 30 || true
-  echo "$focused_status" >"$out/$tag-result.txt"
   xcrun simctl shutdown "$dev" >/dev/null 2>&1 || true
   xcrun simctl delete "$dev" >/dev/null 2>&1 || true
 }
 
-runtime_present() {
-  xcrun simctl list runtimes -j | /usr/bin/python3 -c '
-import json, sys
-sys.exit(0 if any(item.get("identifier") == sys.argv[1] for item in json.load(sys.stdin)["runtimes"]) else 1)
-' "$runtime"
-}
-
-replace_runtime() {
-  snapshot "R-before"
-  image_id="$(xcrun simctl runtime list -j | /usr/bin/python3 -c '
-import json, sys
-ids = [key for key, value in json.load(sys.stdin).items()
-       if isinstance(value, dict) and value.get("runtimeIdentifier") == sys.argv[1]]
-print(ids[0] if len(ids) == 1 else "")
-' "$runtime" || true)"
-  if [ -z "$image_id" ]; then
-    note "RESULT R no_unique_runtime_image"
-    return 1
-  fi
-  note "deleting runtime image $image_id"
-  if xcrun simctl runtime delete "$image_id" >"$out/R-delete.log" 2>&1; then
-    note "deleted with simctl"
-  elif sudo xcrun simctl runtime delete "$image_id" >>"$out/R-delete.log" 2>&1; then
-    note "deleted with sudo simctl"
-  else
-    note "RESULT R delete_failed"
-    cat "$out/R-delete.log" || true
-    return 1
-  fi
-  waited=0
-  while runtime_present && [ "$waited" -lt 300 ]; do
-    sleep 10
-    waited=$((waited + 10))
-  done
-  snapshot "R-deleted"
-  download="$RUNNER_TEMP/diag-runtime-download-$platform"
-  rm -rf "$download"
-  mkdir -p "$download"
-  if xcodebuild -downloadPlatform "$platform" -buildVersion 27.0 -architectureVariant arm64 -exportPath "$download" >"$out/R-download.log" 2>&1; then
-    note "downloaded the arm64 variant"
-  elif xcodebuild -downloadPlatform "$platform" -buildVersion 27.0 -architectureVariant universal -exportPath "$download" >>"$out/R-download.log" 2>&1; then
-    note "downloaded the universal variant"
-  else
-    note "RESULT R download_failed"
-    tail -n 30 "$out/R-download.log" || true
-    return 1
-  fi
-  image="$(find "$download" -name '*.dmg' -type f | head -n 1)"
-  if [ -z "$image" ]; then
-    note "RESULT R no_downloaded_image"
-    return 1
-  fi
-  note "importing $image ($(du -h "$image" | cut -f1))"
-  if xcodebuild -importPlatform "$image" >"$out/R-import.log" 2>&1; then
-    note "imported"
-  else
-    note "RESULT R import_failed"
-    tail -n 30 "$out/R-import.log" || true
-    return 1
-  fi
-  snapshot "R-imported"
-}
-
 coresimulator_log() {
   log_file="$out/coresimulator-$phase.log"
-  predicate='subsystem BEGINSWITH "com.apple.CoreSimulator" OR process == "simdiskimaged" OR process CONTAINS "CoreSimulatorService" OR process == "diskimagesiod"'
+  predicate='process == "simdiskimaged" OR process == "cryptexd" OR process CONTAINS "CoreSimulatorService" OR process BEGINSWITH "SimLaunchHost" OR process == "diskimagesiod"'
   if ! /usr/bin/log show --start "$started_local" --style compact --predicate "$predicate" >"$log_file" 2>&1; then
     sudo /usr/bin/log show --start "$started_local" --style compact --predicate "$predicate" >"$log_file" 2>&1 || true
   fi
-  note "CoreSimulator log: $(wc -l <"$log_file" | tr -d ' ') lines"
-  grep -i -E 'unmount|eject|detach|/Volumes/|garbage|delet|invalidat|terminat|relaunch|cannot determine|runtime bundle|not available|unusable|disk image' \
-    "$log_file" | cut -c1-400 | head -n 150 || true
+  note "CoreSimulator log: $(wc -l <"$log_file" | tr -d ' ') lines; image events follow"
+  grep -v -E 'xpc:connection|DIIODaemonDelegate|AutomaticTermination|Sending load request for liblaunch|AssetData directory contains no disk image' "$log_file" |
+    grep -i -E 'duplicate|prefer|unmount|shutting down|force|eject|copying|deleting|failed to install cryptex|cannot use mount point|unusable|remov|scan|inventory|crash|sigbus|malformed|added|registered' |
+    cut -c1-400 | tail -n 200 || true
 }
 
 environment start
+snapshot "pre-0s"
+observe pre "$observe_seconds"
 case "$phase" in
   reproduce)
-    run_sequence A "$idle_minutes"
+    run_sequence A
     ;;
-  replace)
-    if replace_runtime; then
-      environment imported
-      run_sequence B "$idle_minutes"
+  repair)
+    if repair_fallback_runtimes; then
+      note "repair finished"
     else
-      note "RESULT B skipped because the runtime was not replaced"
+      note "repair did not finish; running the check anyway"
     fi
+    environment repaired
+    run_sequence B
     ;;
   *)
     echo "unknown phase: $phase" >&2

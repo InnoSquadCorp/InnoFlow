@@ -9,8 +9,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   # Branch diag/xcode27-volume-runtimes only; never merged. It repeats the
-  # Release Preflight tvOS/watchOS 27.0 runtime checks (iOS 27.0 as the passing
-  # control) on xcode-27 and records the simulator state while they run.
+  # Release Preflight 27.0 runtime checks on xcode-27 after re-registering the
+  # runtimes that run from a disk-image fallback mount (the image-side fix of
+  # actions/runner-images PR 15416, applied in the job), keeps the simulator
+  # booted across two of simdiskimaged's ten-minute remount cycles, and records
+  # the simulator state every 20 seconds.
   xcode27-runtime-diagnostic:
     if: github.ref == 'refs/heads/diag/xcode27-volume-runtimes'
     name: Xcode 27 runtime diagnostic (${{ matrix.platform }})
@@ -24,17 +27,14 @@ jobs:
             runtime: com.apple.CoreSimulator.SimRuntime.tvOS-27-0
             device_type: com.apple.CoreSimulator.SimDeviceType.Apple-TV-4K-3rd-generation-4K
             destination: tvOS Simulator
-            replace: true
           - platform: watchOS
             runtime: com.apple.CoreSimulator.SimRuntime.watchOS-27-0
             device_type: com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-10-46mm
             destination: watchOS Simulator
-            replace: true
           - platform: iOS
             runtime: com.apple.CoreSimulator.SimRuntime.iOS-27-0
             device_type: com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro
             destination: iOS Simulator
-            replace: false
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
       PLATFORM: ${{ matrix.platform }}
@@ -45,17 +45,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Repeat the Release Preflight runtime check and record simulator state
+      - name: Re-register fallback-mounted runtimes, then repeat the Release Preflight runtime check
         run: |
           set -euo pipefail
-          /bin/bash .github/diagnostics/xcode27-runtime-diagnostic.sh reproduce \
-            "$PLATFORM" "$RUNTIME" "$DEVICE_TYPE" "$DESTINATION" 4 "$RUNNER_TEMP/xcode27-runtime-diagnostic"
-      - name: Install the 27.0 runtime the Preflight way and repeat the check
-        if: ${{ always() && matrix.replace }}
-        run: |
-          set -euo pipefail
-          /bin/bash .github/diagnostics/xcode27-runtime-diagnostic.sh replace \
-            "$PLATFORM" "$RUNTIME" "$DEVICE_TYPE" "$DESTINATION" 2 "$RUNNER_TEMP/xcode27-runtime-diagnostic"
+          /bin/bash .github/diagnostics/xcode27-runtime-diagnostic.sh repair \
+            "$PLATFORM" "$RUNTIME" "$DEVICE_TYPE" "$DESTINATION" 180 1320 20 "$RUNNER_TEMP/xcode27-runtime-diagnostic"
       - name: Preserve diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
