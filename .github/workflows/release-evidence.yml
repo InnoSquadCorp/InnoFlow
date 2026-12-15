@@ -44,9 +44,9 @@ jobs:
           PREFLIGHT_RUN_ID: ${{ inputs.preflight_run_id }}
         run: |
           set -euo pipefail
-          [[ "$PREFLIGHT_RUN_ID" =~ ^[1-9][0-9]*$ ]]
-          [[ "$GITHUB_REF" == "refs/tags/$GITHUB_REF_NAME" ]]
-          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$PREFLIGHT_RUN_ID" =~ ^[1-9][0-9]*$ ]] || { echo "::error::preflight_run_id must be a positive decimal run ID"; exit 1; }
+          [[ "$GITHUB_REF" == "refs/tags/$GITHUB_REF_NAME" ]] || { echo "::error::The producer must be dispatched on a tag ref"; exit 1; }
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || { echo "::error::The checkout is not the dispatched commit"; exit 1; }
 
       - name: Verify and download successful CI preflight
         id: evidence
@@ -58,8 +58,8 @@ jobs:
           set -euo pipefail
           evidence_root="$RUNNER_TEMP/innoflow-release-evidence-work/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           provenance="$RUNNER_TEMP/innoflow-preflight-provenance-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json"
-          [[ ! -e "$evidence_root" && ! -L "$evidence_root" ]]
-          [[ ! -e "$provenance" && ! -L "$provenance" ]]
+          [[ ! -e "$evidence_root" && ! -L "$evidence_root" ]] || { echo "::error::$evidence_root already exists"; exit 1; }
+          [[ ! -e "$provenance" && ! -L "$provenance" ]] || { echo "::error::$provenance already exists"; exit 1; }
           scripts/write-github-evidence-provenance.sh \
             --preflight \
             --run-id "$PREFLIGHT_RUN_ID" \
@@ -71,9 +71,9 @@ jobs:
             --dir "$evidence_root.download"
           ruby scripts/release-evidence-archive.rb unpack "$evidence_root.download/evidence.tar.gz" "$evidence_root"
           cp "$provenance" "$evidence_root/ci-preflight-provenance.json"
-          [[ -f "$evidence_root/candidate.json" && ! -L "$evidence_root/candidate.json" ]]
-          [[ -f "$evidence_root/manifest.tsv" && ! -L "$evidence_root/manifest.tsv" ]]
-          [[ -f "$evidence_root/attempts.tsv" && ! -L "$evidence_root/attempts.tsv" ]]
+          [[ -f "$evidence_root/candidate.json" && ! -L "$evidence_root/candidate.json" ]] || { echo "::error::candidate.json in the CI preflight bundle must be a regular file"; exit 1; }
+          [[ -f "$evidence_root/manifest.tsv" && ! -L "$evidence_root/manifest.tsv" ]] || { echo "::error::manifest.tsv in the CI preflight bundle must be a regular file"; exit 1; }
+          [[ -f "$evidence_root/attempts.tsv" && ! -L "$evidence_root/attempts.tsv" ]] || { echo "::error::attempts.tsv in the CI preflight bundle must be a regular file"; exit 1; }
           echo "root=$evidence_root" >>"$GITHUB_OUTPUT"
 
       - name: Verify exact candidate and complete CI evidence

@@ -53,7 +53,7 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   Android lint/APK assembly, npm package/type manifests, and platform-specific
   consumer builds alongside the existing Swift workflow.
 
-## [6.1.0] - 2026-12-12
+## [6.1.0] - 2026-12-13
 
 ### Added
 
@@ -310,6 +310,25 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   again after 5 and then 15 seconds, at most four times in one run of a
   script, closing the failed response first. It never resends a mutation or a
   GraphQL request.
+- A failed check in a workflow `run` block stops its step with an error
+  message. GitHub runs a bash step with `-e`, but Bash 3.2, the only bash on
+  the macOS runners, does not stop at a failed `[[ … ]]` or `(( … ))` that
+  is not the last command, and no bash stops at a failed `!` command. Ten of
+  the eleven checks written that way in the release evidence, release
+  preflight and tag-push workflows therefore let their step continue: the
+  release evidence producer went on past a malformed preflight run ID, a ref
+  other than the tag, and an existing provenance file, which it then
+  overwrote. `scripts/check-workflow-shell-checks.rb` reads every bash `run`
+  block of every workflow and rejects a check whose status nothing consumes,
+  also at the end of a block and in a Linux job; the CI policy job and the
+  static principle gates run it.
+- For the same reason, checks in the bash selftests of the release and CI
+  tooling could not fail their selftest; each now reports what failed and
+  exits. `scripts/check-testing-contracts.py` rejects a check in a
+  `scripts/*-selftest.sh` whose status nothing consumes. It reads
+  here-document stubs and quoted `bash -c` scripts as shell code, and a
+  check that is the status of a script, function or subshell needs
+  `|| exit 1` or `|| return 1` as well.
 
 ### Fixed
 
