@@ -53,7 +53,7 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   Android lint/APK assembly, npm package/type manifests, and platform-specific
   consumer builds alongside the existing Swift workflow.
 
-## [6.1.0] - 2026-12-13
+## [6.1.0] - 2026-12-15
 
 ### Added
 
@@ -256,8 +256,10 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
 - The focused platform runtime inventory also runs
   `ProjectionLifetimeConsistencyTests` (16 deterministic selection-lifetime
   tests) on every simulator runtime; it now holds 363 test identifiers. The
-  wall-clock check of selection release cost moved to the host-only
-  `ProjectionReleaseScalingTests`.
+  check that releasing selections of one dependency stays linear moved to
+  the host-only `ProjectionReleaseScalingTests`. It measures the CPU time of
+  the releasing thread instead of wall-clock time, and a second test checks
+  the same for removing observers that share one dependency.
 - `scripts/check-api-compatibility.sh` accepts a reviewed allowlist
   (`docs/contracts/api-breakage-allowlist.json`) for diagnostics about
   package-access declarations, which the API digester reports although no
