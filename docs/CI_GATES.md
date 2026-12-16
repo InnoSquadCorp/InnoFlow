@@ -182,6 +182,10 @@ and the successful PR #44 CI log (Xcode 26.6 / Swift 6.3.3). The `xcode-27`
 label is a public preview: environment checks fail closed if the selected Xcode
 or Swift changes. Runtime provisioning uses Apple's documented
 [`xcodebuild -downloadPlatform` / `-importPlatform`](https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components).
+On macOS 27 a runtime check first registers simulator runtimes that run from a
+disk-image fallback mount once, as plain disk images, the procedure of the
+image fix for [actions/runner-images#14946](https://github.com/actions/runner-images/issues/14946)
+(see `RELEASING.md`).
 Provisioning failures, hosted storage limits, or removed pinned images for required
 checks are CI failures, not grounds to skip them or run the matrix locally. Failed
 jobs can be retried; to repeat already-successful jobs start a new workflow dispatch,

@@ -53,7 +53,7 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   Android lint/APK assembly, npm package/type manifests, and platform-specific
   consumer builds alongside the existing Swift workflow.
 
-## [6.1.0] - 2026-12-15
+## [6.1.0] - 2026-12-16
 
 ### Added
 
@@ -307,6 +307,20 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   cut inside a multibyte character. The failed attempt is recorded before
   the tail is printed, and printing is best effort: a closed or unread
   standard error changes neither the record nor the exit status.
+- On the `xcode-27` runner image (20261123.0387.2), the tvOS 27.0 and
+  watchOS 27.0 simulator runtimes are registered twice and run from a
+  disk-image fallback mount. About every ten minutes `simdiskimaged`
+  remounts them as a cryptex: the runtime disappears for up to a minute and
+  booted simulators shut down (actions/runner-images#14946, Apple
+  191574717). The 2026-12-15 release preflight failed `runtime-tvos-27.0`
+  and `runtime-watchos-27.0` this way. Before a runtime check on macOS 27,
+  `scripts/hosted-release-preflight.rb` now registers every runtime on such
+  a mount once, as a plain disk image from its own DMG, as the image fix in
+  actions/runner-images PR 15416 does, and fails the check unless each
+  build is then registered once as a ready disk image and the check's own
+  runtime is available. The runtime build never changes, every command goes
+  to the provisioning log, and an image without fallback mounts is left as
+  it is.
 - The GitHub client that the Dependabot merge coordinator, Ready and rerun
   scripts share sends a `GET` that GitHub answers with 500, 502, 503 or 504
   again after 5 and then 15 seconds, at most four times in one run of a
