@@ -71,6 +71,77 @@ class RuntimeProvisioningFixture < HostedReleasePreflight
   end
 end
 
+# A model of CoreSimulator's runtime registrations for the fallback-mount
+# repair: no real sw_vers, simctl, sudo or launchctl command runs.
+class RuntimeRepairFixture < HostedReleasePreflight
+  attr_reader :commands, :images, :pauses, :clones_at_add
+
+  def initialize(root, images:, macos: "27.0.1", respawns: 0, asset_delay: 1, add_kind: "Disk Image",
+    dmg: true, add_fails: false, listing_fails: false, available: true)
+    super(root)
+    @images, @macos, @respawns, @asset_delay, @add_kind = images.map(&:dup), macos, respawns, asset_delay, add_kind
+    @dmg, @add_fails, @listing_fails, @available = dmg, add_fails, listing_fails, available
+    @runtimes = images.map { |image| [image.fetch("build"), image.fetch("runtimeIdentifier")] }.to_h
+    @commands, @pauses, @asset_checks, @clones_at_add = [], 0, Hash.new(0), []
+  end
+
+  def repair_pause
+    @pauses += 1
+  end
+
+  def repair_command(*command)
+    @commands << command
+    if command == %w[sw_vers -productVersion]
+      ["#{@macos}\n", true]
+    elsif command == %w[xcrun simctl runtime list -j]
+      @listing_fails ? ["", false] : [JSON.generate(@images.map { |image| [image.fetch("identifier"), image] }.to_h), true]
+    elsif command == %w[xcrun simctl list runtimes -j]
+      ready = @images.select { |image| image["state"] == "Ready" }
+      [JSON.generate("runtimes" => ready.map { |image| { "identifier" => image["runtimeIdentifier"], "isAvailable" => @available } }), true]
+    elsif command.take(2) == %w[sudo find]
+      [@dmg ? "#{command[2]}/Restore/runtime.dmg\n" : "", true]
+    elsif command.take(3) == %w[sudo cp -c]
+      File.write(command[4], "clone")
+      ["", true]
+    elsif command.take(2) == %w[sudo chown]
+      ["", command[2] == Process.uid.to_s && File.file?(command[3])]
+    elsif command.take(3) == %w[sudo test -e]
+      build = command[3][%r{/(\w+)\.asset/}, 1]
+      ["", @images.any? { |image| image["build"] == build } || (@asset_checks[build] += 1) <= @asset_delay]
+    elsif command.take(4) == %w[xcrun simctl runtime delete]
+      deleted = @images.find { |image| image["identifier"] == command[4] }
+      @images.delete(deleted)
+      if deleted && @respawns.positive?
+        @respawns -= 1
+        @images << deleted.merge("identifier" => "#{deleted['identifier']}-again", "state" => "Unusable")
+      end
+      ["", true]
+    elsif command == %w[xcrun simctl runtime scan-and-mount]
+      ["", true]
+    elsif command.take(4) == %w[xcrun simctl runtime add]
+      return ["", false] if @add_fails
+      build = File.basename(command[4], ".dmg")
+      @clones_at_add << Dir.children(File.dirname(command[4])).sort
+      @images << { "identifier" => "added-#{build}", "build" => build, "kind" => @add_kind, "state" => "Ready",
+        "mountPath" => "#{HostedReleasePreflight::RUNTIME_FALLBACK_MOUNTS}#{build}", "runtimeIdentifier" => @runtimes.fetch(build) }
+      ["", File.file?(command[4])]
+    elsif command == %w[sudo launchctl kickstart -k system/com.apple.CoreSimulator.simdiskimaged]
+      ["", true]
+    elsif command.take(3) == %w[sudo rm -rf]
+      FileUtils.rm_rf(command[3])
+      ["", true]
+    else
+      raise "Unexpected repair command: #{command.inspect}"
+    end
+  end
+end
+
+def runtime_image(identifier, build, kind, state, mount, runtime)
+  { "identifier" => identifier, "build" => build, "kind" => kind, "state" => state, "mountPath" => mount,
+    "path" => "/System/Library/AssetsV2/#{build}.asset/AssetData",
+    "runtimeIdentifier" => "com.apple.CoreSimulator.SimRuntime.#{runtime}" }
+end
+
 source = File.expand_path("..", __dir__)
 matrix = HostedReleasePreflight.new(source).matrix.fetch("include")
 legacy_ids = %w[runtime-ios-18.5 runtime-tvos-18.5 runtime-watchos-11.5 runtime-visionos-2.5]
@@ -93,6 +164,9 @@ end
 assert(diagnostics.fetch("if") == "${{ failure() || cancelled() }}", "Lost failure/cancellation diagnostics")
 assert(diagnostics.fetch("with").fetch("path").lines.map(&:strip) ==
   ["${{ steps.evidence.outputs.root }}", "${{ steps.evidence.outputs.root }}-provisioning"], "Early provisioning logs are not uploaded")
+hosted_source = File.read(File.join(source, "scripts/hosted-release-preflight.rb"))
+assert(hosted_source.include?("repair_runtime_fallback_mounts!(check)\n      provision_runtime!(check)\n    end\n" \
+  "    run!(File.join(@root, \"scripts/run-release-preflight.sh\")"), "The fallback-mount repair must run right before runtime provisioning and execution")
 
 Dir.mktmpdir("innoflow-hosted-selftest-") do |fixture|
   repo = File.join(fixture, "repo")
@@ -264,6 +338,88 @@ Dir.mktmpdir("innoflow-hosted-selftest-") do |fixture|
     assert(rejected.calls.length == 1, "Unsafe image imported")
   end
 
+  # macOS 27 fallback-mount repair (actions/runner-images#14946, PR 15416):
+  # registration models only, never a real simctl, sudo or launchctl call.
+  volumes = HostedReleasePreflight::RUNTIME_FALLBACK_MOUNTS
+  cryptex = "/private/var/run/com.apple.security.cryptexd/mnt/"
+  patchable = "Patchable Cryptex Disk Image"
+  duplicated = [
+    runtime_image("tv-ready", "24J360", patchable, "Ready", "#{volumes}tvOS_24J360", "tvOS-27-0"),
+    runtime_image("tv-unusable", "24J360", patchable, "Unusable", "#{volumes}tvOS_24J360", "tvOS-27-0"),
+    runtime_image("watch-ready", "24R362", patchable, "Ready", "#{volumes}watchOS_24R362", "watchOS-27-0"),
+    runtime_image("ios", "24A434", patchable, "Ready", "#{cryptex}iOS_24A434", "iOS-27-0"),
+    runtime_image("tv-plain", "24K150", "Disk Image", "Ready", "#{volumes}tvOS_24K150", "tvOS-27-2"),
+  ]
+  tvos = { "id" => "runtime-tvos-27.0", "environment" => { "os" => "27.0", "platform" => "tvOS Simulator" } }
+  ios = { "id" => "runtime-ios-27.0", "environment" => { "os" => "27.0", "platform" => "iOS Simulator" } }
+  untouched = RuntimeRepairFixture.new(repo, images: duplicated)
+  untouched.repair_runtime_fallback_mounts!({ "id" => "first-check" })
+  assert(untouched.commands.empty?, "Runtime repair ran for a check that boots no simulator")
+  untouched = RuntimeRepairFixture.new(repo, images: duplicated, macos: "26.6")
+  untouched.repair_runtime_fallback_mounts!(tvos)
+  assert(untouched.commands == [%w[sw_vers -productVersion]], "Runtime repair ran before macOS 27")
+  clean = duplicated.reject { |image| image["kind"] == patchable && image["mountPath"].start_with?(volumes) }
+  untouched = RuntimeRepairFixture.new(repo, images: clean)
+  untouched.repair_runtime_fallback_mounts!(tvos)
+  assert(untouched.commands == [%w[sw_vers -productVersion], %w[xcrun simctl runtime list -j]] && untouched.images == clean,
+    "Runtime repair changed an image without fallback mounts")
+
+  repaired = RuntimeRepairFixture.new(repo, images: duplicated, respawns: 1, asset_delay: 3)
+  repaired.repair_runtime_fallback_mounts!(tvos)
+  commands = repaired.commands
+  clones = commands.select { |command| command.take(3) == %w[sudo cp -c] }
+  assert(clones.map { |command| [command[3], File.basename(command[4])] } ==
+    %w[24J360 24R362].map { |build| ["/System/Library/AssetsV2/#{build}.asset/AssetData/Restore/runtime.dmg", "#{build}.dmg"] },
+    "Runtime repair did not clone each fallback build's own image once, in order")
+  assert(clones.all? { |command| command[4].start_with?(fixture + "/") && !File.exist?(File.dirname(command[4])) },
+    "Runtime repair clone left outside or behind in RUNNER_TEMP")
+  deletes = commands.each_index.select { |index| commands[index].take(4) == %w[xcrun simctl runtime delete] }
+  assert(commands.map { |command| command[4] if command.take(4) == %w[xcrun simctl runtime delete] }.compact ==
+    %w[tv-ready tv-unusable tv-ready-again watch-ready], "Runtime repair left a registration or deleted another runtime")
+  assert(deletes.first > commands.index(clones.first), "Runtime repair deleted a runtime before cloning its image")
+  adds = commands.each_index.select { |index| commands[index].take(4) == %w[xcrun simctl runtime add] }
+  assert(adds.map { |index| File.basename(commands[index][4]) } == %w[24J360.dmg 24R362.dmg], "Runtime repair did not add each clone once")
+  assert(commands.count { |command| command == %w[xcrun simctl runtime scan-and-mount] } == 2, "Runtime repair did not rescan while its MobileAsset was left")
+  kickstarts = commands.each_index.select { |index| commands[index].include?("kickstart") }
+  assert(kickstarts.length == 1 && kickstarts.first > adds.last, "simdiskimaged was not restarted once after every add")
+  assert(repaired.clones_at_add == [%w[24J360.dmg], %w[24R362.dmg]], "Runtime repair kept an added clone while cloning the next image")
+  assert(commands.last == %w[xcrun simctl list runtimes -j], "Runtime repair did not wait for the check's own runtime to be available")
+  %w[24J360 24R362].each do |build|
+    registrations = repaired.images.select { |image| image["build"] == build }
+    assert(registrations.length == 1 && registrations.first["kind"] == "Disk Image", "Runtime #{build} is not registered once as a disk image")
+  end
+  assert(repaired.images.map { |image| image["identifier"] }.include?("ios") && repaired.images.map { |image| image["identifier"] }.include?("tv-plain"),
+    "Runtime repair touched a runtime that is not on a fallback mount")
+  machine = RuntimeRepairFixture.new(repo, images: duplicated)
+  machine.repair_runtime_fallback_mounts!(ios)
+  assert(machine.images.count { |image| image["kind"] == "Disk Image" && %w[24J360 24R362].include?(image["build"]) } == 2,
+    "A runtime check must repair every fallback runtime, whatever its own runtime")
+  assert(machine.commands.none? { |command| command == %w[xcrun simctl list runtimes -j] },
+    "Runtime repair required another check's runtime to be available")
+
+  missing = RuntimeRepairFixture.new(repo, images: duplicated, dmg: false)
+  rejects("Simulator runtime 24J360 has no DMG") { missing.repair_runtime_fallback_mounts!(tvos) }
+  assert(missing.commands.none? { |command| command.include?("delete") || command.include?("add") }, "Runtime repair deleted a runtime it could not restore")
+  stubborn = RuntimeRepairFixture.new(repo, images: duplicated, respawns: 1000)
+  rejects("Simulator runtime 24J360 is still registered or its MobileAsset is left") { stubborn.repair_runtime_fallback_mounts!(tvos) }
+  assert(stubborn.pauses == 30 && stubborn.commands.none? { |command| command.include?("add") }, "Runtime repair deletion was unbounded or added a duplicate")
+  refused = RuntimeRepairFixture.new(repo, images: duplicated, add_fails: true)
+  rejects("xcrun simctl runtime add") { refused.repair_runtime_fallback_mounts!(tvos) }
+  clone = refused.commands.find { |command| command.take(3) == %w[sudo cp -c] }
+  assert(!File.exist?(File.dirname(clone[4])) && refused.commands.none? { |command| command.include?("kickstart") },
+    "A failed runtime add leaked its clone or continued")
+  unverified = RuntimeRepairFixture.new(repo, images: duplicated, add_kind: patchable)
+  rejects("Simulator runtimes 24J360, 24R362 are not registered once as a ready disk image") { unverified.repair_runtime_fallback_mounts!(tvos) }
+  verification = unverified.commands.drop(unverified.commands.index { |command| command.include?("kickstart") } + 1)
+  assert(verification.count { |command| command == %w[xcrun simctl runtime list -j] } == 13, "Runtime repair verification was not bounded")
+  unavailable = RuntimeRepairFixture.new(repo, images: duplicated, available: false)
+  rejects("Simulator runtime com.apple.CoreSimulator.SimRuntime.tvOS-27-0 is not available after its repair") do
+    unavailable.repair_runtime_fallback_mounts!(tvos)
+  end
+  assert(unavailable.commands.count { |command| command == %w[xcrun simctl list runtimes -j] } == 13, "Runtime availability wait was not bounded")
+  unreadable = RuntimeRepairFixture.new(repo, images: duplicated, listing_fails: true)
+  rejects("Simulator runtime images cannot be listed") { unreadable.repair_runtime_fallback_mounts!(tvos) }
+
   # A rejected local invocation must not write even setup diagnostics.
   early = File.join(fixture, "early-failure")
   ENV["GITHUB_ACTIONS"] = "false"
@@ -335,4 +491,4 @@ Dir.mktmpdir("innoflow-hosted-selftest-") do |fixture|
   assert(!log.include?("must-not-appear-in-log"), "Diagnostics dumped unrestricted environment")
   assert(!File.exist?(streamed), "Diagnostics mixed with verified receipts")
 end
-puts "[hosted-release-preflight-selftest] 28-required-check mapping, optional legacy exclusion, hosted/main/SHA guards, immutable receipt merge, adversarial evidence, exact-version bounded runtime fallback and durable early diagnostics passed"
+puts "[hosted-release-preflight-selftest] 28-required-check mapping, optional legacy exclusion, hosted/main/SHA guards, immutable receipt merge, adversarial evidence, exact-version bounded runtime fallback, macOS 27 fallback-mount runtime repair and durable early diagnostics passed"

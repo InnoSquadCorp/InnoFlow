@@ -51,7 +51,7 @@ This document defines the minimum release quality bar for InnoFlow.
 
 Current stable public release: `6.0.2` (published on GitHub Releases, 2026-10-08)
 
-Release target: `6.1.0` (candidate prepared 2026-12-15; not tagged or published)
+Release target: `6.1.0` (candidate prepared 2026-12-16; not tagged or published)
 
 6.0.2's [Release Gate run 37826649872](https://github.com/InnoSquadCorp/InnoFlow/actions/runs/37826649872)
 completed the exact-SHA validation, evidence and publication gates at tag commit
@@ -270,6 +270,18 @@ Before tagging a release (automated release checks execute in CI):
     with Apple's `universal` format at the same pinned OS version. Network,
     authentication, import, or post-import availability failures still block
     the check; no newer runtime substitutes for the requested identifier.
+    On macOS 27, a runtime check first registers every simulator runtime that
+    runs from a disk-image fallback mount (a cryptex image mounted under
+    `/Library/Developer/CoreSimulator/Volumes`) once, as a plain disk image
+    from its own DMG, as the image fix in actions/runner-images PR 15416 does.
+    On `xcode-27-arm64` 20261123.0387.2, `simdiskimaged` remounts such a
+    runtime as a cryptex about every ten minutes and shuts booted simulators
+    down (actions/runner-images#14946, Apple 191574717). The step clones the
+    DMG, deletes every registration of that build until none and no
+    MobileAsset is left, adds the clone, restarts `simdiskimaged` and requires
+    each build to be registered once as a ready disk image and the check's own
+    runtime to be available; otherwise the check fails. The build never
+    changes, and an image without fallback mounts is left as it is.
     After the GitHub-hosted environment guard, but before Git candidate or
     toolchain validation and runtime provisioning, setup metadata and command
     output are streamed to a fresh outside-checkout

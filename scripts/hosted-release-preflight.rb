@@ -136,6 +136,128 @@ class HostedReleasePreflight
     raise "Exact runtime unavailable after import: #{identifier}" unless runtime_available?(identifier)
   end
 
+  RUNTIME_FALLBACK_MOUNTS = "/Library/Developer/CoreSimulator/Volumes/"
+
+  # One command of the runtime repair. Its output and status go to the
+  # provisioning log; the caller decides what a failure means.
+  def repair_command(*command)
+    output, error, status = Open3.capture3(*command, chdir: @root)
+    @provision_log&.write("$ #{JSON.generate(command)}\n#{output}#{error}\nstatus=#{status}\n")
+    [output, status.success?]
+  end
+
+  def repair_command!(*command)
+    output, success = repair_command(*command)
+    raise "#{command.join(' ')} failed" unless success
+    output
+  end
+
+  def repair_pause
+    sleep(10)
+  end
+
+  # Registered runtime disk images, or nil while simdiskimaged cannot list them.
+  def runtime_images
+    output, success = repair_command("xcrun", "simctl", "runtime", "list", "-j")
+    return nil unless success
+    images = JSON.parse(output)
+    images.is_a?(Hash) ? images.values.select { |image| image.is_a?(Hash) } : nil
+  rescue JSON::ParserError
+    nil
+  end
+
+  def repaired_runtime_available?(identifier)
+    output, success = repair_command("xcrun", "simctl", "list", "runtimes", "-j")
+    success && JSON.parse(output).fetch("runtimes", []).any? do |runtime|
+      runtime["identifier"] == identifier && runtime["isAvailable"] == true
+    end
+  rescue JSON::ParserError
+    false
+  end
+
+  # actions/runner-images#14946, Apple 191574717: on macOS 27 hosted images a
+  # simulator runtime can be registered twice and run from a disk-image
+  # fallback mount. simdiskimaged then remounts it as a cryptex about every ten
+  # minutes, which drops the runtime for up to a minute and shuts down booted
+  # simulators, whatever their runtime. Before a runtime check boots one,
+  # register every such runtime once, as a plain disk image from its own DMG,
+  # as the image fix (actions/runner-images PR 15416) does. The build never
+  # changes; a runtime that is not then registered once as a ready disk image,
+  # or the check's own runtime not then available, fails the check.
+  def repair_runtime_fallback_mounts!(check)
+    runtime, = ReleaseRuntimeCatalog.runtime_info(check)
+    return unless runtime
+    return if repair_command!("sw_vers", "-productVersion").split(".").first.to_i < 27
+    images = runtime_images or raise "Simulator runtime images cannot be listed"
+    builds = images.select do |image|
+      image["kind"].to_s.include?("Cryptex") && image["mountPath"].to_s.start_with?(RUNTIME_FALLBACK_MOUNTS)
+    end.map { |image| image.fetch("build") }.uniq.sort
+    @provision_log&.puts("Runtimes on a disk-image fallback mount: #{builds.empty? ? 'none' : builds.join(' ')}")
+    return if builds.empty?
+    # Provisioning that does not find the check's own runtime downloads a second copy.
+    own = images.any? { |image| builds.include?(image["build"]) && image["runtimeIdentifier"] == runtime }
+    directory = Dir.mktmpdir("innoflow-runtime-repair-", ENV.fetch("RUNNER_TEMP"))
+    begin
+      builds.each { |build| reregister_runtime!(images, build, directory) }
+    ensure
+      # A clone that sudo created but could not hand over is root-owned.
+      repair_command("sudo", "rm", "-rf", directory)
+    end
+    # Like a VM boot, the restart makes simdiskimaged read its registrations again.
+    repair_command!("sudo", "launchctl", "kickstart", "-k", "system/com.apple.CoreSimulator.simdiskimaged")
+    verify_disk_image_runtimes!(builds, own ? runtime : nil)
+  end
+
+  def reregister_runtime!(images, build, directory)
+    paths = images.select { |image| image["build"] == build }.map { |image| image["path"].to_s }.reject(&:empty?).uniq
+    source = nil
+    paths.each do |path|
+      output, = repair_command("sudo", "find", path, "-name", "*.dmg", "-size", "+100M")
+      source = output.lines.map(&:strip).find { |line| !line.empty? }
+      break if source
+    end
+    raise "Simulator runtime #{build} has no DMG" unless source
+    # Deleting the runtime also deletes its MobileAsset; an APFS clone keeps the image.
+    copy = File.join(directory, "#{build}.dmg")
+    repair_command!("sudo", "cp", "-c", source, copy)
+    repair_command!("sudo", "chown", Process.uid.to_s, copy)
+    # simdiskimaged registers the MobileAsset again until its DMG is gone, and
+    # the clone cannot be added while a registration of its build is left.
+    rounds = 0
+    asset_waits = 0
+    loop do
+      registrations = runtime_images&.select { |image| image["build"] == build }
+      _, asset_left = repair_command("sudo", "test", "-e", source)
+      break if registrations&.empty? && !asset_left
+      raise "Simulator runtime #{build} is still registered or its MobileAsset is left" if rounds == 30
+      rounds += 1
+      if registrations&.any?
+        registrations.each { |image| repair_command("xcrun", "simctl", "runtime", "delete", image.fetch("identifier")) }
+      elsif registrations && ((asset_waits += 1) % 3).zero?
+        repair_command("xcrun", "simctl", "runtime", "scan-and-mount")
+      end
+      repair_pause
+    end
+    repair_command!("xcrun", "simctl", "runtime", "add", copy)
+    # simdiskimaged keeps its own copy; one clone at a time bounds the disk space.
+    FileUtils.rm_f(copy)
+  end
+
+  def verify_disk_image_runtimes!(builds, runtime)
+    unfixed = builds
+    13.times do
+      repair_pause
+      images = runtime_images || []
+      unfixed = builds.reject do |build|
+        registrations = images.select { |image| image["build"] == build }
+        registrations.length == 1 && registrations.first["kind"] == "Disk Image" && registrations.first["state"] == "Ready"
+      end
+      return if unfixed.empty? && (runtime.nil? || repaired_runtime_available?(runtime))
+    end
+    raise "Simulator runtimes #{unfixed.join(', ')} are not registered once as a ready disk image" unless unfixed.empty?
+    raise "Simulator runtime #{runtime} is not available after its repair"
+  end
+
   def execute(id, evidence)
     hosted_environment!
     entry = matrix.fetch("include").find { |item| item.fetch("check") == id }
@@ -150,7 +272,9 @@ class HostedReleasePreflight
       swift = capture!("swift", "--version").lines.first.to_s
       raise "Swift #{entry.fetch('swift')} is required: #{swift}" unless swift.match?(/\bversion #{Regexp.escape(entry.fetch('swift'))}(?:\.|\b)/)
       raise "Inherited toolchain/SDK override" unless ENV["TOOLCHAINS"].to_s.empty? && ENV["SDKROOT"].to_s.empty?
-      provision_runtime!(@checks.find { |check| check.fetch("id") == id })
+      check = @checks.find { |item| item.fetch("id") == id }
+      repair_runtime_fallback_mounts!(check)
+      provision_runtime!(check)
     end
     run!(File.join(@root, "scripts/run-release-preflight.sh"), "execute", "--check-id", id, "--evidence-root", evidence)
   end
