@@ -7,8 +7,10 @@ adapted for the release workflow in [RELEASING.md](RELEASING.md).
 
 ## [Unreleased]
 
-Kotlin/Android and TypeScript/React packages. They have their own versions and
-`kotlin/v*` / `npm/v*` release gates and are not part of a Swift package tag.
+Swift package fixes made after the 6.1.0 tag (marked **Swift**), and the
+Kotlin/Android and TypeScript/React packages. The multiplatform packages have
+their own versions and `kotlin/v*` / `npm/v*` release gates and are not part of
+a Swift package tag.
 
 ### Added
 
@@ -26,6 +28,11 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
 
 ### Fixed
 
+- **Swift**: `TestStore` reports every failure through the framework that
+  created it. A failed assertion made from a task that does not inherit the
+  test's task-local values (a detached task, or a task created in a callback)
+  went to XCTest and was dropped under Swift Testing, so the test passed. It is
+  now recorded as a Swift Testing issue without a test, and the run fails.
 - Validate Kotlin store capacity before attaching its owned Job, so rejected
   construction leaves the parent and existing siblings unchanged.
 - Preserve generic owner/inner type arguments in KSP factories, including

@@ -102,6 +102,39 @@ private func abandonStoreWithUnreceivedAction() async -> AbandonedStoreObservati
   )
 }
 
+/// Finishes a store with one effect action unreceived, so that exactly one
+/// failure is reported from the task that runs this function.
+@MainActor
+private func finishWithUnreceivedAction(_ store: TestStore<OwnerFeature>) async {
+  await store.send(.emit)
+  await store.finish()
+}
+
+/// Installs a reporter on `store` that records the reporting context.
+@MainActor
+private func recordReports(of store: TestStore<OwnerFeature>, into log: ReportLog) {
+  store.issueReporter = { message, _ in
+    log.reports.append(
+      ObservedReport(
+        message: message,
+        isSwiftTestingCurrent: TestStoreReportingContext.isSwiftTestingCurrent,
+        reportsThroughSwiftTesting: TestStoreReportingContext.reportsThroughSwiftTesting
+      )
+    )
+  }
+}
+
+/// Creates a store in the calling task, finishes it with one effect action
+/// unreceived, and returns what its reporter saw.
+@MainActor
+private func reportsOfAStoreCreatedHere() async -> [ObservedReport] {
+  let store = TestStore(reducer: OwnerFeature(), initialState: .init())
+  let log = ReportLog()
+  recordReports(of: store, into: log)
+  await finishWithUnreceivedAction(store)
+  return log.reports
+}
+
 @Suite("TestStore reports through the framework that created it", .timeLimit(.minutes(5)))
 struct TestStoreOwnerFrameworkReportingTests {
   @MainActor
@@ -174,5 +207,68 @@ struct TestStoreOwnerFrameworkReportingTests {
     #expect(observation.reports.count == 1)
     #expect(observation.reports.first?.isSwiftTestingCurrent == false)
     #expect(observation.reports.first?.reportsThroughSwiftTesting == false)
+  }
+
+  @MainActor
+  @Test("A failure reported from a detached task of a Swift Testing store uses Swift Testing")
+  func detachedTaskReportUsesTheRecordedOwner() async {
+    let store = TestStore(reducer: OwnerFeature(), initialState: .init())
+    let log = ReportLog()
+    recordReports(of: store, into: log)
+
+    // A detached task does not inherit `Test.current`; before the reporters
+    // were bound to the recorded owner, this failure went to XCTest and was
+    // dropped, so the test passed.
+    await Task.detached { await finishWithUnreceivedAction(store) }.value
+
+    #expect(store.ownerUsesSwiftTesting)
+    #expect(log.reports.count == 1)
+    #expect(log.reports.first?.message.contains("noop") == true)
+    #expect(log.reports.first?.isSwiftTestingCurrent == false)
+    #expect(log.reports.first?.reportsThroughSwiftTesting == true)
+  }
+
+  @MainActor
+  @Test("A failure reported in the test's own task keeps the current test's channel")
+  func sameTaskReportUsesTheCurrentTest() async {
+    let store = TestStore(reducer: OwnerFeature(), initialState: .init())
+    let log = ReportLog()
+    recordReports(of: store, into: log)
+
+    await finishWithUnreceivedAction(store)
+
+    #expect(log.reports.count == 1)
+    #expect(log.reports.first?.isSwiftTestingCurrent == true)
+    #expect(log.reports.first?.reportsThroughSwiftTesting == true)
+  }
+
+  @Test("A failure reported from a detached task of a store created outside any test keeps XCTest")
+  func detachedTaskReportKeepsTheNonSwiftTestingOwner() async {
+    let observed = await Task.detached { await reportsOfAStoreCreatedHere() }.value
+
+    #expect(observed.count == 1)
+    #expect(observed.first?.isSwiftTestingCurrent == false)
+    #expect(observed.first?.reportsThroughSwiftTesting == false)
+  }
+
+  @MainActor
+  @Test("A scenario's decorated reporter reports through the recorded owner and is removed afterwards")
+  func scenarioDecorationKeepsTheOwnerBinding() async {
+    let store = TestStore(reducer: OwnerFeature(), initialState: .init())
+    let log = ReportLog()
+    recordReports(of: store, into: log)
+    let scenario = TestStoreScenario<OwnerFeature>(
+      seed: 1,
+      steps: [.send(.emit), .finish()]
+    )
+
+    _ = await Task.detached { await scenario.run(on: store) }.value
+    await Task.detached { await finishWithUnreceivedAction(store) }.value
+
+    #expect(log.reports.count == 2)
+    #expect(log.reports.first?.message.hasPrefix("Scenario step 2/2") == true)
+    #expect(log.reports.allSatisfy { $0.reportsThroughSwiftTesting && !$0.isSwiftTestingCurrent })
+    // The second report comes after the scenario restored the plain reporter.
+    #expect(log.reports.last?.message.hasPrefix("Scenario step") == false)
   }
 }

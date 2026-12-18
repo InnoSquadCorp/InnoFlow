@@ -263,9 +263,11 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     still waits once. A clock or `TestStore` deadline above one day is clamped
     to one day.
 19. `TestStore` records at initialization whether a Swift Testing test owns it
-    and reports deinitialization diagnostics through that framework. An
-    isolated deinitializer cannot observe `Test.current`, so the safety net
-    must not depend on it.
+    and reports every diagnostic through that framework: deinitialization
+    diagnostics, and failures of calls made from a task that does not inherit
+    the test's task-local values (a detached task, a task created in a
+    callback). Neither an isolated deinitializer nor such a task can observe
+    `Test.current`, so the channel must not depend on it.
 20. Weakly referenced scopes and tokens remove their own registry entry from
     a deinitializer that takes the registry lock. A reference loaded from weak
     storage must leave the critical section before it is released; a
