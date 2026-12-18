@@ -46,6 +46,15 @@ a Swift package tag.
   stored properties are private encodings show their description. Values equal
   by `==` add no line, values that differ but print the same still get one,
   and a diff cut at the line limit ends with a line that says so.
+- **Swift**: a phase-managed feature no longer has to rebuild its `PhaseMap`
+  for every action. `@InnoFlow(phaseManaged: true)` applies `Self.phaseMap` per
+  action, and every guide declared it as a computed `static var`, which builds
+  a new map each time: about 45 µs per action for a 4-phase map and 2 ms for a
+  64-phase map in a release build, against under 1 µs to apply an existing one.
+  `PhaseMap` is now `Sendable`, so `static let phaseMap = ...` compiles in the
+  Swift 6 language mode, and the guides, samples and the skill consumer use it.
+  The `PhaseMap` documentation, which sat on `PhaseMapViolation` and cited a
+  test that does not exist, is moved to `PhaseMap` and states the cost.
 - Validate Kotlin store capacity before attaching its owned Job, so rejected
   construction leaves the parent and existing siblings unchanged.
 - Preserve generic owner/inner type arguments in KSP factories, including

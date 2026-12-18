@@ -594,15 +594,13 @@ struct LoadingFeature {
     case _failed(String)
   }
 
-  static var phaseMap: PhaseMap<State, Action, State.Phase> {
-    PhaseMap(\.phase) {
-      From(.idle) {
-        On(.load, to: .loading)
-      }
-      From(.loading) {
-        On(Action.loadedCasePath, to: .loaded)
-        On(Action.failedCasePath, to: .failed)
-      }
+  static let phaseMap: PhaseMap<State, Action, State.Phase> = PhaseMap(\.phase) {
+    From(.idle) {
+      On(.load, to: .loading)
+    }
+    From(.loading) {
+      On(Action.loadedCasePath, to: .loaded)
+      On(Action.failedCasePath, to: .failed)
     }
   }
 
@@ -633,6 +631,8 @@ struct LoadingFeature {
 Rules:
 
 - `PhaseMap` is post-reduce and owns the declared phase key path.
+- Declare the map `static let`: a computed `static var phaseMap` is built again
+  for every action that `phaseManaged: true` reduces (`PhaseMapConstructionTests`).
 - Base reducers must not mutate that phase directly once `PhaseMap` is active.
   A base reducer that returns with another phase than it started with is
   reported as `directPhaseMutation`; a write that leaves the phase equal is

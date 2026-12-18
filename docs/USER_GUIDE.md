@@ -727,18 +727,16 @@ struct ProfileFeature {
     case _failed(String)
   }
 
-  static var phaseMap: PhaseMap<State, Action, State.Phase> {
-    PhaseMap(\.phase) {
-      From(.idle) {
-        On(.load, to: .loading)
-      }
-      From(.loading) {
-        On(Action.loadedCasePath, to: .loaded)
-        On(Action.failedCasePath, to: .failed)
-      }
-      From(.failed) {
-        On(.load, to: .loading)
-      }
+  static let phaseMap: PhaseMap<State, Action, State.Phase> = PhaseMap(\.phase) {
+    From(.idle) {
+      On(.load, to: .loading)
+    }
+    From(.loading) {
+      On(Action.loadedCasePath, to: .loaded)
+      On(Action.failedCasePath, to: .failed)
+    }
+    From(.failed) {
+      On(.load, to: .loading)
     }
   }
 

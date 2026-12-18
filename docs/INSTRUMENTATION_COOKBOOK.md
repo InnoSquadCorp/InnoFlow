@@ -124,10 +124,8 @@ let diagnostics: PhaseMapDiagnostics<Feature.Action, Feature.State.Phase> = .com
 @InnoFlow(phaseManaged: true)
 struct Feature {
   // ...
-  static var phaseMap: PhaseMap<State, Action, State.Phase> {
-    PhaseMap(\.phase, diagnostics: diagnostics) {
-      // ...
-    }
+  static let phaseMap: PhaseMap<State, Action, State.Phase> = PhaseMap(\.phase, diagnostics: diagnostics) {
+    // ...
   }
 }
 ```

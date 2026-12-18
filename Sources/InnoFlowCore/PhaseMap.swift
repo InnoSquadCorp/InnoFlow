@@ -4,29 +4,7 @@
 
 import Foundation
 
-/// A declarative phase transition specification applied after a base reducer runs.
-///
-/// ## Resolution complexity
-///
-/// Per dispatched action, the post-reduce decorator does:
-///
-/// 1. An `O(1)` lookup of the source phase's rule list via the precomputed
-///    `rulesBySourcePhase` dictionary.
-/// 2. A linear walk over the declared transitions for that source phase
-///    until a matcher returns a payload. Walk length is bounded by the number
-///    of `On(...)` declarations under the corresponding `From(...)`.
-///
-/// Total work per action is therefore `O(transitions in matched phase)`, not
-/// `O(total transitions)`. Adding more phases does not increase per-action
-/// cost; only adding more `On(...)` rules under a single `From(...)` does.
-///
-/// Baseline measurements (release configuration, see
-/// `Tests/InnoFlowTests/PhaseMapPerfTests.swift`) place dispatch at well
-/// under one microsecond even for 64-phase fixtures with 5 transitions per
-/// phase. A future per-phase transition index that collapses the linear walk
-/// to a single hash lookup would require a `Hashable` constraint on `Action`
-/// and an explicit opt-in `PhaseMap` shape; it is intentionally deferred until
-/// real workloads show the linear walk is on the hot path.
+/// What a `PhaseMap` reports when the base reducer broke its phase ownership.
 public enum PhaseMapViolation<Action: Sendable, Phase: Hashable & Sendable>: Sendable {
   /// The base reducer returned with another phase than it started with at
   /// the key path that `PhaseMap` owns. A write that leaves the phase equal
@@ -106,6 +84,36 @@ public struct PhaseMapDiagnostics<Action: Sendable, Phase: Hashable & Sendable>:
   }
 }
 
+/// A declarative phase transition specification applied after a base reducer runs.
+///
+/// ## Build it once
+///
+/// Declare a feature's map as a stored property, `static let phaseMap = ...`.
+/// Building a map walks every rule; a computed `static var phaseMap` builds a
+/// new map each time it is read, and `@InnoFlow(phaseManaged: true)` reads it
+/// for every action. Measured in a release build, building a 4-phase map
+/// costs about 45 µs and a 64-phase map with 5 transitions per phase about
+/// 2 ms, against under one microsecond to apply a map that already exists.
+/// `PhaseMap` is `Sendable`, so a stored static map compiles in the Swift 6
+/// language mode.
+///
+/// ## Resolution complexity
+///
+/// Per dispatched action, the post-reduce decorator does:
+///
+/// 1. An `O(1)` lookup of the source phase's rule list via the precomputed
+///    `rulesBySourcePhase` dictionary.
+/// 2. A linear walk over the declared transitions for that source phase
+///    until a matcher returns a payload. Walk length is bounded by the number
+///    of `On(...)` declarations under the corresponding `From(...)`.
+///
+/// Total work per action is therefore `O(transitions in matched phase)`, not
+/// `O(total transitions)`. Adding more phases does not increase per-action
+/// cost; only adding more `On(...)` rules under a single `From(...)` does.
+/// A future per-phase transition index that collapses the linear walk
+/// to a single hash lookup would require a `Hashable` constraint on `Action`
+/// and an explicit opt-in `PhaseMap` shape; it is intentionally deferred until
+/// real workloads show the linear walk is on the hot path.
 public struct PhaseMap<State: Sendable, Action: Sendable, Phase: Hashable & Sendable> {
   package let observationID: String
   package let phaseKeyPath: any WritableKeyPath<State, Phase> & Sendable
@@ -726,3 +734,7 @@ extension Reducer {
     PhaseMappedReducer(base: self, phaseMap: map)
   }
 }
+
+// Every stored property is immutable and `Sendable`: the key path is
+// required to be, and the rules, diagnostics and derived graph are.
+extension PhaseMap: Sendable {}

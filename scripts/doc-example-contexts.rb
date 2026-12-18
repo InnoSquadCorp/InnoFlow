@@ -536,7 +536,7 @@ module DocExampleContexts
     when "DocCWalkthrough"
       phase_map, body, collection, binding, load, row, graph, totality = blocks
       full = sample(root, "PhaseDrivenFSMDemo.swift")
-      prefix, feature_source = full.split("  static var phaseMap:", 2)
+      prefix, feature_source = full.split("  static let phaseMap:", 2)
       abort "[doc-copyable] Missing walkthrough feature boundary" unless feature_source
       feature_source = prefix + indent(phase_map) + "\n" + indent(body) + "\n}\n"
       row_view = <<~SWIFT
