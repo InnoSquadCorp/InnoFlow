@@ -118,7 +118,7 @@
     "Tests/InnoFlowTestingTests/TestStorePhaseTransitionTests.swift": "d2cf97d67c2ffb93a6e8d7fdadfbe5c76631c9f58070159ffa9ea3ed026ad3b5",
     "Tests/InnoFlowTestingTests/TestStoreReceiveTests.swift": "f86b4b0a0769d9ec468813f91a06cc5432a6a5379fac5ad9035fb0699cc84eec",
     "Tests/InnoFlowTestingTests/TestStoreReductionTurnCancellationTests.swift": "d8fc7f9a8961beae99e64603b5e02cd73cddeeddf4ddea23edc2b9789c24d0e4",
-    "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift": "f2df8b76ce3facebd7cac523ffeaacf9c219495936bc547a708bf95b6d0b6f11",
+    "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift": "4e5b3177ccf7e1ea365ecf324fe7ae91baca72f040316d1e0ca26ad100db3f6c",
     "Tests/InnoFlowTestingTests/TestStoreTerminalVerificationTests.swift": "4926a48338f468b90835c4dd47fa4afa0fea67cb70c349a8fd640ab215c0566e",
     "Tests/InnoFlowTestingTests/TestStoreThrottleWindowTests.swift": "797ecdfa8dd537b42a7f1b2a34033041a4016c6ae52893d1bac468a2860c4f7d",
     "Tests/InnoFlowTestingTests/TestWaitScaleTests.swift": "3eef94677a232f49a8aac699703ffc3fb41b542a314a49810448b263111f0606",
@@ -10812,6 +10812,15 @@
       "target": "InnoFlowTestingTests"
     },
     {
+      "attribute": "@Test(\"a state as deep as the depth limit is compared on a small thread stack\")",
+      "conditionalContexts": [],
+      "displayName": "a state as deep as the depth limit is compared on a small thread stack",
+      "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
+      "identifier": "TestStoreStateDiffTests/depthLimitStateIsComparedOnSmallThreadStack()",
+      "line": 321,
+      "target": "InnoFlowTestingTests"
+    },
+    {
       "attribute": "@Test(\"a difference that a shorter path reaches again is reported once\")",
       "conditionalContexts": [],
       "displayName": "a difference that a shorter path reaches again is reported once",
@@ -10898,7 +10907,7 @@
       "displayName": "a cut diff ends with a line that says so",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/truncationIsMarked()",
-      "line": 321,
+      "line": 349,
       "target": "InnoFlowTestingTests"
     },
     {

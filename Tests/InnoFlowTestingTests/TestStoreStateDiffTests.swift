@@ -318,6 +318,34 @@ struct TestStoreStateDiffTests {
     #expect(counter.reflections <= 2 * 65 * length)
   }
 
+  @Test("a state as deep as the depth limit is compared on a small thread stack")
+  func depthLimitStateIsComparedOnSmallThreadStack() async {
+    // The walk keeps the values it is inside on a stack of its own, so the
+    // thread's stack does not grow with the state's depth: a quarter of a
+    // secondary thread's default 512 KiB holds a walk to the depth limit. A
+    // walk that recursed once per level would overflow it in an unoptimized
+    // build, and a sanitizer build would overflow even the default.
+    let diff = await withCheckedContinuation {
+      (continuation: CheckedContinuation<String?, Never>) in
+      let thread = Thread {
+        struct ChainState {
+          var chain: Link
+          var leaf: Leaf
+        }
+        let expectedLeaf = Leaf(value: 1)
+        let actualLeaf = Leaf(value: 2)
+        continuation.resume(
+          returning: renderStateDiff(
+            expected: ChainState(
+              chain: Link.chain(count: 63, to: expectedLeaf), leaf: expectedLeaf),
+            actual: ChainState(chain: Link.chain(count: 63, to: actualLeaf), leaf: actualLeaf)))
+      }
+      thread.stackSize = 128 * 1024
+      thread.start()
+    }
+    #expect(diff == "leaf.value: expected 1, actual 2")
+  }
+
   @Test("a cut diff ends with a line that says so")
   func truncationIsMarked() throws {
     let expected = DiffState(blob: Data([1]), box: Box(1), timeout: .seconds(1), count: 1)

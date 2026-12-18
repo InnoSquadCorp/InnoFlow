@@ -35,9 +35,7 @@ func renderStateDiff(
   guard lineLimit > 0 else { return nil }
   // Collect one line more than the limit to learn whether lines were cut.
   let probe = lineLimit < Int.max ? lineLimit + 1 : lineLimit
-  let lines = diffLines(
-    expected: expected, actual: actual, path: "", remaining: probe, depth: 0,
-    walk: StateDiffWalk())
+  let lines = StateDiffWalk.lines(expected: expected, actual: actual, limit: probe)
   guard !lines.isEmpty else { return nil }
   guard lines.count > lineLimit else { return lines.joined(separator: "\n") }
   let mark =
@@ -46,252 +44,311 @@ func renderStateDiff(
   return (lines.prefix(lineLimit) + [mark]).joined(separator: "\n")
 }
 
-private func diffLines(
-  expected: Any, actual: Any, path: String, remaining: Int, depth: Int, walk: StateDiffWalk
-) -> [String] {
-  guard remaining > 0 else { return [] }
-
-  // An object cannot differ from itself, and a state that shares objects, or
-  // cycles through them, is walked once per pair of objects and depth instead
-  // of once per path.
-  if type(of: expected) is AnyObject.Type, type(of: actual) is AnyObject.Type {
-    let pair = StateDiffWalk.ObjectPair(
-      expected: ObjectIdentifier(expected as AnyObject),
-      actual: ObjectIdentifier(actual as AnyObject))
-    if pair.expected == pair.actual { return [] }
-    return walk.compare(pair, depth: depth, path: path, remaining: remaining) { budget in
-      valueDiffLines(
-        expected: expected, actual: actual, path: path, remaining: budget, depth: depth,
-        walk: walk)
-    }
-  }
-  return valueDiffLines(
-    expected: expected, actual: actual, path: path, remaining: remaining, depth: depth,
-    walk: walk)
-}
-
-private func valueDiffLines(
-  expected: Any, actual: Any, path: String, remaining: Int, depth: Int, walk: StateDiffWalk
-) -> [String] {
-  // Values equal by their own `==` have no difference to show, even when their
-  // reflection differs (a storage address, a cache).
-  let equality = equalityIfEquatable(expected, actual)
-  if equality == true { return [] }
-
-  // `Data` reflects its storage address, not its bytes.
-  if let expectedData = expected as? Data, let actualData = actual as? Data {
-    return [formatDataDiff(path: path, expected: expectedData, actual: actualData)]
-  }
-
-  let lines = structuralDiffLines(
-    expected: expected, actual: actual, path: path, remaining: remaining, depth: depth,
-    walk: walk)
-  guard lines.isEmpty, equality == false else { return lines }
-  // `==` says the values differ, but neither their structure nor their
-  // descriptions show where: name the path rather than show nothing.
-  return [
-    formatDiff(
-      path: path, expected: String(reflecting: expected), actual: String(reflecting: actual))
-      + " (the values differ but render identically)"
-  ]
-}
-
-private func structuralDiffLines(
-  expected: Any, actual: Any, path: String, remaining: Int, depth: Int, walk: StateDiffWalk
-) -> [String] {
-  let expectedMirror = Mirror(reflecting: expected)
-  let actualMirror = Mirror(reflecting: actual)
-
-  guard type(of: expected) == type(of: actual),
-    expectedMirror.displayStyle == actualMirror.displayStyle
-  else {
-    let expectedDescription = String(reflecting: expected)
-    let actualDescription = String(reflecting: actual)
-    return [formatDiff(path: path, expected: expectedDescription, actual: actualDescription)]
-  }
-
-  let expectedDescription = String(reflecting: expected)
-  let actualDescription = String(reflecting: actual)
-
-  // Descriptions can intentionally hide fields (CustomDebugStringConvertible).
-  // Compare structural children before using descriptions as a leaf fallback.
-  guard depth < 64 else {
-    return expectedDescription == actualDescription
-      ? [] : [formatDiff(path: path, expected: expectedDescription, actual: actualDescription)]
-  }
-
-  switch expectedMirror.displayStyle {
-  case .struct, .tuple, .class:
-    let expectedChildren = reflectedChildren(expectedMirror)
-    let actualChildren = reflectedChildren(actualMirror)
-    guard expectedChildren.count == actualChildren.count,
-      expectedChildren.map(\.label) == actualChildren.map(\.label),
-      !expectedChildren.isEmpty,
-      !(expectedDescription != actualDescription
-        && describesPrivateStorage(expected, children: expectedChildren))
-    else {
-      return expectedDescription == actualDescription
-        ? [] : [formatDiff(path: path, expected: expectedDescription, actual: actualDescription)]
-    }
-
-    var lines: [String] = []
-    for index in expectedChildren.indices {
-      guard lines.count < remaining else { break }
-      let label = expectedChildren[index].label ?? actualChildren[index].label ?? "\(index)"
-      let childPath = path.isEmpty ? label : "\(path).\(label)"
-      lines += diffLines(
-        expected: expectedChildren[index].value,
-        actual: actualChildren[index].value,
-        path: childPath,
-        remaining: remaining - lines.count,
-        depth: depth + 1,
-        walk: walk
-      )
-    }
-    let bounded = Array(lines.prefix(remaining))
-    return bounded
-
-  case .set:
-    let expectedSetDescription = stableSetDescription(expectedMirror)
-    let actualSetDescription = stableSetDescription(actualMirror)
-    guard expectedSetDescription != actualSetDescription else {
-      return []
-    }
-    return [formatDiff(path: path, expected: expectedSetDescription, actual: actualSetDescription)]
-
-  case .collection:
-    let expectedChildren = Array(expectedMirror.children)
-    let actualChildren = Array(actualMirror.children)
-    var lines: [String] = []
-    for index in 0..<max(expectedChildren.count, actualChildren.count) {
-      guard lines.count < remaining else { break }
-      let childPath = path.isEmpty ? "[\(index)]" : "\(path)[\(index)]"
-      if index >= expectedChildren.count {
-        lines.append(
-          formatDiff(
-            path: childPath, expected: "<missing>",
-            actual: String(reflecting: actualChildren[index].value)))
-      } else if index >= actualChildren.count {
-        lines.append(
-          formatDiff(
-            path: childPath, expected: String(reflecting: expectedChildren[index].value),
-            actual: "<missing>"))
-      } else {
-        lines += diffLines(
-          expected: expectedChildren[index].value, actual: actualChildren[index].value,
-          path: childPath, remaining: remaining - lines.count, depth: depth + 1, walk: walk)
-      }
-    }
-    return lines
-
-  case .optional:
-    let expectedChildren = Array(expectedMirror.children)
-    let actualChildren = Array(actualMirror.children)
-    switch (expectedChildren.first, actualChildren.first) {
-    case (nil, nil):
-      return []
-    case (let lhs?, let rhs?):
-      return diffLines(
-        expected: lhs.value, actual: rhs.value, path: path, remaining: remaining,
-        depth: depth + 1, walk: walk)
-    default:
-      return [formatDiff(path: path, expected: expectedDescription, actual: actualDescription)]
-    }
-
-  case .enum:
-    let expectedChildren = Array(expectedMirror.children)
-    let actualChildren = Array(actualMirror.children)
-    guard expectedChildren.count == actualChildren.count,
-      expectedChildren.map(\.label) == actualChildren.map(\.label),
-      !expectedChildren.isEmpty
-    else {
-      return expectedDescription == actualDescription
-        ? [] : [formatDiff(path: path, expected: expectedDescription, actual: actualDescription)]
-    }
-
-    var lines: [String] = []
-    for index in expectedChildren.indices {
-      guard lines.count < remaining else { break }
-      let label =
-        expectedChildren[index].label ?? actualChildren[index].label ?? "associatedValue\(index)"
-      let childPath = path.isEmpty ? label : "\(path).\(label)"
-      lines += diffLines(
-        expected: expectedChildren[index].value,
-        actual: actualChildren[index].value,
-        path: childPath,
-        remaining: remaining - lines.count,
-        depth: depth + 1,
-        walk: walk
-      )
-    }
-    let bounded = Array(lines.prefix(remaining))
-    return bounded
-
-  case .dictionary:
-    let expectedDictionaryDescription = stableDictionaryDescription(expectedMirror)
-    let actualDictionaryDescription = stableDictionaryDescription(actualMirror)
-    guard expectedDictionaryDescription != actualDictionaryDescription else {
-      return []
-    }
-    return [
-      formatDiff(
-        path: path,
-        expected: expectedDictionaryDescription,
-        actual: actualDictionaryDescription
-      )
-    ]
-
-  default:
-    return expectedDescription == actualDescription
-      ? [] : [formatDiff(path: path, expected: expectedDescription, actual: actualDescription)]
-  }
-}
-
-/// The pairs of objects one diff compared. A pair is compared from the
-/// shortest path that reaches it so far: a path at least as long, or a cycle
-/// back to the pair, adds nothing. A shorter path reaches further before the
-/// depth limit, so the pair is compared again from it, and only lines not
-/// shown from the pair before are added. A pair is compared at most once per
-/// depth, and a difference that several paths reach is shown once.
-private final class StateDiffWalk {
-  struct ObjectPair: Hashable {
+/// One diff of two states, walked depth first.
+///
+/// The walk keeps the values it is inside on a stack of its own instead of
+/// recursing: a recursive walk takes a stack frame per level of the state, and
+/// in a sanitizer build those frames overflow the 512 KiB stack of a secondary
+/// thread long before the depth limit.
+///
+/// A state that shares objects, or cycles through them, is walked once per
+/// pair of objects and depth instead of once per path. A pair is compared from
+/// the shortest path that reaches it so far: a path at least as long, or a
+/// cycle back to the pair, adds nothing. A shorter path reaches further before
+/// the depth limit, so the pair is compared again from it, and only lines not
+/// shown from the pair before are added. A difference that several paths
+/// reach is shown once.
+private struct StateDiffWalk {
+  private struct ObjectPair: Hashable {
     let expected: ObjectIdentifier
     let actual: ObjectIdentifier
   }
 
-  private struct Comparison {
+  private struct PairRecord {
     /// The depth of the shortest path the pair was compared from.
     var depth: Int
     /// The lines shown from the pair, without the pair's path.
     var shown: Set<String>
   }
 
-  private var comparisons: [ObjectPair: Comparison] = [:]
+  /// A comparison of an object pair that has not ended.
+  private struct PairVisit {
+    let pair: ObjectPair
+    /// How many lines the pair may add.
+    let remaining: Int
+    var shown: Set<String>
+  }
 
-  /// The lines that `lines` finds for `pair` at `path`, reached at `depth`,
-  /// except those shown from the pair before. `lines` receives its line budget.
-  func compare(
-    _ pair: ObjectPair, depth: Int, path: String, remaining: Int,
-    lines: (_ budget: Int) -> [String]
-  ) -> [String] {
-    var shown: Set<String> = []
-    if let earlier = comparisons[pair] {
-      guard depth < earlier.depth else { return [] }
-      shown = earlier.shown
+  /// The children of two values that the walk compares one by one.
+  private struct Children {
+    enum Kind {
+      /// Stored properties, compared by label.
+      case properties
+      /// Associated values, compared by label.
+      case associatedValues
+      /// Elements, compared by position; an extra one is shown as missing.
+      case elements
+      /// The values an optional wraps, compared at the optional's path.
+      case wrapped
     }
-    // Recorded before comparing, so that a cycle back to the pair stops.
-    comparisons[pair] = Comparison(depth: depth, shown: shown)
-    // Lines shown before can come again: leave room for them.
-    let budget = shown.count > Int.max - remaining ? Int.max : remaining + shown.count
-    var fresh: [String] = []
-    for line in lines(budget) {
-      guard fresh.count < remaining else { break }
-      if shown.insert(String(line.dropFirst(path.count))).inserted {
-        fresh.append(line)
+
+    let kind: Kind
+    let expected: [Mirror.Child]
+    let actual: [Mirror.Child]
+
+    var count: Int { kind == .elements ? max(expected.count, actual.count) : expected.count }
+  }
+
+  /// A value the walk is inside: its children are being compared.
+  private struct OpenValue {
+    /// The index of the value's first line.
+    let start: Int
+    /// How many lines the comparison of the value may find.
+    let budget: Int
+    let path: String
+    let depth: Int
+    /// The values, when their own `==` says they differ.
+    let differing: (expected: Any, actual: Any)?
+    let pair: PairVisit?
+    var children: Children?
+    var next = 0
+  }
+
+  /// What comparing two values finds before their children are compared.
+  private enum Expansion {
+    case lines([String])
+    case children(Children)
+  }
+
+  /// The lines found so far, in the order the walk reaches them.
+  private var lines: [String] = []
+  private var open: [OpenValue] = []
+  private var records: [ObjectPair: PairRecord] = [:]
+
+  /// At most `limit` lines that tell `expected` and `actual` apart.
+  static func lines(expected: Any, actual: Any, limit: Int) -> [String] {
+    var walk = StateDiffWalk()
+    walk.enter(expected: expected, actual: actual, path: "", remaining: limit, depth: 0)
+    while !walk.open.isEmpty {
+      walk.step()
+    }
+    return walk.lines
+  }
+
+  /// Starts comparing two values at `path`, which may add `remaining` lines.
+  private mutating func enter(
+    expected: Any, actual: Any, path: String, remaining: Int, depth: Int
+  ) {
+    guard remaining > 0 else { return }
+    var budget = remaining
+    var visit: PairVisit?
+    if type(of: expected) is AnyObject.Type, type(of: actual) is AnyObject.Type {
+      let pair = ObjectPair(
+        expected: ObjectIdentifier(expected as AnyObject),
+        actual: ObjectIdentifier(actual as AnyObject))
+      // An object cannot differ from itself.
+      if pair.expected == pair.actual { return }
+      var shown: Set<String> = []
+      if let earlier = records[pair] {
+        guard depth < earlier.depth else { return }
+        shown = earlier.shown
+      }
+      // Recorded before comparing, so that a cycle back to the pair stops.
+      records[pair] = PairRecord(depth: depth, shown: shown)
+      // Lines shown before can come again: leave room for them.
+      budget = shown.count > Int.max - remaining ? Int.max : remaining + shown.count
+      visit = PairVisit(pair: pair, remaining: remaining, shown: shown)
+    }
+
+    // Values equal by their own `==` have no difference to show, even when
+    // their reflection differs (a storage address, a cache).
+    let equality = equalityIfEquatable(expected, actual)
+    var value = OpenValue(
+      start: lines.count, budget: budget, path: path, depth: depth,
+      differing: equality == false ? (expected, actual) : nil, pair: visit)
+    let expansion =
+      equality == true
+      ? .lines([]) : Self.expand(expected: expected, actual: actual, path: path, depth: depth)
+    switch expansion {
+    case .lines(let found):
+      lines += found
+      close(value)
+    case .children(let children):
+      value.children = children
+      open.append(value)
+    }
+  }
+
+  /// Compares the next child of the innermost open value, or closes it.
+  private mutating func step() {
+    let index = open.count - 1
+    let value = open[index]
+    let found = lines.count - value.start
+    guard let children = value.children, value.next < children.count, found < value.budget
+    else {
+      open.removeLast()
+      close(value)
+      return
+    }
+    let child = value.next
+    open[index].next += 1
+    let remaining = value.budget - found
+    switch children.kind {
+    case .properties, .associatedValues:
+      let label =
+        children.expected[child].label ?? children.actual[child].label
+        ?? (children.kind == .properties ? "\(child)" : "associatedValue\(child)")
+      enter(
+        expected: children.expected[child].value, actual: children.actual[child].value,
+        path: value.path.isEmpty ? label : "\(value.path).\(label)", remaining: remaining,
+        depth: value.depth + 1)
+    case .elements:
+      let path = value.path.isEmpty ? "[\(child)]" : "\(value.path)[\(child)]"
+      if child >= children.expected.count {
+        lines.append(
+          formatDiff(
+            path: path, expected: "<missing>",
+            actual: String(reflecting: children.actual[child].value)))
+      } else if child >= children.actual.count {
+        lines.append(
+          formatDiff(
+            path: path, expected: String(reflecting: children.expected[child].value),
+            actual: "<missing>"))
+      } else {
+        enter(
+          expected: children.expected[child].value, actual: children.actual[child].value,
+          path: path, remaining: remaining, depth: value.depth + 1)
+      }
+    case .wrapped:
+      enter(
+        expected: children.expected[child].value, actual: children.actual[child].value,
+        path: value.path, remaining: remaining, depth: value.depth + 1)
+    }
+  }
+
+  /// Ends the comparison of `value`, whose lines are the last ones found.
+  private mutating func close(_ value: OpenValue) {
+    if lines.count - value.start > value.budget {
+      lines.removeSubrange((value.start + value.budget)...)
+    }
+    // `==` says the values differ, but neither their structure nor their
+    // descriptions show where: name the path rather than show nothing.
+    if lines.count == value.start, let differing = value.differing {
+      lines.append(
+        formatDiff(
+          path: value.path, expected: String(reflecting: differing.expected),
+          actual: String(reflecting: differing.actual))
+          + " (the values differ but render identically)")
+    }
+    guard var visit = value.pair else { return }
+    // Keep only the lines not shown from the pair before.
+    let found = Array(lines[value.start...])
+    lines.removeSubrange(value.start...)
+    var added = 0
+    for line in found {
+      guard added < visit.remaining else { break }
+      if visit.shown.insert(String(line.dropFirst(value.path.count))).inserted {
+        lines.append(line)
+        added += 1
       }
     }
-    comparisons[pair]?.shown = shown
-    return fresh
+    records[visit.pair]?.shown = visit.shown
+  }
+
+  /// What comparing two values unequal by `==`, or not `Equatable`, finds
+  /// before their children are compared.
+  private static func expand(expected: Any, actual: Any, path: String, depth: Int) -> Expansion {
+    // `Data` reflects its storage address, not its bytes.
+    if let expectedData = expected as? Data, let actualData = actual as? Data {
+      return .lines([formatDataDiff(path: path, expected: expectedData, actual: actualData)])
+    }
+
+    let expectedMirror = Mirror(reflecting: expected)
+    let actualMirror = Mirror(reflecting: actual)
+
+    guard type(of: expected) == type(of: actual),
+      expectedMirror.displayStyle == actualMirror.displayStyle
+    else {
+      return .lines([
+        formatDiff(
+          path: path, expected: String(reflecting: expected), actual: String(reflecting: actual))
+      ])
+    }
+
+    let expectedDescription = String(reflecting: expected)
+    let actualDescription = String(reflecting: actual)
+    let descriptions: Expansion = .lines(
+      expectedDescription == actualDescription
+        ? [] : [formatDiff(path: path, expected: expectedDescription, actual: actualDescription)])
+
+    // Descriptions can intentionally hide fields (CustomDebugStringConvertible).
+    // Compare structural children before using descriptions as a leaf fallback.
+    guard depth < 64 else { return descriptions }
+
+    switch expectedMirror.displayStyle {
+    case .struct, .tuple, .class:
+      let expectedChildren = reflectedChildren(expectedMirror)
+      let actualChildren = reflectedChildren(actualMirror)
+      guard expectedChildren.count == actualChildren.count,
+        expectedChildren.map(\.label) == actualChildren.map(\.label),
+        !expectedChildren.isEmpty,
+        !(expectedDescription != actualDescription
+          && describesPrivateStorage(expected, children: expectedChildren))
+      else { return descriptions }
+      return .children(
+        Children(kind: .properties, expected: expectedChildren, actual: actualChildren))
+
+    case .set:
+      let expectedSetDescription = stableSetDescription(expectedMirror)
+      let actualSetDescription = stableSetDescription(actualMirror)
+      guard expectedSetDescription != actualSetDescription else { return .lines([]) }
+      return .lines([
+        formatDiff(path: path, expected: expectedSetDescription, actual: actualSetDescription)
+      ])
+
+    case .collection:
+      return .children(
+        Children(
+          kind: .elements, expected: Array(expectedMirror.children),
+          actual: Array(actualMirror.children)))
+
+    case .optional:
+      let expectedChildren = Array(expectedMirror.children)
+      let actualChildren = Array(actualMirror.children)
+      switch (expectedChildren.isEmpty, actualChildren.isEmpty) {
+      case (true, true):
+        return .lines([])
+      case (false, false):
+        return .children(
+          Children(kind: .wrapped, expected: expectedChildren, actual: actualChildren))
+      default:
+        return .lines([
+          formatDiff(path: path, expected: expectedDescription, actual: actualDescription)
+        ])
+      }
+
+    case .enum:
+      let expectedChildren = Array(expectedMirror.children)
+      let actualChildren = Array(actualMirror.children)
+      guard expectedChildren.count == actualChildren.count,
+        expectedChildren.map(\.label) == actualChildren.map(\.label),
+        !expectedChildren.isEmpty
+      else { return descriptions }
+      return .children(
+        Children(kind: .associatedValues, expected: expectedChildren, actual: actualChildren))
+
+    case .dictionary:
+      let expectedDictionaryDescription = stableDictionaryDescription(expectedMirror)
+      let actualDictionaryDescription = stableDictionaryDescription(actualMirror)
+      guard expectedDictionaryDescription != actualDictionaryDescription else { return .lines([]) }
+      return .lines([
+        formatDiff(
+          path: path, expected: expectedDictionaryDescription, actual: actualDictionaryDescription)
+      ])
+
+    default:
+      return descriptions
+    }
   }
 }
 
