@@ -33,16 +33,18 @@ a Swift package tag.
   test's task-local values (a detached task, or a task created in a callback)
   went to XCTest and was dropped under Swift Testing, so the test passed. It is
   now recorded as a Swift Testing issue without a test, and the run fails.
-- **Swift**: a non-exhaustive scoped `receive` no longer traps when a buffered
-  action it skips removes the row it targets. The row was alive when the call
-  began, so the call's state assertion fails with a recorded issue ("no longer
-  present"), as a `send` whose action removes its own row already did; a call
-  that begins after the removal still traps. The assertion applies only to the
-  row the call began with. Rows are identified by id after each reduction, as
-  a collection scope of a `Store` identifies them, so the removal is reported
-  even when a later action puts a row with the same id back before the
-  assertion, while a reduction that replaces the row with another of the same
-  id updates the row.
+- **Swift**: a scoped call no longer traps when a buffered action it reduces
+  first removes the row it targets: one a non-exhaustive `receive` skips, or
+  one a `send` reduces before its own action. The row was alive when the call
+  began, so the call fails with a recorded issue, as a `send` whose action
+  removes its own row already did: the `receive`'s state assertion fails ("no
+  longer present"), and the `send` does not send its action, as a removed
+  row's `ScopedStore` drops it. A call that begins after the removal still
+  traps. A call applies only to the row it began with. Rows are identified by
+  id after each reduction, as a collection scope of a `Store` identifies them,
+  so the removal is reported even when a later action puts a row with the
+  same id back, while a reduction that replaces the row with another of the
+  same id updates the row.
 - **Swift**: the state `Diff:` section points at the field that differs. Two
   unequal `Data` values printed only their storage addresses (`blob.pointer`),
   and equal ones in separate storage added that line too; `Data` now reports
@@ -50,7 +52,9 @@ a Swift package tag.
   is now compared by its stored properties. An object both states share is not
   walked, and a pair of objects is compared again only from a shorter path,
   which reaches further before the depth limit, so shared or cyclic object
-  graphs stay cheap and a difference that several paths reach is listed once.
+  graphs stay cheap and a difference that several paths reach is listed once;
+  children with the same label stay separate differences. The walk keeps its
+  own stack, so a deep state does not overflow the thread's stack.
   Like the full dumps after it, the diff prints state values, now with
   class fields and `Data` bytes: keep secrets out of test state, or pass
   `diffLineLimit: 0` to drop the diff. `Duration` and other values whose

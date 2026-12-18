@@ -88,6 +88,39 @@ private final class Link {
   }
 }
 
+/// An object whose `==` compares only its leaf's value.
+private final class LeafBox: Equatable {
+  let leaf: Leaf
+  init(leaf: Leaf) { self.leaf = leaf }
+  static func == (lhs: LeafBox, rhs: LeafBox) -> Bool { lhs.leaf.value == rhs.leaf.value }
+}
+
+/// An object whose mirror has two children with the same label.
+private final class DuplicateLabels {
+  let first: Int
+  let second: Int
+  let third: Int
+  init(_ value: Int) {
+    first = value
+    second = value
+    third = value
+  }
+}
+
+extension DuplicateLabels: CustomReflectable {
+  var customMirror: Mirror {
+    Mirror(self, children: [("x", first), ("x", second), ("y", third)], displayStyle: .class)
+  }
+}
+
+/// A value whose mirror has the optional style and one child per element.
+private struct OptionalStyled: Equatable, CustomReflectable {
+  var values: [Int]
+  var customMirror: Mirror {
+    Mirror(self, unlabeledChildren: values, displayStyle: .optional)
+  }
+}
+
 /// A node whose reference can point back at itself.
 private final class CycleNode {
   var next: CycleNode?
@@ -344,6 +377,56 @@ struct TestStoreStateDiffTests {
       thread.start()
     }
     #expect(diff == "leaf.value: expected 1, actual 2")
+  }
+
+  @Test("a difference that a shared object's children showed adds no fallback line")
+  func differenceShownFromSharedObjectAddsNoFallback() {
+    // `==` of a `LeafBox` compares its leaf's value. `direct` reaches the
+    // boxes again from a shorter path, where the leaves' line was shown
+    // before: the boxes' difference is known, so no line names it again.
+    struct BoxHolder { var box: LeafBox }
+    struct BoxState {
+      var wrapped: BoxHolder
+      var direct: LeafBox
+    }
+    let expectedBox = LeafBox(leaf: Leaf(value: 1))
+    let actualBox = LeafBox(leaf: Leaf(value: 2))
+    let expected = BoxState(wrapped: BoxHolder(box: expectedBox), direct: expectedBox)
+    let actual = BoxState(wrapped: BoxHolder(box: actualBox), direct: actualBox)
+    #expect(
+      renderStateDiff(expected: expected, actual: actual)
+        == "wrapped.box.leaf.value: expected 1, actual 2")
+    #expect(
+      renderStateDiff(expected: expected, actual: actual, lineLimit: 1)
+        == "wrapped.box.leaf.value: expected 1, actual 2")
+  }
+
+  @Test("children with the same label are separate differences")
+  func childrenWithSameLabelAreSeparateDifferences() throws {
+    struct LabelState { var object: DuplicateLabels }
+    let expected = LabelState(object: DuplicateLabels(1))
+    let actual = LabelState(object: DuplicateLabels(2))
+    #expect(
+      renderStateDiff(expected: expected, actual: actual)
+        == """
+        object.x: expected 1, actual 2
+        object.x: expected 1, actual 2
+        object.y: expected 1, actual 2
+        """)
+    let lines = try #require(renderStateDiff(expected: expected, actual: actual, lineLimit: 1))
+      .split(separator: "\n").map(String.init)
+    try #require(lines.count == 2)
+    #expect(lines[0] == "object.x: expected 1, actual 2")
+    #expect(lines[1].hasPrefix("… more differences not shown (limit 1;"))
+  }
+
+  @Test("an optional-style mirror compares the first child of each side")
+  func optionalStyleMirrorComparesFirstChildren() {
+    // Both sides wrap 1 first; `==` still says they differ.
+    #expect(
+      renderStateDiff(
+        expected: OptionalStyled(values: [1, 2]), actual: OptionalStyled(values: [1]))
+        == "state: expected 1, actual 1 (the values differ but render identically)")
   }
 
   @Test("a cut diff ends with a line that says so")

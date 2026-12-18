@@ -55,9 +55,11 @@ func renderStateDiff(
 /// pair of objects and depth instead of once per path. A pair is compared from
 /// the shortest path that reaches it so far: a path at least as long, or a
 /// cycle back to the pair, adds nothing. A shorter path reaches further before
-/// the depth limit, so the pair is compared again from it, and only lines not
-/// shown from the pair before are added. A difference that several paths
-/// reach is shown once.
+/// the depth limit, so the pair is compared again from it, and only lines about
+/// children of the pair that no line was shown about before are added: a
+/// difference that several paths reach is shown once. A child is told apart by
+/// the positions the walk takes from the pair to it, not by its line, so
+/// children with the same label are separate differences.
 private struct StateDiffWalk {
   private struct ObjectPair: Hashable {
     let expected: ObjectIdentifier
@@ -67,8 +69,10 @@ private struct StateDiffWalk {
   private struct PairRecord {
     /// The depth of the shortest path the pair was compared from.
     var depth: Int
-    /// The lines shown from the pair, without the pair's path.
-    var shown: Set<String>
+    /// Where the lines shown from the pair are, from the pair.
+    var shown: Set<[Int]>
+    /// Whether comparing the pair found a difference, shown or not.
+    var found: Bool
   }
 
   /// A comparison of an object pair that has not ended.
@@ -76,7 +80,14 @@ private struct StateDiffWalk {
     let pair: ObjectPair
     /// How many lines the pair may add.
     let remaining: Int
-    var shown: Set<String>
+    var shown: Set<[Int]>
+  }
+
+  /// A line of the diff and the value it is about.
+  private struct Line {
+    let text: String
+    /// The positions of the children the walk took from the root to the value.
+    let location: [Int]
   }
 
   /// The children of two values that the walk compares one by one.
@@ -88,7 +99,7 @@ private struct StateDiffWalk {
       case associatedValues
       /// Elements, compared by position; an extra one is shown as missing.
       case elements
-      /// The values an optional wraps, compared at the optional's path.
+      /// The value an optional wraps, compared at the optional's path.
       case wrapped
     }
 
@@ -106,12 +117,16 @@ private struct StateDiffWalk {
     /// How many lines the comparison of the value may find.
     let budget: Int
     let path: String
-    let depth: Int
+    /// The positions of the children the walk took from the root to the value.
+    let location: [Int]
     /// The values, when their own `==` says they differ.
     let differing: (expected: Any, actual: Any)?
     let pair: PairVisit?
     var children: Children?
     var next = 0
+    /// Whether comparing the value's children found a difference, even one
+    /// whose line was shown before.
+    var found = false
   }
 
   /// What comparing two values finds before their children are compared.
@@ -121,23 +136,23 @@ private struct StateDiffWalk {
   }
 
   /// The lines found so far, in the order the walk reaches them.
-  private var lines: [String] = []
+  private var lines: [Line] = []
   private var open: [OpenValue] = []
   private var records: [ObjectPair: PairRecord] = [:]
 
   /// At most `limit` lines that tell `expected` and `actual` apart.
   static func lines(expected: Any, actual: Any, limit: Int) -> [String] {
     var walk = StateDiffWalk()
-    walk.enter(expected: expected, actual: actual, path: "", remaining: limit, depth: 0)
+    walk.enter(expected: expected, actual: actual, path: "", location: [], remaining: limit)
     while !walk.open.isEmpty {
       walk.step()
     }
-    return walk.lines
+    return walk.lines.map(\.text)
   }
 
   /// Starts comparing two values at `path`, which may add `remaining` lines.
   private mutating func enter(
-    expected: Any, actual: Any, path: String, remaining: Int, depth: Int
+    expected: Any, actual: Any, path: String, location: [Int], remaining: Int
   ) {
     guard remaining > 0 else { return }
     var budget = remaining
@@ -148,13 +163,20 @@ private struct StateDiffWalk {
         actual: ObjectIdentifier(actual as AnyObject))
       // An object cannot differ from itself.
       if pair.expected == pair.actual { return }
-      var shown: Set<String> = []
+      var shown: Set<[Int]> = []
+      var found = false
       if let earlier = records[pair] {
-        guard depth < earlier.depth else { return }
+        guard location.count < earlier.depth else {
+          // What comparing the pair found is a difference of the value that
+          // reaches it here too.
+          if earlier.found { noteFoundDifference() }
+          return
+        }
         shown = earlier.shown
+        found = earlier.found
       }
       // Recorded before comparing, so that a cycle back to the pair stops.
-      records[pair] = PairRecord(depth: depth, shown: shown)
+      records[pair] = PairRecord(depth: location.count, shown: shown, found: found)
       // Lines shown before can come again: leave room for them.
       budget = shown.count > Int.max - remaining ? Int.max : remaining + shown.count
       visit = PairVisit(pair: pair, remaining: remaining, shown: shown)
@@ -164,14 +186,15 @@ private struct StateDiffWalk {
     // their reflection differs (a storage address, a cache).
     let equality = equalityIfEquatable(expected, actual)
     var value = OpenValue(
-      start: lines.count, budget: budget, path: path, depth: depth,
+      start: lines.count, budget: budget, path: path, location: location,
       differing: equality == false ? (expected, actual) : nil, pair: visit)
     let expansion =
       equality == true
-      ? .lines([]) : Self.expand(expected: expected, actual: actual, path: path, depth: depth)
+      ? .lines([])
+      : Self.expand(expected: expected, actual: actual, path: path, depth: location.count)
     switch expansion {
     case .lines(let found):
-      lines += found
+      lines += found.map { Line(text: $0, location: location) }
       close(value)
     case .children(let children):
       value.children = children
@@ -193,6 +216,7 @@ private struct StateDiffWalk {
     let child = value.next
     open[index].next += 1
     let remaining = value.budget - found
+    let location = value.location + [child]
     switch children.kind {
     case .properties, .associatedValues:
       let label =
@@ -200,59 +224,74 @@ private struct StateDiffWalk {
         ?? (children.kind == .properties ? "\(child)" : "associatedValue\(child)")
       enter(
         expected: children.expected[child].value, actual: children.actual[child].value,
-        path: value.path.isEmpty ? label : "\(value.path).\(label)", remaining: remaining,
-        depth: value.depth + 1)
+        path: value.path.isEmpty ? label : "\(value.path).\(label)", location: location,
+        remaining: remaining)
     case .elements:
       let path = value.path.isEmpty ? "[\(child)]" : "\(value.path)[\(child)]"
       if child >= children.expected.count {
         lines.append(
-          formatDiff(
-            path: path, expected: "<missing>",
-            actual: String(reflecting: children.actual[child].value)))
+          Line(
+            text: formatDiff(
+              path: path, expected: "<missing>",
+              actual: String(reflecting: children.actual[child].value)),
+            location: location))
       } else if child >= children.actual.count {
         lines.append(
-          formatDiff(
-            path: path, expected: String(reflecting: children.expected[child].value),
-            actual: "<missing>"))
+          Line(
+            text: formatDiff(
+              path: path, expected: String(reflecting: children.expected[child].value),
+              actual: "<missing>"),
+            location: location))
       } else {
         enter(
           expected: children.expected[child].value, actual: children.actual[child].value,
-          path: path, remaining: remaining, depth: value.depth + 1)
+          path: path, location: location, remaining: remaining)
       }
     case .wrapped:
       enter(
         expected: children.expected[child].value, actual: children.actual[child].value,
-        path: value.path, remaining: remaining, depth: value.depth + 1)
+        path: value.path, location: location, remaining: remaining)
     }
   }
 
   /// Ends the comparison of `value`, whose lines are the last ones found.
   private mutating func close(_ value: OpenValue) {
+    var found = value.found || lines.count > value.start
     if lines.count - value.start > value.budget {
       lines.removeSubrange((value.start + value.budget)...)
     }
     // `==` says the values differ, but neither their structure nor their
     // descriptions show where: name the path rather than show nothing.
-    if lines.count == value.start, let differing = value.differing {
+    if !found, let differing = value.differing {
       lines.append(
-        formatDiff(
-          path: value.path, expected: String(reflecting: differing.expected),
-          actual: String(reflecting: differing.actual))
-          + " (the values differ but render identically)")
+        Line(
+          text: formatDiff(
+            path: value.path, expected: String(reflecting: differing.expected),
+            actual: String(reflecting: differing.actual))
+            + " (the values differ but render identically)",
+          location: value.location))
+      found = true
     }
-    guard var visit = value.pair else { return }
-    // Keep only the lines not shown from the pair before.
-    let found = Array(lines[value.start...])
-    lines.removeSubrange(value.start...)
-    var added = 0
-    for line in found {
-      guard added < visit.remaining else { break }
-      if visit.shown.insert(String(line.dropFirst(value.path.count))).inserted {
-        lines.append(line)
-        added += 1
+    if var visit = value.pair {
+      // Keep only the lines about children no line was shown about before.
+      var kept: [Line] = []
+      for line in lines[value.start...] {
+        guard kept.count < visit.remaining else { break }
+        if visit.shown.insert(Array(line.location.dropFirst(value.location.count))).inserted {
+          kept.append(line)
+        }
       }
+      lines.replaceSubrange(value.start..., with: kept)
+      records[visit.pair]?.shown = visit.shown
+      if found { records[visit.pair]?.found = true }
     }
-    records[visit.pair]?.shown = visit.shown
+    if found { noteFoundDifference() }
+  }
+
+  /// Notes that the innermost open value has a difference, shown or not.
+  private mutating func noteFoundDifference() {
+    guard !open.isEmpty else { return }
+    open[open.count - 1].found = true
   }
 
   /// What comparing two values unequal by `==`, or not `Equatable`, finds
@@ -319,8 +358,12 @@ private struct StateDiffWalk {
       case (true, true):
         return .lines([])
       case (false, false):
+        // A custom mirror can give an optional style more than one child:
+        // an optional wraps one value.
         return .children(
-          Children(kind: .wrapped, expected: expectedChildren, actual: actualChildren))
+          Children(
+            kind: .wrapped, expected: Array(expectedChildren.prefix(1)),
+            actual: Array(actualChildren.prefix(1))))
       default:
         return .lines([
           formatDiff(path: path, expected: expectedDescription, actual: actualDescription)
