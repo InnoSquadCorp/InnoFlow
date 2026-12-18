@@ -498,7 +498,7 @@ module DocExampleContexts
           var body: some Reducer<State, Action, Never> { Reduce { _, _ in .none } }
       SWIFT
       source = source.sub("  // ...\n", state_action)
-      source = source.sub("      // ...\n", "      From(.idle) { On(.load, to: .idle) }\n")
+      source = source.sub("    // ...\n", "    From(.idle) { On(.load, to: .idle) }\n")
       "import OSLog\nstruct Metrics: Sendable { func increment(_ name: String) {} }\nlet metrics = Metrics()\n" + source
     when "CookbookPhaseValidation"
       feature(state: "enum Phase: Hashable, Sendable { case idle }; var phase = Phase.idle") + <<~SWIFT

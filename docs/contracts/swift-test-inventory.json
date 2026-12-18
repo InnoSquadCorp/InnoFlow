@@ -72,7 +72,7 @@
     "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift": "a293918e9ae7ea0f964dc1b016368d00c226aeae9f1c4dd764c9fd14f339dfc6",
     "Tests/InnoFlowSwiftUIIntegrationTests/StoreScopeSelectionTests.swift": "03e090345057b5eb0638755bf767ddbbb2f31a5ef0c09ddb001046d2812084eb",
     "Tests/InnoFlowSwiftUIIntegrationTests/StoreSwiftUIPreviewTests.swift": "0f2f2e756e71c296ceb08b02aa541a6a8605a0f6f224805476a979f1e626d3ee",
-    "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift": "b35569e6bee5f11aa2fbe2766c9c67385eed96dd52b335ba29eccde241ea7951",
+    "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift": "668584c2247b44edf123cefa1c62274731ccc923b2577a320c58022588b43262",
     "Tests/InnoFlowSwiftUITestSupport/SwiftUIFixtures.swift": "522184701af6e22c482716ba8bfc90c841496952902af7781227b353cb8494bb",
     "Tests/InnoFlowSwiftUITests/StorePresentationTests.swift": "b3a2a50cc9066f01862f015a9fd830fa9fb848ea327e611990124764a5404eb0",
     "Tests/InnoFlowSwiftUITests/StoreSwiftUIBindingTests.swift": "bf2638238ecbcd23717fa55dcc5e7a9f5848576820994dd6107d4f845418a06a",
@@ -5327,7 +5327,7 @@
       "displayName": "assertCasePathExtracts formats mismatch context for diagnostics",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/assertCasePathExtractsFailureFormatting()",
-      "line": 2477,
+      "line": 2481,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5336,7 +5336,7 @@
       "displayName": "assertCasePathExtracts returns the matched case payload",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/assertCasePathExtractsSuccess()",
-      "line": 2463,
+      "line": 2467,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5345,7 +5345,7 @@
       "displayName": "CasePath round-trips embedded values",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/casePathRoundTrip()",
-      "line": 2453,
+      "line": 2457,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5354,7 +5354,7 @@
       "displayName": "CollectionActionPath round-trips embedded values",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/collectionActionPathRoundTrip()",
-      "line": 2495,
+      "line": 2499,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5363,7 +5363,7 @@
       "displayName": "PhaseMap applies basic and payload-aware transitions through the testing helper",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapBasicAndPayloadAwareTransitions()",
-      "line": 1815,
+      "line": 1819,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5372,7 +5372,7 @@
       "displayName": "PhaseMap derivedGraph(root:) supplies the root for cyclic topologies",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapDerivedGraphExplicitRootForCyclicTopology()",
-      "line": 2086,
+      "line": 2090,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5381,7 +5381,7 @@
       "displayName": "PhaseMap derivedGraph infers the root for an acyclic topology",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapDerivedGraphInfersRootWhenUnambiguous()",
-      "line": 2062,
+      "line": 2066,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5390,7 +5390,7 @@
       "displayName": "PhaseMap derivedGraph can be validated with existing graph helpers",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapDerivedGraphValidation()",
-      "line": 2051,
+      "line": 2055,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5399,7 +5399,7 @@
       "displayName": "PhaseMap diagnostics can be attached without changing legal transitions",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapDiagnosticsPreservesLegalTransitionSemantics()",
-      "line": 1916,
+      "line": 1920,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5408,7 +5408,7 @@
       "displayName": "PhaseMap diagnostics exposes direct phase mutation events",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapDiagnosticsReportsDirectMutation()",
-      "line": 1884,
+      "line": 1888,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5417,7 +5417,7 @@
       "displayName": "PhaseMap diagnostics exposes illegalSelfTransition events",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapDiagnosticsReportsIllegalSelfTransition()",
-      "line": 2360,
+      "line": 2364,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5426,7 +5426,7 @@
       "displayName": "PhaseMap diagnostics reports undeclared dynamic targets",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapDiagnosticsReportsUndeclaredTarget()",
-      "line": 1955,
+      "line": 1959,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5435,7 +5435,7 @@
       "displayName": "PhaseMap uses declared ordering when multiple transitions match",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapFirstMatchWins()",
-      "line": 1994,
+      "line": 1998,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5444,7 +5444,7 @@
       "displayName": "PhaseMap treats nil or same-phase guard results as no-op transitions",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapGuardNoOps()",
-      "line": 1865,
+      "line": 1869,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5453,7 +5453,7 @@
       "displayName": "PhaseMap guard uses post-reduce state for conditional targets",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapGuardUsesPostReduceState()",
-      "line": 1849,
+      "line": 1853,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5462,7 +5462,7 @@
       "displayName": "PhaseMap ignores unmatched actions and source phases",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapIgnoresUnmatchedTransitions()",
-      "line": 1833,
+      "line": 1837,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5471,7 +5471,7 @@
       "displayName": "PhaseMap supports predicate-based fixed-target, nil-guard, and same-phase guard paths",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapPredicatePaths()",
-      "line": 2424,
+      "line": 2428,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5480,7 +5480,7 @@
       "displayName": "PhaseMap preserves ordering across separate rule blocks for the same source phase",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapPreservesOrderingAcrossSeparateRuleBlocks()",
-      "line": 2008,
+      "line": 2012,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5489,7 +5489,7 @@
       "displayName": "On(selfTransitionPolicy: .allow) writes the resolved phase even when equal to the source",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapSelfTransitionPolicyAllowWritesPhase()",
-      "line": 2382,
+      "line": 2386,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5498,7 +5498,7 @@
       "displayName": "On(selfTransitionPolicy: .ignore) silently skips same-phase resolutions",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapSelfTransitionPolicyIgnoreSilent()",
-      "line": 2325,
+      "line": 2329,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5507,7 +5507,7 @@
       "displayName": "PhaseMap strict validation throws when a declared contract is incomplete",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapStrictValidationThrowsForIncompleteContract()",
-      "line": 2125,
+      "line": 2129,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5516,7 +5516,7 @@
       "displayName": "PhaseMap testing helper asserts clean coverage for expected triggers",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapTestingHelperAssertsCoverage()",
-      "line": 2156,
+      "line": 2160,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5525,7 +5525,7 @@
       "displayName": "PhaseMap validation report is clean when each source phase has a single From block",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapValidationReportCleanWhenNoDuplicateFromBlocks()",
-      "line": 2318,
+      "line": 2322,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5534,7 +5534,7 @@
       "displayName": "PhaseMap opt-in validation reports clean coverage when expected triggers are declared",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapValidationReportCoveredTriggers()",
-      "line": 2102,
+      "line": 2106,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5543,7 +5543,7 @@
       "displayName": "PhaseMap opt-in validation reports missing triggers while runtime semantics stay partial-by-default",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapValidationReportMissingTriggers()",
-      "line": 2183,
+      "line": 2187,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5552,7 +5552,7 @@
       "displayName": "PhaseMap validation report surfaces duplicate From blocks in first-seen order",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapValidationReportSurfacesDuplicateFromBlocks()",
-      "line": 2277,
+      "line": 2281,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5561,7 +5561,7 @@
       "displayName": "PhaseMap validation report combines repeated source-phase blocks via the source index",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseMapValidationReportUsesIndexedRulesForRepeatedSourcePhases()",
-      "line": 2212,
+      "line": 2216,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5570,7 +5570,7 @@
       "displayName": "PhaseTransitionGraph exports deterministic Mermaid and DOT diagrams",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/phaseTransitionGraphExportsDiagrams()",
-      "line": 2138,
+      "line": 2142,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5579,7 +5579,7 @@
       "displayName": "ScopedTestStore assert helper verifies current child state",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/scopedTestStoreAssertHelper()",
-      "line": 2549,
+      "line": 2553,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5588,7 +5588,7 @@
       "displayName": "ScopedTestStore collection helper targets a single element by id",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/scopedTestStoreCollectionProjection()",
-      "line": 2524,
+      "line": 2528,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5597,7 +5597,7 @@
       "displayName": "ScopedTestStore inherits the resolved parent diff line limit",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/scopedTestStoreInheritsParentDiffLimit()",
-      "line": 1789,
+      "line": 1793,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5606,7 +5606,7 @@
       "displayName": "ScopedTestStore forwards child actions through the parent TestStore",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/scopedTestStoreSendAndReceive()",
-      "line": 2507,
+      "line": 2511,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5624,7 +5624,7 @@
       "displayName": "TestStore diff renderer treats reordered dictionaries as equal",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/stateDiffRendererIgnoresDictionaryInsertionOrder()",
-      "line": 1739,
+      "line": 1743,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5633,7 +5633,7 @@
       "displayName": "TestStore diff renderer returns nil when lineLimit is non-positive",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/stateDiffRendererNilForNonPositiveLineLimit()",
-      "line": 1718,
+      "line": 1722,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5651,7 +5651,7 @@
       "displayName": "TestStore diff renderer uses stable summary output for sets",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/stateDiffRendererUsesStableSetSummary()",
-      "line": 1729,
+      "line": 1733,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5786,7 +5786,7 @@
       "displayName": "TestStore diff line limit resolves env and explicit overrides",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/testStoreDiffLineLimitResolution()",
-      "line": 1749,
+      "line": 1753,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -5849,7 +5849,7 @@
       "displayName": "TestStore phase helper ignores same-phase actions and validates legal transitions",
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift",
       "identifier": "TestStoreCoreTests/testStorePhaseHelperSamePhase()",
-      "line": 1802,
+      "line": 1806,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
