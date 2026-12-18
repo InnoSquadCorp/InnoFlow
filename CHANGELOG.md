@@ -33,6 +33,11 @@ a Swift package tag.
   test's task-local values (a detached task, or a task created in a callback)
   went to XCTest and was dropped under Swift Testing, so the test passed. It is
   now recorded as a Swift Testing issue without a test, and the run fails.
+- **Swift**: a non-exhaustive scoped `receive` no longer traps when a buffered
+  action it skips removes the row it targets. The row was alive when the call
+  began, so the call's state assertion fails with a recorded issue ("no longer
+  present"), as a `send` whose action removes its own row already did; a call
+  that begins after the removal still traps.
 - Validate Kotlin store capacity before attaching its owned Job, so rejected
   construction leaves the parent and existing siblings unchanged.
 - Preserve generic owner/inner type arguments in KSP factories, including

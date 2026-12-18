@@ -662,6 +662,11 @@ extension TestStore {
   /// Direct access to a removed row's `ScopedTestStore` is intentionally
   /// loud, not silently no-op, because tests that hold stale row handles
   /// almost always reflect a real bug in the feature under test.
+  ///
+  /// The trap applies to a call that begins after the removal. A row removed
+  /// while a call reduces actions — by the action the call sends or receives,
+  /// or by a buffered action a non-exhaustive `receive` skips — makes that
+  /// call's state assertion fail with a recorded issue instead.
   public func scope<CollectionState, ChildAction>(
     collection: WritableKeyPath<R.State, CollectionState>,
     id: CollectionState.Element.ID,

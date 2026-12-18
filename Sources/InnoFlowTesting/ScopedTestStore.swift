@@ -591,7 +591,11 @@ where Root.State: Equatable {
       queuedAction,
       source: .scopedReceive,
       location: location,
-      willReduce: { _ = stateReader($0) },
+      // The stale-handle contract is checked when the call begins. A row that
+      // an action reduced during this call removed — a skipped action of a
+      // non-exhaustive receive, or the received action itself — is reported
+      // by the failable expected-state updater, as for `send`, never trapped.
+      willReduce: { _ in },
       didReduce: { previousRootState in
         parent.assertStateTransition(
           from: previousRootState,
