@@ -159,14 +159,17 @@ export class FlowStore<State, Action, Output> {
   /** Stable request-local snapshot for SSR and the first hydration render. */
   getInitialState = (): State => this.initialState;
 
+  // A closed store never changes or emits again, so observing it is allowed
+  // and never notifies, as for the Swift and Kotlin runtimes. Only `send`
+  // rejects a closed store.
   subscribe = (listener: StateListener): (() => void) => {
-    this.assertOpen();
+    if (this.closed) return () => {};
     this.stateListeners.add(listener);
     return () => this.stateListeners.delete(listener);
   };
 
   subscribeOutput(listener: OutputListener<Output>): () => void {
-    this.assertOpen();
+    if (this.closed) return () => {};
     this.outputListeners.add(listener);
     return () => this.outputListeners.delete(listener);
   }
@@ -288,8 +291,11 @@ export class FlowStore<State, Action, Output> {
           newState: next.state,
         }),
       );
+      // The state is committed: every subscriber reads it, also after a
+      // listener cancels the dispatch. Cancellation suppresses the outputs
+      // and effects below, never the notification of a committed state.
       for (const listener of [...this.stateListeners]) {
-        if (this.closed || context.controller.signal.aborted) break;
+        if (this.closed) break;
         this.callObserver(listener);
       }
       for (const output of next.outputs) {
