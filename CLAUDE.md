@@ -723,7 +723,7 @@ checkpoint. A failed checkpoint reports the first buffered action and reduces
 it, as a mismatched `receive` does, so later assertions see the state a Store
 reaches. `assertNoMoreActions()` was removed in 6.0.0.
 
-State mismatches include a `Diff:` section before the full expected/actual dump. It shows only values that differ by `==`; `Data` reports its first differing byte, a class field its stored properties, and a value whose own description is its readable form (`Duration`) that description. The renderer defaults to 12 lines and ends a cut diff with a line that says so, can be overridden with `TestStore(..., diffLineLimit: 24)`, and also reads `INNOFLOW_TESTSTORE_DIFF_LINE_LIMIT`.
+State mismatches include a `Diff:` section before the full expected/actual dump. It shows only values that differ by `==`; `Data` reports its first differing byte, a class field its stored properties (each pair of objects once; an object both states share is skipped), and a value whose own description is its readable form (`Duration`) that description. Like the full dumps, it prints state values, so keep secrets out of test state; `diffLineLimit: 0` drops the diff. The renderer defaults to 12 lines and ends a cut diff with a line that says so, can be overridden with `TestStore(..., diffLineLimit: 24)`, and also reads `INNOFLOW_TESTSTORE_DIFF_LINE_LIMIT`.
 
 For child reducer assertions, project the parent harness instead of building a second store:
 

@@ -36,7 +36,8 @@ func renderStateDiff(
   // Collect one line more than the limit to learn whether lines were cut.
   let probe = lineLimit < Int.max ? lineLimit + 1 : lineLimit
   let lines = diffLines(
-    expected: expected, actual: actual, path: "", remaining: probe, depth: 0)
+    expected: expected, actual: actual, path: "", remaining: probe, depth: 0,
+    walk: StateDiffWalk())
   guard !lines.isEmpty else { return nil }
   guard lines.count > lineLimit else { return lines.joined(separator: "\n") }
   let mark =
@@ -45,10 +46,21 @@ func renderStateDiff(
   return (lines.prefix(lineLimit) + [mark]).joined(separator: "\n")
 }
 
-private func diffLines(expected: Any, actual: Any, path: String, remaining: Int, depth: Int)
-  -> [String]
-{
+private func diffLines(
+  expected: Any, actual: Any, path: String, remaining: Int, depth: Int, walk: StateDiffWalk
+) -> [String] {
   guard remaining > 0 else { return [] }
+
+  // An object cannot differ from itself, and a pair of objects is compared
+  // once: a state that shares objects, or cycles through them, is walked once
+  // per distinct pair instead of once per path.
+  if type(of: expected) is AnyObject.Type, type(of: actual) is AnyObject.Type {
+    let pair = StateDiffWalk.ObjectPair(
+      expected: ObjectIdentifier(expected as AnyObject),
+      actual: ObjectIdentifier(actual as AnyObject))
+    if pair.expected == pair.actual { return [] }
+    guard walk.comparedObjectPairs.insert(pair).inserted else { return [] }
+  }
 
   // Values equal by their own `==` have no difference to show, even when their
   // reflection differs (a storage address, a cache).
@@ -61,7 +73,8 @@ private func diffLines(expected: Any, actual: Any, path: String, remaining: Int,
   }
 
   let lines = structuralDiffLines(
-    expected: expected, actual: actual, path: path, remaining: remaining, depth: depth)
+    expected: expected, actual: actual, path: path, remaining: remaining, depth: depth,
+    walk: walk)
   guard lines.isEmpty, equality == false else { return lines }
   // `==` says the values differ, but neither their structure nor their
   // descriptions show where: name the path rather than show nothing.
@@ -73,7 +86,7 @@ private func diffLines(expected: Any, actual: Any, path: String, remaining: Int,
 }
 
 private func structuralDiffLines(
-  expected: Any, actual: Any, path: String, remaining: Int, depth: Int
+  expected: Any, actual: Any, path: String, remaining: Int, depth: Int, walk: StateDiffWalk
 ) -> [String] {
   let expectedMirror = Mirror(reflecting: expected)
   let actualMirror = Mirror(reflecting: actual)
@@ -120,7 +133,8 @@ private func structuralDiffLines(
         actual: actualChildren[index].value,
         path: childPath,
         remaining: remaining - lines.count,
-        depth: depth + 1
+        depth: depth + 1,
+        walk: walk
       )
     }
     let bounded = Array(lines.prefix(remaining))
@@ -154,7 +168,7 @@ private func structuralDiffLines(
       } else {
         lines += diffLines(
           expected: expectedChildren[index].value, actual: actualChildren[index].value,
-          path: childPath, remaining: remaining - lines.count, depth: depth + 1)
+          path: childPath, remaining: remaining - lines.count, depth: depth + 1, walk: walk)
       }
     }
     return lines
@@ -167,7 +181,8 @@ private func structuralDiffLines(
       return []
     case (let lhs?, let rhs?):
       return diffLines(
-        expected: lhs.value, actual: rhs.value, path: path, remaining: remaining, depth: depth + 1)
+        expected: lhs.value, actual: rhs.value, path: path, remaining: remaining,
+        depth: depth + 1, walk: walk)
     default:
       return [formatDiff(path: path, expected: expectedDescription, actual: actualDescription)]
     }
@@ -194,7 +209,8 @@ private func structuralDiffLines(
         actual: actualChildren[index].value,
         path: childPath,
         remaining: remaining - lines.count,
-        depth: depth + 1
+        depth: depth + 1,
+        walk: walk
       )
     }
     let bounded = Array(lines.prefix(remaining))
@@ -218,6 +234,17 @@ private func structuralDiffLines(
     return expectedDescription == actualDescription
       ? [] : [formatDiff(path: path, expected: expectedDescription, actual: actualDescription)]
   }
+}
+
+/// The pairs of objects one diff compared, so that objects a state shares or
+/// cycles through are compared once.
+private final class StateDiffWalk {
+  struct ObjectPair: Hashable {
+    let expected: ObjectIdentifier
+    let actual: ObjectIdentifier
+  }
+
+  var comparedObjectPairs: Set<ObjectPair> = []
 }
 
 /// Whether two values are equal by their own `==`, or `nil` when they are not

@@ -666,7 +666,10 @@ extension TestStore {
   /// The trap applies to a call that begins after the removal. A row removed
   /// while a call reduces actions — by the action the call sends or receives,
   /// or by a buffered action a non-exhaustive `receive` skips — makes that
-  /// call's state assertion fail with a recorded issue instead.
+  /// call's state assertion fail with a recorded issue instead. The assertion
+  /// applies only to the row the call began with: a row that an action put
+  /// back with the same `id` during the call is a different row, and the
+  /// removal is still reported.
   public func scope<CollectionState, ChildAction>(
     collection: WritableKeyPath<R.State, CollectionState>,
     id: CollectionState.Element.ID,

@@ -37,12 +37,18 @@ a Swift package tag.
   action it skips removes the row it targets. The row was alive when the call
   began, so the call's state assertion fails with a recorded issue ("no longer
   present"), as a `send` whose action removes its own row already did; a call
-  that begins after the removal still traps.
+  that begins after the removal still traps. The assertion applies only to the
+  row the call began with, so the removal is reported even when an action puts
+  a row with the same id back before the assertion.
 - **Swift**: the state `Diff:` section points at the field that differs. Two
   unequal `Data` values printed only their storage addresses (`blob.pointer`),
   and equal ones in separate storage added that line too; `Data` now reports
   its first differing byte. A class field produced no Diff section at all; it
-  is now compared by its stored properties. `Duration` and other values whose
+  is now compared by its stored properties, once per pair of objects: an object
+  both states share is not walked, so shared or cyclic object graphs stay
+  cheap. Like the full dumps after it, the diff prints state values, now with
+  class fields and `Data` bytes: keep secrets out of test state, or pass
+  `diffLineLimit: 0` to drop the diff. `Duration` and other values whose
   stored properties are private encodings show their description. Values equal
   by `==` add no line, values that differ but print the same still get one,
   and a diff cut at the line limit ends with a line that says so.
@@ -52,7 +58,9 @@ a Swift package tag.
   a new map each time: about 45 µs per action for a 4-phase map and 2 ms for a
   64-phase map in a release build, against under 1 µs to apply an existing one.
   `PhaseMap` is now `Sendable`, so `static let phaseMap = ...` compiles in the
-  Swift 6 language mode, and the guides, samples and the skill consumer use it.
+  Swift 6 language mode, and the guides and samples use it. The skill consumer
+  keeps the computed `static var`: it builds against the published 6.0.2, whose
+  `PhaseMap` is not `Sendable`.
   The `PhaseMap` documentation, which sat on `PhaseMapViolation` and cited a
   test that does not exist, is moved to `PhaseMap` and states the cost.
 - **Swift**: reading `id` of a single-scope `ScopedStore` whose child state is

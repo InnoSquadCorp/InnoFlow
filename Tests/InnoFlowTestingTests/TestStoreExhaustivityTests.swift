@@ -248,6 +248,58 @@ struct TestStoreExhaustivityTests {
     await store.finish()
   }
 
+  @Test("non-exhaustive receive reports a removed row that the received action puts back")
+  func skippedRemovalReportedWhenReceivedActionPutsRowBack() async {
+    let store = TestStore(reducer: ExhaustivitySkippedRemovalFeature())
+    store.exhaustivity = .off
+    let row = store.scope(
+      collection: \ExhaustivitySkippedRemovalFeature.State.rows,
+      id: 1,
+      action: ExhaustivitySkippedRemovalFeature.Action.rowActionPath
+    )
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.startRestoring)
+    // The skipped `.delete(1)` removes the row the call began with, and the
+    // received `.restore` adds a new row with its id. The assertion holds for
+    // the new row, but that is not the row the call asserts on.
+    await row.receive(.restore) {
+      $0.done = true
+    }
+
+    #expect(store.state.rows.map(\.id) == [2, 1])
+    #expect(failures.count == 1)
+    #expect(failures.first?.contains("no longer present") == true)
+    #expect(failures.first?.contains("put back with the same identity") == true)
+    await store.finish()
+  }
+
+  @Test("non-exhaustive receive reports a row that skipped actions removed and put back")
+  func skippedRemovalReportedWhenSkippedActionsPutRowBack() async {
+    let store = TestStore(reducer: ExhaustivitySkippedRemovalFeature())
+    store.exhaustivity = .off
+    let row = store.scope(
+      collection: \ExhaustivitySkippedRemovalFeature.State.rows,
+      id: 1,
+      action: ExhaustivitySkippedRemovalFeature.Action.rowActionPath
+    )
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.startReadding)
+    // The receive skips `.delete(1)` and `.add(1)`: the row is missing
+    // between them, so the row `.finished` reaches is a new one.
+    await row.receive(.finished) {
+      $0.done = true
+    }
+
+    #expect(store.state.rows.map(\.id) == [2, 1])
+    #expect(failures.count == 1)
+    #expect(failures.first?.contains("no longer present") == true)
+    await store.finish()
+  }
+
   @Test("exhaustive send reports and reduces every pending effect action")
   func exhaustiveSendReportsAndReducesPendingActions() async {
     let store = TestStore(reducer: ExhaustivityActionFeature())
@@ -651,11 +703,15 @@ private struct ExhaustivitySkippedRemovalFeature: Reducer {
 
   enum RowAction: Equatable, Sendable {
     case finished
+    case restore
   }
 
   enum Action: Equatable, Sendable {
     case start
+    case startRestoring
+    case startReadding
     case delete(Int)
+    case add(Int)
     case row(id: Int, action: RowAction)
 
     static let rowActionPath = CollectionActionPath<Self, Int, RowAction>(
@@ -671,12 +727,28 @@ private struct ExhaustivitySkippedRemovalFeature: Reducer {
     switch action {
     case .start:
       return .concatenate(.send(.delete(1)), .send(.row(id: 1, action: .finished)))
+    case .startRestoring:
+      return .concatenate(.send(.delete(1)), .send(.row(id: 1, action: .restore)))
+    case .startReadding:
+      return .concatenate(
+        .send(.delete(1)), .send(.add(1)), .send(.row(id: 1, action: .finished)))
     case .delete(let id):
       state.rows.removeAll { $0.id == id }
+      return .none
+    case .add(let id):
+      state.rows.append(Row(id: id))
       return .none
     case .row(let id, .finished):
       if let index = state.rows.firstIndex(where: { $0.id == id }) {
         state.rows[index].done = true
+      }
+      return .none
+    case .row(let id, .restore):
+      // Puts a finished row with this id back when it is missing.
+      if let index = state.rows.firstIndex(where: { $0.id == id }) {
+        state.rows[index].done = true
+      } else {
+        state.rows.append(Row(id: id, done: true))
       }
       return .none
     }

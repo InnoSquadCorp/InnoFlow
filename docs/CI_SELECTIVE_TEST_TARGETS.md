@@ -14,13 +14,13 @@ Debug/Release 및 Xcode runtime 호환성은 실제 테스트와 고정 toolchai
 | 실행 target | Swift 6.4 선언 수 | 범위 |
 |---|---:|---|
 | InnoFlowCoreTests | 281 | Core 런타임, phase, observation, collection |
-| InnoFlowTestingTests | 557 | TestStore, clock, ledger, consistency |
+| InnoFlowTestingTests | 563 | TestStore, clock, ledger, consistency |
 | InnoFlowSwiftUITests | 11 | 독립 binding과 presentation |
 | InnoFlowSwiftUIIntegrationTests | 218 | authoring·SwiftUI·Testing 통합, preview, scope, animation |
 | InnoFlowInspectorTests | 3 | Inspector graph |
 | InnoFlowTests | 185 | authoring, 외부 compile 계약, script 계약, finish, baseline |
 | InnoFlowMacrosTests | 146 | 기존 macro expansion 계약 |
-| 합계 | 1401 | Swift 6.3에서는 compiler 조건에 따라 1398 |
+| 합계 | 1407 | Swift 6.3에서는 compiler 조건에 따라 1404 |
 
 이 표는 Swift Testing 선언 수다. 기존 XCTest reporting 계약 2개도
 InnoFlowTestingTests에 보존하며 전체 및 Testing 선택 실행에서 함께 실행한다.
@@ -41,8 +41,8 @@ support target은 `InnoFlowCoreTestSupport`, `InnoFlowAuthoringTestSupport`,
 | 변경 제품 | 실행 target | 선언 수 |
 |---|---|---:|
 | InnoFlowInspector | InnoFlowInspectorTests | 3 |
-| InnoFlowSwiftUI | InnoFlowSwiftUITests, InnoFlowSwiftUIIntegrationTests, InnoFlowTests | 411 |
-| InnoFlowTesting | InnoFlowTestingTests, InnoFlowSwiftUIIntegrationTests, InnoFlowTests | 945 |
+| InnoFlowSwiftUI | InnoFlowSwiftUITests, InnoFlowSwiftUIIntegrationTests, InnoFlowTests | 414 |
+| InnoFlowTesting | InnoFlowTestingTests, InnoFlowSwiftUIIntegrationTests, InnoFlowTests | 966 |
 
 Core, facade, Macros, fixture, tests, manifest, resources, 문서 또는 여러 제품이 섞인
 변경은 전체 테스트로 돌아간다. main, release-validation, merge queue, manual 실행도

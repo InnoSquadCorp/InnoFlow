@@ -17,6 +17,50 @@ private final class Box: Equatable {
   static func == (lhs: Box, rhs: Box) -> Bool { lhs.value == rhs.value }
 }
 
+/// A node of an object graph that counts how often the diff reflects it. Its
+/// debug description is fixed, so only the diff's walk reflects it.
+private final class GraphNode: CustomReflectable, CustomDebugStringConvertible {
+  final class Counter { var reflections = 0 }
+
+  let next: GraphNode?
+  let other: GraphNode?
+  var value: Int
+  let counter: Counter
+
+  init(next: GraphNode?, other: GraphNode?, value: Int, counter: Counter) {
+    self.next = next
+    self.other = other
+    self.value = value
+    self.counter = counter
+  }
+
+  var customMirror: Mirror {
+    counter.reflections += 1
+    return Mirror(
+      self, children: ["next": next as Any, "other": other as Any, "value": value],
+      displayStyle: .class)
+  }
+
+  var debugDescription: String { "GraphNode" }
+
+  /// A chain of `depth` nodes in which both references of a node lead to the
+  /// same next node, so the number of paths doubles with every node.
+  static func diamondChain(depth: Int, leafValue: Int, counter: Counter) -> GraphNode {
+    var node = GraphNode(next: nil, other: nil, value: leafValue, counter: counter)
+    for _ in 0..<depth {
+      node = GraphNode(next: node, other: node, value: 0, counter: counter)
+    }
+    return node
+  }
+}
+
+/// A node whose reference can point back at itself.
+private final class CycleNode {
+  var next: CycleNode?
+  let value: Int
+  init(value: Int) { self.value = value }
+}
+
 private class BaseRecord {
   let base: Int
   init(base: Int) { self.base = base }
@@ -111,6 +155,69 @@ struct TestStoreStateDiffTests {
         actual: OpaqueState(value: Opaque(hidden: 2))))
     #expect(
       diff == "value: expected opaque, actual opaque (the values differ but render identically)")
+  }
+
+  @Test("an object both states share is not walked")
+  func sharedObjectIsSkipped() throws {
+    struct GraphState {
+      var graph: GraphNode
+      var count: Int
+    }
+    let counter = GraphNode.Counter()
+    let shared = GraphNode.diamondChain(depth: 16, leafValue: 1, counter: counter)
+    let diff = try #require(
+      renderStateDiff(
+        expected: GraphState(graph: shared, count: 1), actual: GraphState(graph: shared, count: 2)))
+    #expect(diff == "count: expected 1, actual 2")
+    #expect(counter.reflections == 0)
+  }
+
+  @Test("equal graphs of separate objects are walked once per pair of objects")
+  func equalGraphsAreWalkedOncePerPair() throws {
+    struct GraphState {
+      var graph: GraphNode
+      var count: Int
+    }
+    let depth = 16
+    let counter = GraphNode.Counter()
+    let expected = GraphNode.diamondChain(depth: depth, leafValue: 1, counter: counter)
+    let actual = GraphNode.diamondChain(depth: depth, leafValue: 1, counter: counter)
+    let diff = try #require(
+      renderStateDiff(
+        expected: GraphState(graph: expected, count: 1),
+        actual: GraphState(graph: actual, count: 2)))
+    #expect(diff == "count: expected 1, actual 2")
+    // Walking every path would reflect each side 2^17 times.
+    #expect(counter.reflections <= 4 * (depth + 1))
+  }
+
+  @Test("a difference that many paths reach is reported once")
+  func sharedDifferenceIsReportedOnce() throws {
+    struct GraphState { var graph: GraphNode }
+    let counter = GraphNode.Counter()
+    let expected = GraphNode.diamondChain(depth: 16, leafValue: 1, counter: counter)
+    let actual = GraphNode.diamondChain(depth: 16, leafValue: 2, counter: counter)
+    let lines = try #require(
+      renderStateDiff(expected: GraphState(graph: expected), actual: GraphState(graph: actual))
+    ).split(separator: "\n").map(String.init)
+    #expect(lines.count == 1)
+    #expect(lines.first?.hasSuffix("next.value: expected 1, actual 2") == true)
+  }
+
+  @Test("a reference cycle ends the walk")
+  func referenceCycleIsWalkedOnce() throws {
+    struct CycleState { var head: CycleNode }
+    let expected = CycleNode(value: 1)
+    let actual = CycleNode(value: 2)
+    expected.next = expected
+    actual.next = actual
+    defer {
+      expected.next = nil
+      actual.next = nil
+    }
+    let diff = try #require(
+      renderStateDiff(expected: CycleState(head: expected), actual: CycleState(head: actual)))
+    #expect(diff == "head.value: expected 1, actual 2")
   }
 
   @Test("a cut diff ends with a line that says so")
