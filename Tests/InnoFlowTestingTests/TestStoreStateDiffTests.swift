@@ -74,13 +74,16 @@ struct TestStoreStateDiffTests {
     var actual = DiffState(blob: Data(Array(repeating: 7, count: 100)))
     expected.count = 1
     actual.count = 2
-    #expect(try #require(renderStateDiff(expected: expected, actual: actual)) == "count: expected 1, actual 2")
+    #expect(
+      try #require(renderStateDiff(expected: expected, actual: actual))
+        == "count: expected 1, actual 2")
   }
 
   @Test("a class field is compared by its stored properties, inherited ones included")
   func classFieldReportsProperties() throws {
     #expect(
-      try #require(renderStateDiff(expected: DiffState(box: Box(3)), actual: DiffState(box: Box(2))))
+      try #require(
+        renderStateDiff(expected: DiffState(box: Box(3)), actual: DiffState(box: Box(2))))
         == "box.value: expected 3, actual 2")
 
     struct RecordState: Equatable { var record: DerivedRecord }
@@ -104,8 +107,10 @@ struct TestStoreStateDiffTests {
     struct OpaqueState: Equatable { var value: Opaque }
     let diff = try #require(
       renderStateDiff(
-        expected: OpaqueState(value: Opaque(hidden: 1)), actual: OpaqueState(value: Opaque(hidden: 2))))
-    #expect(diff == "value: expected opaque, actual opaque (the values differ but render identically)")
+        expected: OpaqueState(value: Opaque(hidden: 1)),
+        actual: OpaqueState(value: Opaque(hidden: 2))))
+    #expect(
+      diff == "value: expected opaque, actual opaque (the values differ but render identically)")
   }
 
   @Test("a cut diff ends with a line that says so")

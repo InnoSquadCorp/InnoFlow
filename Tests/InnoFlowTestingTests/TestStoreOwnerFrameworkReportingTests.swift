@@ -252,7 +252,8 @@ struct TestStoreOwnerFrameworkReportingTests {
   }
 
   @MainActor
-  @Test("A scenario's decorated reporter reports through the recorded owner and is removed afterwards")
+  @Test(
+    "A scenario's decorated reporter reports through the recorded owner and is removed afterwards")
   func scenarioDecorationKeepsTheOwnerBinding() async {
     let store = TestStore(reducer: OwnerFeature(), initialState: .init())
     let log = ReportLog()

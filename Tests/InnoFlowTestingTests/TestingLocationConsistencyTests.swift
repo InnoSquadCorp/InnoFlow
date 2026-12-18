@@ -226,8 +226,9 @@ struct TestingLocationConsistencyTests {
     #expect(limited?.count == 2)
     #expect(limited?.first?.contains("items[0].title") == true)
     #expect(limited?.last?.hasPrefix("… more differences not shown (limit 1;") == true)
-    #expect(renderStateDiff(expected: hiddenBefore, actual: hiddenAfter, lineLimit: 2)?
-      .contains("more differences") == false)
+    #expect(
+      renderStateDiff(expected: hiddenBefore, actual: hiddenAfter, lineLimit: 2)?
+        .contains("more differences") == false)
     #expect(renderStateDiff(expected: hiddenBefore, actual: hiddenAfter, lineLimit: 0) == nil)
   }
 

@@ -114,15 +114,15 @@
     "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift": "7c6872c6517307890af396ef99ac4415db239c66c8c205f80b45bdd9662d3472",
     "Tests/InnoFlowTestingTests/TestStoreInvariantTests.swift": "4bddc01f51664ae447d232ccc3553988f184a9b5deef8f904668e1b33d772702",
     "Tests/InnoFlowTestingTests/TestStoreOutputMatchingTests.swift": "3f1d10a53f3a11afbee7b2eee8e353e7b739fdab7d7ffb0e823cd85bf05c757a",
-    "Tests/InnoFlowTestingTests/TestStoreOwnerFrameworkReportingTests.swift": "31e33b3f739229137b37c66e16dc5fb57886449c814655db64c43d3ae17e4721",
+    "Tests/InnoFlowTestingTests/TestStoreOwnerFrameworkReportingTests.swift": "0623505e90573578a0c4f6ac14184a403ae51a18510404fe3b15a1c825cb5ae6",
     "Tests/InnoFlowTestingTests/TestStorePhaseTransitionTests.swift": "d2cf97d67c2ffb93a6e8d7fdadfbe5c76631c9f58070159ffa9ea3ed026ad3b5",
     "Tests/InnoFlowTestingTests/TestStoreReceiveTests.swift": "f86b4b0a0769d9ec468813f91a06cc5432a6a5379fac5ad9035fb0699cc84eec",
     "Tests/InnoFlowTestingTests/TestStoreReductionTurnCancellationTests.swift": "d8fc7f9a8961beae99e64603b5e02cd73cddeeddf4ddea23edc2b9789c24d0e4",
-    "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift": "cb0b96363394d4ae0089904ea7543728792cd09e3a10977821c58b19ee147689",
+    "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift": "31b79e4c63c6c0d8df001802f8b93e448daf8c25947f3059db883346133c0c25",
     "Tests/InnoFlowTestingTests/TestStoreTerminalVerificationTests.swift": "4926a48338f468b90835c4dd47fa4afa0fea67cb70c349a8fd640ab215c0566e",
     "Tests/InnoFlowTestingTests/TestStoreThrottleWindowTests.swift": "797ecdfa8dd537b42a7f1b2a34033041a4016c6ae52893d1bac468a2860c4f7d",
     "Tests/InnoFlowTestingTests/TestWaitScaleTests.swift": "3eef94677a232f49a8aac699703ffc3fb41b542a314a49810448b263111f0606",
-    "Tests/InnoFlowTestingTests/TestingLocationConsistencyTests.swift": "6d52a1b6b0bec61af11f88f518740d7389b89fb13bd4e90f0cc86eefa5ddfb2e",
+    "Tests/InnoFlowTestingTests/TestingLocationConsistencyTests.swift": "8760f81826f4f6e588622ad45af1060938017cce12759b48f2a16c0a76630a97",
     "Tests/InnoFlowTests/CapturedProcessTests.swift": "f409704038d014a67162e071c43ca0c87abcd6bcf97e52b3da3b0bd5c68626fb",
     "Tests/InnoFlowTests/CollectionScopeCacheTests.swift": "e0f0ea66edde0a710f4705a63633a46bb1fefc9be3cd4ed1299a2c88f60a33a3",
     "Tests/InnoFlowTests/CompileContractTests.swift": "7236f09031cb641a655b2c69be4e8943c1e4a1b6e20cdfc198d0a60c4e789c0e",
@@ -10317,7 +10317,7 @@
       "target": "InnoFlowTestingTests"
     },
     {
-      "attribute": "@Test(\"A scenario's decorated reporter reports through the recorded owner and is removed afterwards\")",
+      "attribute": "@Test(\n    \"A scenario's decorated reporter reports through the recorded owner and is removed afterwards\")",
       "conditionalContexts": [],
       "displayName": "A scenario's decorated reporter reports through the recorded owner and is removed afterwards",
       "file": "Tests/InnoFlowTestingTests/TestStoreOwnerFrameworkReportingTests.swift",
@@ -10763,7 +10763,7 @@
       "displayName": "a class field is compared by its stored properties, inherited ones included",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/classFieldReportsProperties()",
-      "line": 80,
+      "line": 82,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10781,7 +10781,7 @@
       "displayName": "Duration is compared by its description, not its encoded fields",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/durationReportsDescription()",
-      "line": 94,
+      "line": 97,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10799,7 +10799,7 @@
       "displayName": "values that differ but print the same still get a line",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/identicalRenderingStillReported()",
-      "line": 102,
+      "line": 105,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10808,7 +10808,7 @@
       "displayName": "a cut diff ends with a line that says so",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/truncationIsMarked()",
-      "line": 111,
+      "line": 116,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11024,7 +11024,7 @@
       "displayName": "different enum cases with equal payloads still produce a structural diff",
       "file": "Tests/InnoFlowTestingTests/TestingLocationConsistencyTests.swift",
       "identifier": "TestingLocationConsistencyTests/enumCaseDiff()",
-      "line": 234,
+      "line": 235,
       "target": "InnoFlowTestingTests"
     },
     {
