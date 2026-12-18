@@ -937,7 +937,7 @@ consuming actions delivered afterward. For an optional case-path payload, the
 return value is intentionally nested (`Payload??`) so a matched `nil` remains
 distinct from mismatch, timeout, or cancellation.
 
-State mismatch diagnostics now include a `Diff:` section before full expected/actual dumps. The renderer shows 12 lines by default, can be overridden per harness with `TestStore(..., diffLineLimit: 24)`, and also respects `INNOFLOW_TESTSTORE_DIFF_LINE_LIMIT`.
+State mismatch diagnostics now include a `Diff:` section before full expected/actual dumps. It lists only values that differ by `==`: `Data` reports its first differing byte, a class field its stored properties, and `Duration` its description. The renderer shows 12 lines by default, ends a cut diff with a line that says so, can be overridden per harness with `TestStore(..., diffLineLimit: 24)`, and also respects `INNOFLOW_TESTSTORE_DIFF_LINE_LIMIT`.
 
 For deeply composed reducers, project the parent `TestStore` instead of creating an independent child harness:
 

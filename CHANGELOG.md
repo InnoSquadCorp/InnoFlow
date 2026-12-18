@@ -38,6 +38,14 @@ a Swift package tag.
   began, so the call's state assertion fails with a recorded issue ("no longer
   present"), as a `send` whose action removes its own row already did; a call
   that begins after the removal still traps.
+- **Swift**: the state `Diff:` section points at the field that differs. Two
+  unequal `Data` values printed only their storage addresses (`blob.pointer`),
+  and equal ones in separate storage added that line too; `Data` now reports
+  its first differing byte. A class field produced no Diff section at all; it
+  is now compared by its stored properties. `Duration` and other values whose
+  stored properties are private encodings show their description. Values equal
+  by `==` add no line, values that differ but print the same still get one,
+  and a diff cut at the line limit ends with a line that says so.
 - Validate Kotlin store capacity before attaching its owned Job, so rejected
   construction leaves the parent and existing siblings unchanged.
 - Preserve generic owner/inner type arguments in KSP factories, including

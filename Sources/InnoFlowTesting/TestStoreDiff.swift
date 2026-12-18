@@ -33,10 +33,16 @@ func renderStateDiff(
   lineLimit: Int = defaultStateDiffLineLimit
 ) -> String? {
   guard lineLimit > 0 else { return nil }
+  // Collect one line more than the limit to learn whether lines were cut.
+  let probe = lineLimit < Int.max ? lineLimit + 1 : lineLimit
   let lines = diffLines(
-    expected: expected, actual: actual, path: "", remaining: lineLimit, depth: 0)
+    expected: expected, actual: actual, path: "", remaining: probe, depth: 0)
   guard !lines.isEmpty else { return nil }
-  return lines.joined(separator: "\n")
+  guard lines.count > lineLimit else { return lines.joined(separator: "\n") }
+  let mark =
+    "… more differences not shown (limit \(lineLimit); raise it with "
+    + "TestStore(diffLineLimit:) or \(testStoreDiffLineLimitEnvironmentKey))"
+  return (lines.prefix(lineLimit) + [mark]).joined(separator: "\n")
 }
 
 private func diffLines(expected: Any, actual: Any, path: String, remaining: Int, depth: Int)
@@ -44,6 +50,31 @@ private func diffLines(expected: Any, actual: Any, path: String, remaining: Int,
 {
   guard remaining > 0 else { return [] }
 
+  // Values equal by their own `==` have no difference to show, even when their
+  // reflection differs (a storage address, a cache).
+  let equality = equalityIfEquatable(expected, actual)
+  if equality == true { return [] }
+
+  // `Data` reflects its storage address, not its bytes.
+  if let expectedData = expected as? Data, let actualData = actual as? Data {
+    return [formatDataDiff(path: path, expected: expectedData, actual: actualData)]
+  }
+
+  let lines = structuralDiffLines(
+    expected: expected, actual: actual, path: path, remaining: remaining, depth: depth)
+  guard lines.isEmpty, equality == false else { return lines }
+  // `==` says the values differ, but neither their structure nor their
+  // descriptions show where: name the path rather than show nothing.
+  return [
+    formatDiff(
+      path: path, expected: String(reflecting: expected), actual: String(reflecting: actual))
+      + " (the values differ but render identically)"
+  ]
+}
+
+private func structuralDiffLines(
+  expected: Any, actual: Any, path: String, remaining: Int, depth: Int
+) -> [String] {
   let expectedMirror = Mirror(reflecting: expected)
   let actualMirror = Mirror(reflecting: actual)
 
@@ -66,12 +97,14 @@ private func diffLines(expected: Any, actual: Any, path: String, remaining: Int,
   }
 
   switch expectedMirror.displayStyle {
-  case .struct, .tuple:
-    let expectedChildren = Array(expectedMirror.children)
-    let actualChildren = Array(actualMirror.children)
+  case .struct, .tuple, .class:
+    let expectedChildren = reflectedChildren(expectedMirror)
+    let actualChildren = reflectedChildren(actualMirror)
     guard expectedChildren.count == actualChildren.count,
       expectedChildren.map(\.label) == actualChildren.map(\.label),
-      !expectedChildren.isEmpty
+      !expectedChildren.isEmpty,
+      !(expectedDescription != actualDescription
+        && describesPrivateStorage(expected, children: expectedChildren))
     else {
       return expectedDescription == actualDescription
         ? [] : [formatDiff(path: path, expected: expectedDescription, actual: actualDescription)]
@@ -185,6 +218,62 @@ private func diffLines(expected: Any, actual: Any, path: String, remaining: Int,
     return expectedDescription == actualDescription
       ? [] : [formatDiff(path: path, expected: expectedDescription, actual: actualDescription)]
   }
+}
+
+/// Whether two values are equal by their own `==`, or `nil` when they are not
+/// `Equatable` values of the same type.
+private func equalityIfEquatable(_ expected: Any, _ actual: Any) -> Bool? {
+  guard let expected = expected as? any Equatable else { return nil }
+  return expected.isEqual(toAny: actual)
+}
+
+extension Equatable {
+  fileprivate func isEqual(toAny other: Any) -> Bool? {
+    guard let other = other as? Self else { return nil }
+    return self == other
+  }
+}
+
+/// The stored properties of a value, a class's inherited ones first.
+private func reflectedChildren(_ mirror: Mirror) -> [Mirror.Child] {
+  var children: [Mirror.Child] = []
+  if let superclassMirror = mirror.superclassMirror {
+    children += reflectedChildren(superclassMirror)
+  }
+  children += mirror.children
+  return children
+}
+
+/// A value that describes itself and keeps every stored property private
+/// (`Duration`, `Decimal`): its description is the readable value, and its
+/// stored properties are an encoding of it.
+private func describesPrivateStorage(_ value: Any, children: [Mirror.Child]) -> Bool {
+  guard value is any CustomStringConvertible || value is any CustomDebugStringConvertible else {
+    return false
+  }
+  return children.allSatisfy { $0.label?.hasPrefix("_") == true }
+}
+
+private func formatDataDiff(path: String, expected: Data, actual: Data) -> String {
+  let expectedBytes = Array(expected)
+  let actualBytes = Array(actual)
+  let shared = min(expectedBytes.count, actualBytes.count)
+  let detail: String
+  if let offset = (0..<shared).first(where: { expectedBytes[$0] != actualBytes[$0] }) {
+    detail =
+      "first difference at offset \(offset): expected 0x\(hexByte(expectedBytes[offset])), "
+      + "actual 0x\(hexByte(actualBytes[offset]))"
+  } else {
+    detail = "the first \(shared) bytes are equal"
+  }
+  return formatDiff(
+    path: path, expected: "\(expectedBytes.count) bytes", actual: "\(actualBytes.count) bytes")
+    + " (\(detail))"
+}
+
+private func hexByte(_ byte: UInt8) -> String {
+  let digits = String(byte, radix: 16)
+  return digits.count == 1 ? "0" + digits : digits
 }
 
 private func formatDiff(path: String, expected: String, actual: String) -> String {
