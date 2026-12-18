@@ -358,8 +358,9 @@ expose the same tiered read contract:
   releasing the final external handle therefore needs no later scope pass.
 - Programming errors that are **not** lifecycle races still trap — in
   particular, constructing a `ScopedStore` whose state resolver returns `nil`
-  at init time, and reading `ScopedStore.id` when the stable identifier type
-  does not match the child state's `Identifiable.ID`. `ScopedStore` and its
+  at init time, and reading `ScopedStore.id` of a collection row whose stable
+  identifier type does not match the child state's `Identifiable.ID`. A single
+  scope has no stable identifier and reports its child state's current `id`. `ScopedStore` and its
   `Identifiable` conformance are MainActor-isolated; read collection projection
   IDs on that actor rather than moving their type-erased storage across
   executors.

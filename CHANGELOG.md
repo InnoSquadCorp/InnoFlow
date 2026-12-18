@@ -55,6 +55,10 @@ a Swift package tag.
   Swift 6 language mode, and the guides, samples and the skill consumer use it.
   The `PhaseMap` documentation, which sat on `PhaseMapViolation` and cited a
   test that does not exist, is moved to `PhaseMap` and states the cost.
+- **Swift**: reading `id` of a single-scope `ScopedStore` whose child state is
+  `Identifiable` (for example one presented with `.sheet(item:)`) trapped,
+  because only collection rows store an ID. It now returns the child state's
+  current `id`; a collection row scoped with an ID of another type still traps.
 - Validate Kotlin store capacity before attaching its owned Job, so rejected
   construction leaves the parent and existing siblings unchanged.
 - Preserve generic owner/inner type arguments in KSP factories, including
