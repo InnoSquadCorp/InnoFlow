@@ -66,6 +66,9 @@ Run `scripts/check-doc-links.py` for local file/heading links,
 `scripts/check-doc-parity.sh` for seven-language structure, code, navigation and
 critical identifiers, `scripts/check-doc-swift-syntax.rb` for syntax, and
 `scripts/check-doc-copyable-examples.rb` for compilation and named tests.
+CI runs the link and parity checks for every pull request in the
+`CI and public operations policy` job, including a prose-only one that skips
+Principle Gates.
 External URL reachability, native translation quality and device UI behavior
 need separate checks. The skill uses an exact remote 6.0.2 fixture, while the
 sample and documentation harness use the current local checkout.

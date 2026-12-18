@@ -49,6 +49,11 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
 
 ### Changed
 
+- CI runs the documentation link check and the seven-language parity check
+  for every pull request, in the always-run policy job. A pull request that
+  changed only prose skipped Principle Gates, the only job that ran them, so a
+  dead relative link or a parity contract change was evaluated green and broke
+  main's Principle Gates after the merge.
 - A separate Multiplatform CI workflow gates Kotlin ABI and Maven artifacts,
   Android lint/APK assembly, npm package/type manifests, and platform-specific
   consumer builds alongside the existing Swift workflow.
