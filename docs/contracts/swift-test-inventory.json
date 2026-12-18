@@ -68,8 +68,9 @@
     "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift": "50fbabcb0b87c106132b9cdec2a0b0271ee9691e50806bc575b4c285c54372da",
     "Tests/InnoFlowMacrosTests/StrictPhaseTotalityMacroTests.swift": "bcff11bda89ff43af4a4c75ffb9054fafe3e2b152b23d5bf2997777977614713",
     "Tests/InnoFlowSwiftUIIntegrationTests/EffectTaskTests.swift": "cc8c1de7c9bd46ff6718fa8daee9aa32de6004d00e226dedb6a3c8fc8c252bd2",
+    "Tests/InnoFlowSwiftUIIntegrationTests/ScopedStoreIdentityTests.swift": "d6baf3d689d22915fe37080b31020c7a3d8d3dfc69b457d84f17f69889198c20",
     "Tests/InnoFlowSwiftUIIntegrationTests/StoreInstrumentationTests.swift": "a293918e9ae7ea0f964dc1b016368d00c226aeae9f1c4dd764c9fd14f339dfc6",
-    "Tests/InnoFlowSwiftUIIntegrationTests/StoreScopeSelectionTests.swift": "cd78678321ae3b678a29a1b45204220b37bb6e077270d33c7655606866a15531",
+    "Tests/InnoFlowSwiftUIIntegrationTests/StoreScopeSelectionTests.swift": "03e090345057b5eb0638755bf767ddbbb2f31a5ef0c09ddb001046d2812084eb",
     "Tests/InnoFlowSwiftUIIntegrationTests/StoreSwiftUIPreviewTests.swift": "0f2f2e756e71c296ceb08b02aa541a6a8605a0f6f224805476a979f1e626d3ee",
     "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift": "b35569e6bee5f11aa2fbe2766c9c67385eed96dd52b335ba29eccde241ea7951",
     "Tests/InnoFlowSwiftUITestSupport/SwiftUIFixtures.swift": "522184701af6e22c482716ba8bfc90c841496952902af7781227b353cb8494bb",
@@ -110,17 +111,18 @@
     "Tests/InnoFlowTestingTests/TestStoreDeliveryOrderTests.swift": "1c53b1e74d91e4f6c3a5859f795265b3c16f290e0b5c5516289858036206b264",
     "Tests/InnoFlowTestingTests/TestStoreDispatchConsistencyTests.swift": "52c22a6c723ae014c46e4841c79c41cb9c240b31259ff6450a5914d3c14a2fb4",
     "Tests/InnoFlowTestingTests/TestStoreEffectAlgebraTests.swift": "e3261cad028774016850e2a9d9e7f3695bee28751ed8bc160db17e9a262223bd",
-    "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift": "46528f432ca79ca1312029800cb982038047bbfabfb9933fb9e696705bd29b42",
+    "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift": "7c6872c6517307890af396ef99ac4415db239c66c8c205f80b45bdd9662d3472",
     "Tests/InnoFlowTestingTests/TestStoreInvariantTests.swift": "4bddc01f51664ae447d232ccc3553988f184a9b5deef8f904668e1b33d772702",
     "Tests/InnoFlowTestingTests/TestStoreOutputMatchingTests.swift": "3f1d10a53f3a11afbee7b2eee8e353e7b739fdab7d7ffb0e823cd85bf05c757a",
-    "Tests/InnoFlowTestingTests/TestStoreOwnerFrameworkReportingTests.swift": "5bb16c055a57e8765b88098ddc8552aadccb855d695ae8249e463ca4c44ad47e",
+    "Tests/InnoFlowTestingTests/TestStoreOwnerFrameworkReportingTests.swift": "31e33b3f739229137b37c66e16dc5fb57886449c814655db64c43d3ae17e4721",
     "Tests/InnoFlowTestingTests/TestStorePhaseTransitionTests.swift": "d2cf97d67c2ffb93a6e8d7fdadfbe5c76631c9f58070159ffa9ea3ed026ad3b5",
     "Tests/InnoFlowTestingTests/TestStoreReceiveTests.swift": "f86b4b0a0769d9ec468813f91a06cc5432a6a5379fac5ad9035fb0699cc84eec",
     "Tests/InnoFlowTestingTests/TestStoreReductionTurnCancellationTests.swift": "d8fc7f9a8961beae99e64603b5e02cd73cddeeddf4ddea23edc2b9789c24d0e4",
+    "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift": "cb0b96363394d4ae0089904ea7543728792cd09e3a10977821c58b19ee147689",
     "Tests/InnoFlowTestingTests/TestStoreTerminalVerificationTests.swift": "4926a48338f468b90835c4dd47fa4afa0fea67cb70c349a8fd640ab215c0566e",
     "Tests/InnoFlowTestingTests/TestStoreThrottleWindowTests.swift": "797ecdfa8dd537b42a7f1b2a34033041a4016c6ae52893d1bac468a2860c4f7d",
     "Tests/InnoFlowTestingTests/TestWaitScaleTests.swift": "3eef94677a232f49a8aac699703ffc3fb41b542a314a49810448b263111f0606",
-    "Tests/InnoFlowTestingTests/TestingLocationConsistencyTests.swift": "c1e567af5968687209c6cab1157fe9d7ca114a87935945244cd134a1e2866fee",
+    "Tests/InnoFlowTestingTests/TestingLocationConsistencyTests.swift": "6d52a1b6b0bec61af11f88f518740d7389b89fb13bd4e90f0cc86eefa5ddfb2e",
     "Tests/InnoFlowTests/CapturedProcessTests.swift": "f409704038d014a67162e071c43ca0c87abcd6bcf97e52b3da3b0bd5c68626fb",
     "Tests/InnoFlowTests/CollectionScopeCacheTests.swift": "e0f0ea66edde0a710f4705a63633a46bb1fefc9be3cd4ed1299a2c88f60a33a3",
     "Tests/InnoFlowTests/CompileContractTests.swift": "7236f09031cb641a655b2c69be4e8943c1e4a1b6e20cdfc198d0a60c4e789c0e",
@@ -136,6 +138,7 @@
     "Tests/InnoFlowTests/MacroMigrationConsistencyTests.swift": "ed0fa430b7516c5461943bae5245201fdd8923c0316b3bf303998ca847d3d339",
     "Tests/InnoFlowTests/OutputCasePathTests.swift": "dafb8c5ed4fd694d20cf712f9663f1ec13761d9338d0b4c107e7b107b9b44cf6",
     "Tests/InnoFlowTests/OutputPromotionTests.swift": "9bdf4b38af8ac92af28ae34b421237d6f699af54154462bf72ddf3872ac27c62",
+    "Tests/InnoFlowTests/PhaseMapConstructionTests.swift": "962606066a524c950bee80775ce1b07e97e441575bfd34aa9cc168d5544d86d0",
     "Tests/InnoFlowTests/ReducerCompositionPerfComparisonScriptTests.swift": "a902fd81edaf194a20b96f71f136f11dcaba572544f6fedbbda3bb1809cc5fbf",
     "Tests/InnoFlowTests/ReducerOutputTests.swift": "5f8c1e3868b71f195c96abf1b5a60f8ca909e24f5177083ebfe6fccda7fe09b1",
     "Tests/InnoFlowTests/SingleScopeCacheTests.swift": "a27e969a6c53f6c04c695f4b62b655f29d9db0585036d38eaf00f5cd401e2426",
@@ -4263,6 +4266,15 @@
       "file": "Tests/InnoFlowSwiftUIIntegrationTests/EffectTaskTests.swift",
       "identifier": "EffectTaskTests/staticEffectIDStringLiteral()",
       "line": 22,
+      "target": "InnoFlowSwiftUIIntegrationTests"
+    },
+    {
+      "attribute": "@Test(\"A single scope of an Identifiable child reports the child's current id\")",
+      "conditionalContexts": [],
+      "displayName": "A single scope of an Identifiable child reports the child's current id",
+      "file": "Tests/InnoFlowSwiftUIIntegrationTests/ScopedStoreIdentityTests.swift",
+      "identifier": "ScopedStoreIdentityTests/singleScopeReportsChildID()",
+      "line": 18,
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
@@ -9896,7 +9908,7 @@
       "displayName": "collection scope skips actions for sibling IDs in non-exhaustive mode",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/collectionScopeSkipsSiblingActions()",
-      "line": 412,
+      "line": 459,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -9914,7 +9926,7 @@
       "displayName": "exhaustive receive applies a mismatch and preserves the target",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/exhaustiveReceiveAppliesMismatchAndPreservesTarget()",
-      "line": 275,
+      "line": 322,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -9932,7 +9944,7 @@
       "displayName": "exhaustive send reports and reduces every pending effect action",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/exhaustiveSendReportsAndReducesPendingActions()",
-      "line": 204,
+      "line": 251,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -9959,7 +9971,7 @@
       "displayName": "a failed buffered-action checkpoint leaves later buffered actions buffered",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/failedCheckpointKeepsLaterActionsBuffered()",
-      "line": 495,
+      "line": 542,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -9968,7 +9980,7 @@
       "displayName": "a failed buffered-action checkpoint reduces the action it reports",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/failedCheckpointReducesReportedAction(exhaustive:)",
-      "line": 466,
+      "line": 513,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -9986,7 +9998,7 @@
       "displayName": "non-exhaustive finish drains actions and their follow-up effects",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/nonExhaustiveFinishDrainsActionsAndEffects()",
-      "line": 435,
+      "line": 482,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10004,7 +10016,7 @@
       "displayName": "non-exhaustive receive keeps one total deadline and preserves the target",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/nonExhaustiveReceivePreservesTargetAfterDeadline()",
-      "line": 318,
+      "line": 365,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10013,7 +10025,7 @@
       "displayName": "non-exhaustive receive walks effects from skipped actions",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/nonExhaustiveReceiveWalksSkippedEffects()",
-      "line": 302,
+      "line": 349,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10022,7 +10034,7 @@
       "displayName": "non-exhaustive send drains pending actions without failing",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/nonExhaustiveSendDrainsPendingActions()",
-      "line": 222,
+      "line": 269,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10040,7 +10052,7 @@
       "displayName": "scoped exhaustive receive applies a parent mismatch and preserves the target",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/scopedExhaustiveReceiveAppliesParentMismatch()",
-      "line": 364,
+      "line": 411,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10058,7 +10070,7 @@
       "displayName": "scoped non-exhaustive receive skips parent and child mismatches",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/scopedNonExhaustiveReceiveSkipsMismatches()",
-      "line": 341,
+      "line": 388,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10067,7 +10079,7 @@
       "displayName": "scoped send applies the parent exhaustivity policy",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/scopedSendAppliesParentExhaustivityPolicy()",
-      "line": 391,
+      "line": 438,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10076,7 +10088,25 @@
       "displayName": "send bounds a recursively emitted pending action",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/sendBoundsRecursivePendingAction()",
-      "line": 236,
+      "line": 283,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"non-exhaustive receive reports a row that a skipped action removed\")",
+      "conditionalContexts": [],
+      "displayName": "non-exhaustive receive reports a row that a skipped action removed",
+      "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
+      "identifier": "TestStoreExhaustivityTests/skippedRemovalReportsUnavailableScopedAssertion()",
+      "line": 204,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"non-exhaustive receive without an assertion accepts a row that a skipped action removed\")",
+      "conditionalContexts": [],
+      "displayName": "non-exhaustive receive without an assertion accepts a row that a skipped action removed",
+      "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
+      "identifier": "TestStoreExhaustivityTests/skippedRemovalWithoutAssertionIsPartial()",
+      "line": 231,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10094,7 +10124,7 @@
       "displayName": "warning mode reports pending actions without failing",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/warningModeReportsPendingActions()",
-      "line": 257,
+      "line": 304,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10103,7 +10133,7 @@
       "displayName": "warning mode reports skipped receive and finish actions",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/warningModeReportsReceiveAndFinishActions()",
-      "line": 446,
+      "line": 493,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10229,7 +10259,7 @@
       "displayName": "Inside a test the current test decides the channel regardless of the owner",
       "file": "Tests/InnoFlowTestingTests/TestStoreOwnerFrameworkReportingTests.swift",
       "identifier": "TestStoreOwnerFrameworkReportingTests/currentTestDecidesTheChannel()",
-      "line": 142,
+      "line": 175,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10238,7 +10268,7 @@
       "displayName": "The deinit safety net of a store created outside any test keeps the XCTest channel",
       "file": "Tests/InnoFlowTestingTests/TestStoreOwnerFrameworkReportingTests.swift",
       "identifier": "TestStoreOwnerFrameworkReportingTests/deinitReportKeepsTheRecordedNonSwiftTestingOwner()",
-      "line": 165,
+      "line": 198,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10247,7 +10277,25 @@
       "displayName": "The deinit safety net of a Swift Testing store reports through Swift Testing",
       "file": "Tests/InnoFlowTestingTests/TestStoreOwnerFrameworkReportingTests.swift",
       "identifier": "TestStoreOwnerFrameworkReportingTests/deinitReportRestoresTheSwiftTestingOwner()",
-      "line": 149,
+      "line": 182,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"A failure reported from a detached task of a store created outside any test keeps XCTest\")",
+      "conditionalContexts": [],
+      "displayName": "A failure reported from a detached task of a store created outside any test keeps XCTest",
+      "file": "Tests/InnoFlowTestingTests/TestStoreOwnerFrameworkReportingTests.swift",
+      "identifier": "TestStoreOwnerFrameworkReportingTests/detachedTaskReportKeepsTheNonSwiftTestingOwner()",
+      "line": 245,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"A failure reported from a detached task of a Swift Testing store uses Swift Testing\")",
+      "conditionalContexts": [],
+      "displayName": "A failure reported from a detached task of a Swift Testing store uses Swift Testing",
+      "file": "Tests/InnoFlowTestingTests/TestStoreOwnerFrameworkReportingTests.swift",
+      "identifier": "TestStoreOwnerFrameworkReportingTests/detachedTaskReportUsesTheRecordedOwner()",
+      "line": 212,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10256,7 +10304,25 @@
       "displayName": "A report made for a Swift Testing owner without a current test still uses Swift Testing",
       "file": "Tests/InnoFlowTestingTests/TestStoreOwnerFrameworkReportingTests.swift",
       "identifier": "TestStoreOwnerFrameworkReportingTests/ownerFrameworkDecidesTheChannelWithoutCurrentTest()",
-      "line": 123,
+      "line": 156,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"A failure reported in the test's own task keeps the current test's channel\")",
+      "conditionalContexts": [],
+      "displayName": "A failure reported in the test's own task keeps the current test's channel",
+      "file": "Tests/InnoFlowTestingTests/TestStoreOwnerFrameworkReportingTests.swift",
+      "identifier": "TestStoreOwnerFrameworkReportingTests/sameTaskReportUsesTheCurrentTest()",
+      "line": 231,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"A scenario's decorated reporter reports through the recorded owner and is removed afterwards\")",
+      "conditionalContexts": [],
+      "displayName": "A scenario's decorated reporter reports through the recorded owner and is removed afterwards",
+      "file": "Tests/InnoFlowTestingTests/TestStoreOwnerFrameworkReportingTests.swift",
+      "identifier": "TestStoreOwnerFrameworkReportingTests/scenarioDecorationKeepsTheOwnerBinding()",
+      "line": 254,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10265,7 +10331,7 @@
       "displayName": "A store created outside any test records no Swift Testing owner",
       "file": "Tests/InnoFlowTestingTests/TestStoreOwnerFrameworkReportingTests.swift",
       "identifier": "TestStoreOwnerFrameworkReportingTests/storeCreatedOutsideATestRecordsNoOwner()",
-      "line": 114,
+      "line": 147,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10274,7 +10340,7 @@
       "displayName": "A store created inside a Swift Testing test records its owner",
       "file": "Tests/InnoFlowTestingTests/TestStoreOwnerFrameworkReportingTests.swift",
       "identifier": "TestStoreOwnerFrameworkReportingTests/storeRecordsSwiftTestingOwner()",
-      "line": 107,
+      "line": 140,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -10692,6 +10758,60 @@
       "target": "InnoFlowTestingTests"
     },
     {
+      "attribute": "@Test(\"a class field is compared by its stored properties, inherited ones included\")",
+      "conditionalContexts": [],
+      "displayName": "a class field is compared by its stored properties, inherited ones included",
+      "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
+      "identifier": "TestStoreStateDiffTests/classFieldReportsProperties()",
+      "line": 80,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"Data reports its first differing byte instead of its storage address\")",
+      "conditionalContexts": [],
+      "displayName": "Data reports its first differing byte instead of its storage address",
+      "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
+      "identifier": "TestStoreStateDiffTests/dataReportsBytes()",
+      "line": 54,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"Duration is compared by its description, not its encoded fields\")",
+      "conditionalContexts": [],
+      "displayName": "Duration is compared by its description, not its encoded fields",
+      "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
+      "identifier": "TestStoreStateDiffTests/durationReportsDescription()",
+      "line": 94,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"equal Data in separate storage adds no line\")",
+      "conditionalContexts": [],
+      "displayName": "equal Data in separate storage adds no line",
+      "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
+      "identifier": "TestStoreStateDiffTests/equalDataAddsNoLine()",
+      "line": 71,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"values that differ but print the same still get a line\")",
+      "conditionalContexts": [],
+      "displayName": "values that differ but print the same still get a line",
+      "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
+      "identifier": "TestStoreStateDiffTests/identicalRenderingStillReported()",
+      "line": 102,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"a cut diff ends with a line that says so\")",
+      "conditionalContexts": [],
+      "displayName": "a cut diff ends with a line that says so",
+      "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
+      "identifier": "TestStoreStateDiffTests/truncationIsMarked()",
+      "line": 111,
+      "target": "InnoFlowTestingTests"
+    },
+    {
       "attribute": "@Test(\"deinit ignores buffered actions invalidated by cancellation\")",
       "conditionalContexts": [],
       "displayName": "deinit ignores buffered actions invalidated by cancellation",
@@ -10904,7 +11024,7 @@
       "displayName": "different enum cases with equal payloads still produce a structural diff",
       "file": "Tests/InnoFlowTestingTests/TestingLocationConsistencyTests.swift",
       "identifier": "TestingLocationConsistencyTests/enumCaseDiff()",
-      "line": 229,
+      "line": 234,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12005,6 +12125,24 @@
       "file": "Tests/InnoFlowTests/OutputPromotionTests.swift",
       "identifier": "OutputPromotionTests/promotesChildAndEffect()",
       "line": 8,
+      "target": "InnoFlowTests"
+    },
+    {
+      "attribute": "@Test(\"A computed phase map is built again for the actions (control)\")",
+      "conditionalContexts": [],
+      "displayName": "A computed phase map is built again for the actions (control)",
+      "file": "Tests/InnoFlowTests/PhaseMapConstructionTests.swift",
+      "identifier": "PhaseMapConstructionTests/computedMapIsBuiltPerAction()",
+      "line": 96,
+      "target": "InnoFlowTests"
+    },
+    {
+      "attribute": "@Test(\"A stored phase map is built once however many actions the feature reduces\")",
+      "conditionalContexts": [],
+      "displayName": "A stored phase map is built once however many actions the feature reduces",
+      "file": "Tests/InnoFlowTests/PhaseMapConstructionTests.swift",
+      "identifier": "PhaseMapConstructionTests/storedMapIsBuiltOnce()",
+      "line": 85,
       "target": "InnoFlowTests"
     },
     {

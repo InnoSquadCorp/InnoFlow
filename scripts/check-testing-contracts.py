@@ -34,18 +34,20 @@ for contract in [
     'return Test.current != nil',
     'isSwiftTestingCurrent || ownerUsesSwiftTesting',
     '@TaskLocal package static var ownerUsesSwiftTesting = false',
+    '$ownerUsesSwiftTesting.withValue(owner || ownerUsesSwiftTesting)',
     'sourceLocation: location.testingLocation',
     'XCTFail(message, file: location.filePath, line: location.line)',
 ]:
     if contract not in assertions:
         failures.append('Testing/XCTest reporting contract missing: ' + contract)
-# An isolated deinitializer runs without task-locals, so the store must
-# record its owning framework at initialization and restore it while it
-# reports from deinit.
+# An isolated deinitializer, and a task that does not inherit the test's
+# task-locals, cannot see `Test.current`, so the store must record its owning
+# framework at initialization and bind every reporter to it.
 test_store = (root / 'Sources/InnoFlowTesting/TestStore.swift').read_text()
 for contract in [
     'package let ownerUsesSwiftTesting = TestStoreReportingContext.isSwiftTestingCurrent',
-    'TestStoreReportingContext.$ownerUsesSwiftTesting.withValue(ownerUsesSwiftTesting)',
+    'TestStoreReportingContext.bound(issueReporterStorage, owner: ownerUsesSwiftTesting)',
+    'TestStoreReportingContext.bound(warningReporterStorage, owner: ownerUsesSwiftTesting)',
 ]:
     if contract not in test_store:
         failures.append('TestStore deinit reporting contract missing: ' + contract)
