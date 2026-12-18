@@ -59,6 +59,11 @@ a Swift package tag.
   `Identifiable` (for example one presented with `.sheet(item:)`) trapped,
   because only collection rows store an ID. It now returns the child state's
   current `id`; a collection row scoped with an ID of another type still traps.
+- **Swift** (docs): the user guide said a `SelectedStore` refreshes a view only
+  when the selected value changes, and showed closure-based selections created
+  in a view body. Creating one there reads the parent's state, so that body is
+  invalidated by any change (contract 16). The guide now says so and tells the
+  reader to hold the selection; key-path selections are unaffected.
 - Validate Kotlin store capacity before attaching its owned Job, so rejected
   construction leaves the parent and existing siblings unchanged.
 - Preserve generic owner/inner type arguments in KSP factories, including
