@@ -38,15 +38,20 @@ a Swift package tag.
   began, so the call's state assertion fails with a recorded issue ("no longer
   present"), as a `send` whose action removes its own row already did; a call
   that begins after the removal still traps. The assertion applies only to the
-  row the call began with, so the removal is reported even when an action puts
-  a row with the same id back before the assertion.
+  row the call began with. Rows are identified by id after each reduction, as
+  a collection scope of a `Store` identifies them, so the removal is reported
+  even when a later action puts a row with the same id back before the
+  assertion, while a reduction that replaces the row with another of the same
+  id updates the row.
 - **Swift**: the state `Diff:` section points at the field that differs. Two
   unequal `Data` values printed only their storage addresses (`blob.pointer`),
   and equal ones in separate storage added that line too; `Data` now reports
   its first differing byte. A class field produced no Diff section at all; it
-  is now compared by its stored properties, once per pair of objects: an object
-  both states share is not walked, so shared or cyclic object graphs stay
-  cheap. Like the full dumps after it, the diff prints state values, now with
+  is now compared by its stored properties. An object both states share is not
+  walked, and a pair of objects is compared again only from a shorter path,
+  which reaches further before the depth limit, so shared or cyclic object
+  graphs stay cheap and a difference that several paths reach is listed once.
+  Like the full dumps after it, the diff prints state values, now with
   class fields and `Data` bytes: keep secrets out of test state, or pass
   `diffLineLimit: 0` to drop the diff. `Duration` and other values whose
   stored properties are private encodings show their description. Values equal

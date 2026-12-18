@@ -51,17 +51,28 @@ private func diffLines(
 ) -> [String] {
   guard remaining > 0 else { return [] }
 
-  // An object cannot differ from itself, and a pair of objects is compared
-  // once: a state that shares objects, or cycles through them, is walked once
-  // per distinct pair instead of once per path.
+  // An object cannot differ from itself, and a state that shares objects, or
+  // cycles through them, is walked once per pair of objects and depth instead
+  // of once per path.
   if type(of: expected) is AnyObject.Type, type(of: actual) is AnyObject.Type {
     let pair = StateDiffWalk.ObjectPair(
       expected: ObjectIdentifier(expected as AnyObject),
       actual: ObjectIdentifier(actual as AnyObject))
     if pair.expected == pair.actual { return [] }
-    guard walk.comparedObjectPairs.insert(pair).inserted else { return [] }
+    return walk.compare(pair, depth: depth, path: path, remaining: remaining) { budget in
+      valueDiffLines(
+        expected: expected, actual: actual, path: path, remaining: budget, depth: depth,
+        walk: walk)
+    }
   }
+  return valueDiffLines(
+    expected: expected, actual: actual, path: path, remaining: remaining, depth: depth,
+    walk: walk)
+}
 
+private func valueDiffLines(
+  expected: Any, actual: Any, path: String, remaining: Int, depth: Int, walk: StateDiffWalk
+) -> [String] {
   // Values equal by their own `==` have no difference to show, even when their
   // reflection differs (a storage address, a cache).
   let equality = equalityIfEquatable(expected, actual)
@@ -236,15 +247,52 @@ private func structuralDiffLines(
   }
 }
 
-/// The pairs of objects one diff compared, so that objects a state shares or
-/// cycles through are compared once.
+/// The pairs of objects one diff compared. A pair is compared from the
+/// shortest path that reaches it so far: a path at least as long, or a cycle
+/// back to the pair, adds nothing. A shorter path reaches further before the
+/// depth limit, so the pair is compared again from it, and only lines not
+/// shown from the pair before are added. A pair is compared at most once per
+/// depth, and a difference that several paths reach is shown once.
 private final class StateDiffWalk {
   struct ObjectPair: Hashable {
     let expected: ObjectIdentifier
     let actual: ObjectIdentifier
   }
 
-  var comparedObjectPairs: Set<ObjectPair> = []
+  private struct Comparison {
+    /// The depth of the shortest path the pair was compared from.
+    var depth: Int
+    /// The lines shown from the pair, without the pair's path.
+    var shown: Set<String>
+  }
+
+  private var comparisons: [ObjectPair: Comparison] = [:]
+
+  /// The lines that `lines` finds for `pair` at `path`, reached at `depth`,
+  /// except those shown from the pair before. `lines` receives its line budget.
+  func compare(
+    _ pair: ObjectPair, depth: Int, path: String, remaining: Int,
+    lines: (_ budget: Int) -> [String]
+  ) -> [String] {
+    var shown: Set<String> = []
+    if let earlier = comparisons[pair] {
+      guard depth < earlier.depth else { return [] }
+      shown = earlier.shown
+    }
+    // Recorded before comparing, so that a cycle back to the pair stops.
+    comparisons[pair] = Comparison(depth: depth, shown: shown)
+    // Lines shown before can come again: leave room for them.
+    let budget = shown.count > Int.max - remaining ? Int.max : remaining + shown.count
+    var fresh: [String] = []
+    for line in lines(budget) {
+      guard fresh.count < remaining else { break }
+      if shown.insert(String(line.dropFirst(path.count))).inserted {
+        fresh.append(line)
+      }
+    }
+    comparisons[pair]?.shown = shown
+    return fresh
+  }
 }
 
 /// Whether two values are equal by their own `==`, or `nil` when they are not

@@ -52,6 +52,40 @@ private final class GraphNode: CustomReflectable, CustomDebugStringConvertible {
     }
     return node
   }
+
+  /// A chain of `length` nodes in which a node's `next` leads to the node after
+  /// it and its `other` skips one, so a node is reached by paths of many
+  /// lengths. The last node holds `leafValue`.
+  static func skipChain(length: Int, leafValue: Int, counter: Counter) -> GraphNode {
+    var later: [GraphNode] = [GraphNode(next: nil, other: nil, value: leafValue, counter: counter)]
+    for _ in 1..<length {
+      let next = later[later.count - 1]
+      let other = later.count >= 2 ? later[later.count - 2] : nil
+      later.append(GraphNode(next: next, other: other, value: 0, counter: counter))
+    }
+    return later[later.count - 1]
+  }
+}
+
+/// An object that only its stored properties tell apart: it is not
+/// `Equatable`, and its description is fixed.
+private final class Leaf: CustomDebugStringConvertible {
+  let value: Int
+  init(value: Int) { self.value = value }
+  var debugDescription: String { "Leaf" }
+}
+
+/// A link of a chain that is one level deeper with every link.
+private final class Link {
+  let next: Any
+  init(next: Any) { self.next = next }
+
+  /// A chain of `count` links (at least one) that ends in `end`.
+  static func chain(count: Int, to end: AnyObject) -> Link {
+    var link = Link(next: end)
+    for _ in 1..<count { link = Link(next: link) }
+    return link
+  }
 }
 
 /// A node whose reference can point back at itself.
@@ -218,6 +252,70 @@ struct TestStoreStateDiffTests {
     let diff = try #require(
       renderStateDiff(expected: CycleState(head: expected), actual: CycleState(head: actual)))
     #expect(diff == "head.value: expected 1, actual 2")
+  }
+
+  @Test("a pair the depth limit cut short is compared again from a shorter path")
+  func depthCutPairIsComparedAgainFromShorterPath() {
+    // `long` reaches the pair of leaves at the depth limit, where only their
+    // equal descriptions are compared; `short` reaches the same pair at the
+    // top, where their stored properties show the difference.
+    struct LongFirst {
+      var long: Link
+      var short: Leaf
+    }
+    struct ShortFirst {
+      var short: Leaf
+      var long: Link
+    }
+    let expectedLeaf = Leaf(value: 1)
+    let actualLeaf = Leaf(value: 2)
+    let expectedChain = Link.chain(count: 63, to: expectedLeaf)
+    let actualChain = Link.chain(count: 63, to: actualLeaf)
+    #expect(
+      renderStateDiff(
+        expected: LongFirst(long: expectedChain, short: expectedLeaf),
+        actual: LongFirst(long: actualChain, short: actualLeaf))
+        == "short.value: expected 1, actual 2")
+    #expect(
+      renderStateDiff(
+        expected: ShortFirst(short: expectedLeaf, long: expectedChain),
+        actual: ShortFirst(short: actualLeaf, long: actualChain))
+        == "short.value: expected 1, actual 2")
+  }
+
+  @Test("a difference that a shorter path reaches again is reported once")
+  func differenceReachedAgainFromShorterPathIsReportedOnce() {
+    struct Holder { var leaf: Leaf }
+    struct HolderState {
+      var wrapped: Holder
+      var direct: Leaf
+    }
+    let expectedLeaf = Leaf(value: 1)
+    let actualLeaf = Leaf(value: 2)
+    #expect(
+      renderStateDiff(
+        expected: HolderState(wrapped: Holder(leaf: expectedLeaf), direct: expectedLeaf),
+        actual: HolderState(wrapped: Holder(leaf: actualLeaf), direct: actualLeaf))
+        == "wrapped.leaf.value: expected 1, actual 2")
+  }
+
+  @Test("paths of many lengths to a pair find its difference within the depth limit")
+  func pathsOfManyLengthsFindDifferenceWithinDepthLimit() throws {
+    struct GraphState { var graph: GraphNode }
+    let length = 60
+    let counter = GraphNode.Counter()
+    let expected = GraphNode.skipChain(length: length, leafValue: 1, counter: counter)
+    let actual = GraphNode.skipChain(length: length, leafValue: 2, counter: counter)
+    // Along `next` alone the last node is past the depth limit; along `other`,
+    // which skips a node, it is within it.
+    let lines = try #require(
+      renderStateDiff(expected: GraphState(graph: expected), actual: GraphState(graph: actual))
+    ).split(separator: "\n").map(String.init)
+    #expect(lines.count == 1)
+    #expect(lines.first?.hasSuffix(".value: expected 1, actual 2") == true)
+    // Walking every path would reflect each side Fibonacci(60) times; a pair is
+    // compared at most once per depth it is reached at.
+    #expect(counter.reflections <= 2 * 65 * length)
   }
 
   @Test("a cut diff ends with a line that says so")

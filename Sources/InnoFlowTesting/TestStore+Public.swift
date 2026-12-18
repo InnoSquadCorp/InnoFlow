@@ -667,9 +667,12 @@ extension TestStore {
   /// while a call reduces actions — by the action the call sends or receives,
   /// or by a buffered action a non-exhaustive `receive` skips — makes that
   /// call's state assertion fail with a recorded issue instead. The assertion
-  /// applies only to the row the call began with: a row that an action put
-  /// back with the same `id` during the call is a different row, and the
-  /// removal is still reported.
+  /// applies only to the row the call began with. Rows are identified by `id`
+  /// after each reduction, as a collection scope of a `Store` identifies them:
+  /// once a reduction leaves no row with that `id`, a row that a later action
+  /// puts back with it is a different row, and the removal is still reported,
+  /// while a reduction that replaces the row with another of the same `id`
+  /// updates the row.
   public func scope<CollectionState, ChildAction>(
     collection: WritableKeyPath<R.State, CollectionState>,
     id: CollectionState.Element.ID,

@@ -300,6 +300,32 @@ struct TestStoreExhaustivityTests {
     await store.finish()
   }
 
+  @Test("non-exhaustive receive applies the assertion to a row its action replaces")
+  func receivedReplacementUpdatesTheRow() async {
+    let store = TestStore(reducer: ExhaustivitySkippedRemovalFeature())
+    store.exhaustivity = .off
+    let row = store.scope(
+      collection: \ExhaustivitySkippedRemovalFeature.State.rows,
+      id: 1,
+      action: ExhaustivitySkippedRemovalFeature.Action.rowActionPath
+    )
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.startReplacing)
+    // `.replace` removes the row and appends one with its id in a single
+    // reduction. Rows are identified by id after each reduction, as a
+    // collection scope of a Store identifies them, so this updates the row
+    // the call began with.
+    await row.receive(.replace) {
+      $0.done = true
+    }
+
+    #expect(store.state.rows.map(\.id) == [2, 1])
+    #expect(failures.isEmpty)
+    await store.finish()
+  }
+
   @Test("exhaustive send reports and reduces every pending effect action")
   func exhaustiveSendReportsAndReducesPendingActions() async {
     let store = TestStore(reducer: ExhaustivityActionFeature())
@@ -704,12 +730,14 @@ private struct ExhaustivitySkippedRemovalFeature: Reducer {
   enum RowAction: Equatable, Sendable {
     case finished
     case restore
+    case replace
   }
 
   enum Action: Equatable, Sendable {
     case start
     case startRestoring
     case startReadding
+    case startReplacing
     case delete(Int)
     case add(Int)
     case row(id: Int, action: RowAction)
@@ -732,6 +760,8 @@ private struct ExhaustivitySkippedRemovalFeature: Reducer {
     case .startReadding:
       return .concatenate(
         .send(.delete(1)), .send(.add(1)), .send(.row(id: 1, action: .finished)))
+    case .startReplacing:
+      return .send(.row(id: 1, action: .replace))
     case .delete(let id):
       state.rows.removeAll { $0.id == id }
       return .none
@@ -750,6 +780,11 @@ private struct ExhaustivitySkippedRemovalFeature: Reducer {
       } else {
         state.rows.append(Row(id: id, done: true))
       }
+      return .none
+    case .row(let id, .replace):
+      // Replaces the row with a finished one of the same id in one reduction.
+      state.rows.removeAll { $0.id == id }
+      state.rows.append(Row(id: id, done: true))
       return .none
     }
   }
