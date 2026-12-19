@@ -174,7 +174,7 @@ Usa `select(dependingOn:)` para una parte, `select(dependingOnAll:)` para varias
 
 Los reductores poseen el estado de dominio. La app/coordinador posee pilas de navegación, transporte/sesión y construcción del grafo de dependencias. Inyecta bundles Sendable explícitos; Flow no proporciona contenedor DI, cliente de red ni router. Consulta [patrones de dependencias](docs/DEPENDENCY_PATTERNS.md) y [límites entre frameworks](docs/CROSS_FRAMEWORK.md).
 
-`Store.send(_:)` devuelve `FlowTask` para ese dispatch y sus descendientes. `finish()` espera; `cancel()` cancela solo ese árbol sin deshacer estado ya reducido. Descartar el handle no cancela. `withFlowScope` posee solo dispatches registrados. La cancelación es cooperativa: usa `EffectContext` y relojes inyectados; `ManualTestClock` permite pruebas de tiempo deterministas.
+`Store.send(_:)` devuelve `FlowTask` para ese dispatch y sus descendientes. `finish()` espera, y cancelar la tarea que espera `finish()` cancela el dispatch; `cancel()` cancela solo ese árbol sin deshacer estado ya reducido. Descartar el handle no cancela. `withFlowScope` posee solo dispatches registrados. La cancelación es cooperativa: usa `EffectContext` y relojes inyectados; `ManualTestClock` permite pruebas de tiempo deterministas.
 
 Las ayudas SwiftUI cubren sheet, navigation destination, alert, confirmation dialog y popover donde exista; full-screen cover no está disponible en macOS. `innoFlowTask` vincula el dispatch a desaparición o cambio de ID. Inspector y `StoreDiagnostics` son opcionales, limitados y sin payload; no añadas payload de dominio a etiquetas diagnósticas. Renderizado, navegación y orquestación de ventanas/espacios inmersivos pertenecen a la app.
 

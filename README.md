@@ -174,7 +174,7 @@ For selections, use `select(dependingOn:)` for one slice, `select(dependingOnAll
 
 Reducers own domain state. The app/coordinator owns concrete navigation stacks, transport/session lifecycle and dependency-graph construction. Inject explicit Sendable dependency bundles; Flow does not supply a DI container, networking client or router. See [dependency patterns](docs/DEPENDENCY_PATTERNS.md) and [cross-framework ownership](docs/CROSS_FRAMEWORK.md).
 
-`Store.send(_:)` returns a `FlowTask` for that dispatch and descendants. `finish()` joins them; `cancel()` cancels only that tree, without rolling back already reduced state. Dropping a handle does not cancel it. `withFlowScope` owns only tracked dispatches. Effect cancellation is cooperative: use `EffectContext` and injected clocks; `ManualTestClock` supports deterministic timing tests.
+`Store.send(_:)` returns a `FlowTask` for that dispatch and descendants. `finish()` joins them, and cancelling the task that awaits `finish()` cancels the dispatch; `cancel()` cancels only that tree, without rolling back already reduced state. Dropping a handle does not cancel it. `withFlowScope` owns only tracked dispatches. Effect cancellation is cooperative: use `EffectContext` and injected clocks; `ManualTestClock` supports deterministic timing tests.
 
 SwiftUI helpers cover sheet, navigation destination, alert, confirmation dialog and popover where supported; full-screen cover is unavailable on macOS. `innoFlowTask` ties its dispatch to disappearance or ID changes. Inspector and `StoreDiagnostics` are opt-in, bounded and payload-free; do not add domain payloads to diagnostic labels. Rendering, navigation and spatial window/immersive orchestration remain app responsibilities.
 

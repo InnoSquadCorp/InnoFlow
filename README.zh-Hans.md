@@ -174,7 +174,7 @@ func readmeCounter() async {
 
 Reducer 拥有领域状态；应用/coordinator 拥有具体导航栈、传输/会话生命周期及依赖图构建。请明确注入 Sendable 依赖 bundle。Flow 不提供 DI 容器、网络客户端或路由器。参见 [依赖模式](docs/DEPENDENCY_PATTERNS.md) 与 [框架边界](docs/CROSS_FRAMEWORK.md)。
 
-`Store.send(_:)` 返回该 dispatch 及其后代的 `FlowTask`。`finish()` 等待完成；`cancel()` 只取消该树，不回滚已处理的状态。丢弃 handle 不等于取消。`withFlowScope` 仅拥有已跟踪的 dispatch。Effect 取消是协作式的，应使用 `EffectContext` 与注入时钟；`ManualTestClock` 支持确定性时间测试。
+`Store.send(_:)` 返回该 dispatch 及其后代的 `FlowTask`。`finish()` 等待完成，等待 `finish()` 的任务被取消时该 dispatch 也会被取消；`cancel()` 只取消该树，不回滚已处理的状态。丢弃 handle 不等于取消。`withFlowScope` 仅拥有已跟踪的 dispatch。Effect 取消是协作式的，应使用 `EffectContext` 与注入时钟；`ManualTestClock` 支持确定性时间测试。
 
 SwiftUI 辅助工具覆盖 sheet、navigation destination、alert、confirmation dialog 及受支持平台的 popover；macOS 不支持 full-screen cover。`innoFlowTask` 将 dispatch 与视图消失或 ID 变化绑定。Inspector 与 `StoreDiagnostics` 是可选、有界且不含 payload 的；不要向诊断标签加入领域 payload。渲染、导航、空间窗口和 immersive 编排仍由应用负责。
 

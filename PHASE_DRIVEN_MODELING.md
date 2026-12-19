@@ -155,6 +155,9 @@ the runtime stays partial by default.
 - Use `PhaseMap` only when the domain has meaningful legal transitions.
 - Keep `phaseMap` and `phaseGraph = phaseMap.derivedGraph` as feature-local statics.
 - Keep the base reducer focused on non-phase state mutation and effects.
+- React to a phase change where the phase is final: `onChange(of:)` observes only the reducer it
+  wraps, and `phaseManaged: true` applies the phase map outside `body`. Handle the triggering
+  action, or observe the child's phase from the parent.
 - Use `PhaseTransitionGraph` as contract + validation, not as a full runtime engine.
 - Prefer `CasePath` matching in `On` when payload matters, use equatable action matching for simple
   events, and reserve `where:` for escape-hatch cases.

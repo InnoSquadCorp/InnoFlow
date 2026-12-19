@@ -282,6 +282,16 @@ IfLet(
 ```
 
 When the optional state is `nil`, child actions are ignored in release builds and asserted in debug builds.
+`onMissing:` selects that handling: `.assertOnly` (the default), `.ignore` (no assertion and no
+instrumentation report) or `.crash`.
+
+`CombineReducers` runs its reducers in declaration order, so list `IfLet` before a parent `Reduce`
+that sets the child to `nil` in response to a child action, such as a close button inside the
+child. With the parent first, the child never sees that action and debug builds stop at the
+assertion. `optionalChild(state:action:instanceID:reducer:)` always reduces the child before the
+parent. `IfCaseLet` follows the same order; a row action that reaches `ForEachReducer` or
+`ForEachIdentifiedReducer` after the parent removed the row is dropped without an assertion or
+report.
 
 ### `IfCaseLet`
 
@@ -506,6 +516,11 @@ search.cancel()
 await search.finish()
 ```
 
+Cancelling the task that awaits `finish()` cancels the dispatch, as `cancel()`
+does. A task that is already cancelled cancels the dispatch as soon as it calls
+`finish()`: the sent action has already been reduced, but effects that have not
+started never run.
+
 A reducer may declare an `Output` for one-shot app-boundary intent. Subscribe
 before sending because `outputs()` is live and non-replaying; renderable or
 restorable data still belongs in `State`.
@@ -600,6 +615,16 @@ reducers that emit no app-boundary output:
 - `.debounce(id:for:)`
 - `.throttle(id:for:leading:trailing:)`
 - `.animation(_:)`
+
+A throttle window keeps the `FlowTask` of each request it holds open until the
+window ends, with the leading-only `throttle(_:for:)` as well, so awaiting
+`finish()` on the dispatch that opened a window lasts the whole interval.
+
+Pass many effects to `.merge` or `.concatenate` as one array, as in
+`.merge(effects)`, rather than folding them pairwise with
+`effects.reduce(.none) { .merge($0, $1) }`. The array form builds one node; a
+fold nests one level per effect, and every level adds work when the effect is
+lifted, interpreted and released.
 
 `EffectID<RawValue>` accepts any `Hashable & Sendable` raw value, so cancellation IDs can be
 string literals, dynamic strings, UUIDs, or domain-specific key types. Use `StaticEffectID` for the
@@ -774,6 +799,11 @@ Use these rules:
 
 - `PhaseMap` owns the declared phase key path; base reducers should not mutate it directly.
 - Matching transitions are evaluated against the previous phase after the base reducer finishes.
+- `onChange(of:)` observes only the reducer it wraps. `@InnoFlow(phaseManaged: true)` applies the
+  phase map outside `body`, so an `onChange(of: \.phase)` inside `body` never sees a phase-map
+  transition: handle the action that causes the transition, or observe the phase from the parent,
+  for example with `.onChange(of: \.child.phase)` applied to its `Scope`. When you apply
+  `.phaseMap(_:)` yourself, an `onChange` applied after it sees the transitions.
 - The first matching `On` rule wins. Returning `nil` from a guard means “consume the action, keep the current phase”.
 - `PhaseMap` remains partial by default. Unmatched phase/action pairs are legal no-ops unless a team opts into stricter validation in tests.
 - `@InnoFlow(phaseManaged: true, strictPhaseTotality: true)` makes every
