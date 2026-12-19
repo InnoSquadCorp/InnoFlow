@@ -97,6 +97,10 @@ jobs:
       - name: Verify CI selection and public operations
         run: |
           python3 -B -m unittest discover -s scripts/tests -p 'test_*.py'
+          # Every plan runs this job. A prose-only PR skips principle-gates,
+          # so its link and seven-language parity checks run here as well.
+          python3 -B scripts/check-doc-links.py --root .
+          scripts/check-doc-parity.sh
           python3 -B scripts/check-public-operations.py
           python3 -B scripts/check-ci-workflows.py
           scripts/check-workflow-action-pins.sh
