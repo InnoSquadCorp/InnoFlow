@@ -86,6 +86,13 @@ public struct FlowTask: Sendable {
   }
 
   /// Waits until the complete descendant effect tree becomes idle.
+  ///
+  /// Cancelling the task that awaits this call cancels the dispatch, as
+  /// ``cancel()`` does, for every holder of the handle: the call then returns
+  /// once the work the dispatch started has returned. A task that is already
+  /// cancelled when it calls this cancels the dispatch at once, so the state
+  /// change of the sent action stays while an effect that has not started
+  /// never runs.
   public func finish() async {
     guard let tracker else { return }
     await withTaskCancellationHandler {
@@ -151,6 +158,10 @@ public struct OutputFlowTask<Output: Sendable>: Sendable {
   }
 
   /// Waits until the complete descendant effect tree becomes idle.
+  ///
+  /// Like ``FlowTask/finish()``, cancelling the task that awaits this call
+  /// cancels the dispatch for every holder of the handle, and a task that is
+  /// already cancelled when it calls this cancels the dispatch at once.
   public func finish() async {
     await flowTask.finish()
   }
