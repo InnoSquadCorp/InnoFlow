@@ -283,7 +283,9 @@ let store = Store(
 Keep `includeActions` false unless action payloads are safe to show in traces.
 Keep `includeErrorPayload` false unless effect error descriptions are safe to
 show in traces. Keep `includeCancellationIDs` false unless dynamic effect IDs
-cannot contain user or tenant data. The signpost adapter opens intervals for
+cannot contain user or tenant data. Each adapter marks what it renders as
+public, as the `osLog` adapters do, so a payload you opt into appears in
+captured traces instead of `<private>`. The signpost adapter opens intervals for
 effect runs and emits inline events for action emissions, run failures, drops,
 and cancellations.
 

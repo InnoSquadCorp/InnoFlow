@@ -75,6 +75,9 @@ extension PhaseValidationDiagnostics {
     /// Action payloads and phase labels are redacted by default because traces can
     /// leave the device. Opt in with `includeActionPayload: true` and
     /// `includePhaseInfo: true` only when payload visibility is intentional.
+    ///
+    /// Every rendered value is marked public, as in the `osLog` adapter, so what
+    /// you opt into appears in captured traces instead of `<private>`.
     public static func signpost(
       signposter: OSSignposter,
       name: StaticString = "InnoFlow.phaseValidation",
@@ -91,7 +94,7 @@ extension PhaseValidationDiagnostics {
           signposter.emitEvent(
             name,
             id: .exclusive,
-            "undeclaredTransition action=\(renderedAction) previous=\(renderedPrevious) next=\(renderedNext) allowedNextPhases=\(renderedAllowed)"
+            "undeclaredTransition action=\(renderedAction, privacy: .public) previous=\(renderedPrevious, privacy: .public) next=\(renderedNext, privacy: .public) allowedNextPhases=\(renderedAllowed, privacy: .public)"
           )
         }
       }
