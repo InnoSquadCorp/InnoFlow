@@ -230,6 +230,11 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     owner's liveness — the parent `Store`'s release, or the `ScopedStore`'s
     deactivation — and does not retain the selection; its reader is notified
     when the owner is deactivated, even after the selection was released. A
+    state read — `state`, a dynamic member, a binding's getter,
+    `requireAlive()` — observes the value but not the projection's liveness,
+    so deactivation notifies only liveness readers (`isAlive`,
+    `optionalState`, `optionalValue`), and a binding's getter returns the
+    last snapshot without the stale-read diagnostic. A
     `ScopedStore` that is released without being deactivated notifies no
     one, so a reader that needs that notification holds the scope.
     Creating a key-path selection never records an Observation access on the
@@ -354,8 +359,10 @@ that inventory: `ReducerCancellationAcceptanceTests`,
 `StoreRootTurnCancellationTests` with `FlowTaskUnstartedActivityTests`
 (contracts 8 and 13 for a walk waiting for its turn),
 `ThrottleWindowEndTests` with `TestStoreThrottleWindowTests` (the end of a
-throttle window, "Runtime completion and result mapping") and
-`ProjectionReleaseEvaluationTests` (contract 21 for released projections). Run
+throttle window, "Runtime completion and result mapping"),
+`ProjectionReleaseEvaluationTests` (contract 21 for released projections) and
+`ProjectionStateReadLivenessTests` with `CollectionRowRemovalTests` (the
+state reads of contract 16). Run
 targeted local tests when changing them; the full release/runtime matrix
 remains CI-only.
 

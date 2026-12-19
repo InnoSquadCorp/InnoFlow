@@ -38,6 +38,8 @@ public final class SelectedStore<Value: Equatable & Sendable> {
     }
   }
   @ObservationIgnored private weak var parentObject: AnyObject?
+  /// The owner's liveness without an Observation access: the check a value
+  /// read and a refresh make.
   @ObservationIgnored private let sourceIsAlive: @MainActor () -> Bool
   /// The owner's liveness, recording an Observation access on it: the parent
   /// store's release or the scoped store's deactivation.
@@ -175,9 +177,10 @@ public final class SelectedStore<Value: Equatable & Sendable> {
   }
 
   /// Liveness as part of a read that goes on to the value: the value read
-  /// decides retention.
+  /// decides retention. ``optionalValue`` is a liveness read, so this
+  /// observes the owner and the selection.
   private var livenessForRead: Bool {
-    parentObject != nil && sourceIsAlive() && isActive
+    parentObject != nil && observedOwnerIsAlive() && isActive
   }
 
   /// A read accessor that reports a released parent or inactive selection
@@ -212,7 +215,8 @@ public final class SelectedStore<Value: Equatable & Sendable> {
     guard parentObject != nil else {
       preconditionFailure(parentReleasedMessage(), file: file, line: line)
     }
-    guard sourceIsAlive(), isActive else {
+    // A value read: the precondition is checked, not observed.
+    guard sourceIsAlive(), storedIsActive else {
       preconditionFailure(inactiveMessage(), file: file, line: line)
     }
     return cachedValue
@@ -241,12 +245,15 @@ public final class SelectedStore<Value: Equatable & Sendable> {
     // released. Match ScopedStore's observer-facing contract: diagnose the
     // stale read in debug, but keep optimized view-body evaluation alive with
     // the last valid snapshot. Non-UI callers should use optionalValue or
-    // requireAlive() so their lifecycle policy remains explicit.
+    // requireAlive() so their lifecycle policy remains explicit. Liveness is
+    // checked without observing it, as `ScopedStore.state` does: deactivation
+    // notifies liveness readers only, so it never re-evaluates a body only to
+    // reach this diagnostic.
     guard parentObject != nil else {
       assertionFailure(parentReleasedMessage())
       return cachedValue[keyPath: keyPath]
     }
-    guard sourceIsAlive(), isActive else {
+    guard sourceIsAlive(), storedIsActive else {
       assertionFailure(inactiveMessage())
       return cachedValue[keyPath: keyPath]
     }
@@ -609,7 +616,7 @@ extension ScopedStore {
       initialValue: initialValue(),
       parentObject: self,
       sourceIsAlive: { @MainActor [weak self] in
-        self?.isAlive == true
+        self?.untrackedIsAlive == true
       },
       // `isAlive` reads `isActive`, which deactivation invalidates.
       observedOwnerIsAlive: { @MainActor [weak self] in

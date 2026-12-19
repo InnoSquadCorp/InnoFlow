@@ -451,18 +451,27 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
   /// `state` for tick-bounded observers (SwiftUI view bodies, dynamic-member
   /// lookups) that must always return something.
   ///
+  /// Reading it observes the value, not the projection's liveness: the
+  /// projection's deactivation notifies readers of ``isAlive`` and
+  /// ``optionalState`` only.
+  ///
   /// See ARCHITECTURE_CONTRACT.md — "Projection lifecycle contract".
   public var state: ChildState {
     // Lifecycle race: a SwiftUI observer may read this projection on the same
     // tick that its parent store is released. Rather than aborting the
     // process in release builds, return the last valid cached projection.
     // This fallback is intended only for that observer race; debug builds
-    // surface a stale read via `assertionFailure`.
+    // surface a stale read via `assertionFailure`. Liveness is checked
+    // without observing it: a reader that shows the state is notified by
+    // value changes, and deactivation notifies liveness readers only.
+    // Otherwise removing a row would invalidate its own body, which SwiftUI
+    // evaluates again after the list body has dropped the row, and that
+    // evaluation would trap on this read.
     guard parent != nil else {
       assertionFailure(parentReleasedMessage())
       return cachedState
     }
-    guard isActive else {
+    guard storedIsActive else {
       assertionFailure(staleMessage())
       return cachedState
     }
@@ -506,6 +515,12 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
     parent != nil && !parentLifetime.isReleased && isActive
   }
 
+  /// ``isAlive`` without an Observation access, for checks that are part of
+  /// a state read rather than a liveness read.
+  package var untrackedIsAlive: Bool {
+    parent != nil && !parentLifetime.isReleased && storedIsActive
+  }
+
   /// A read accessor that reports a released parent or inactive projection
   /// as `nil` instead of returning the last cached snapshot.
   ///
@@ -532,7 +547,8 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
     guard parent != nil else {
       preconditionFailure(parentReleasedMessage(), file: file, line: line)
     }
-    guard isActive else {
+    // A state read, like `state`: the precondition is checked, not observed.
+    guard storedIsActive else {
       preconditionFailure(staleMessage(), file: file, line: line)
     }
     return cachedState

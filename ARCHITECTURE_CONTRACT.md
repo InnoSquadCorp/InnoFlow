@@ -171,6 +171,12 @@ expose the same tiered read contract:
   store finishes deinitializing. When a collection element is removed, Observation invalidates
   tracked reads of these liveness values and of `optionalState` / `optionalValue`;
   removing a sibling element does not invalidate an unaffected projection.
+  A state read (`state`, dynamic members, a SwiftUI binding's getter,
+  `requireAlive()`) observes the value but not liveness, so deactivation
+  alone never invalidates it: SwiftUI does not evaluate a removed row's body
+  again only because its element was removed, and a binding's getter, which
+  SwiftUI reads while it removes a control, returns the last snapshot without
+  the debug diagnostic.
 - Closure-based selections are independent by default, including declared-
   dependency and memoized forms. An explicit semantic `id` opts into live-
   handle reuse at a matching call site, selector signature and value type;
