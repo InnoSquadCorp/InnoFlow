@@ -37,8 +37,9 @@ extension InnoFlowMacro {
   /// Scope (deliberate, syntax-only — see `docs/MACRO_OPERATIONS.md`):
   /// the pass runs only when the phase enum is literally named `Phase` and a
   /// static `phaseMap` variable exists on the feature, and it collects
-  /// references only from direct `From(...)` / `On(to:)` / `On(targets:)`
-  /// calls. DSL wrapped in helper functions, aliased phase enums, or
+  /// references only from `From(...)` / `On(to:)` / `On(targets:)` calls,
+  /// in the spellings `calledName(of:)` reads. DSL wrapped in helper
+  /// functions, aliased phase enums, or
   /// dynamically built rules are invisible to this syntax pass. Missing
   /// direct references are warnings by default and errors when
   /// `strictPhaseTotality` is enabled; helper-built semantics still require
@@ -224,8 +225,7 @@ extension InnoFlowMacro {
     from call: FunctionCallExprSyntax,
     into names: inout Set<String>
   ) {
-    let callee = call.calledExpression.as(DeclReferenceExprSyntax.self)
-      .map { logicalIdentifier($0.baseName) }
+    let callee = calledName(of: call)?.name
 
     if callee == "From", let firstArgument = call.arguments.first {
       collectMemberAccessNames(in: Syntax(firstArgument.expression), into: &names)
@@ -315,30 +315,11 @@ extension InnoFlowMacro {
   private static func ownDomainExpressions(
     inChildComposingCall call: FunctionCallExprSyntax
   ) -> [ExprSyntax]? {
-    var callee = call.calledExpression
-    if let specialization = callee.as(GenericSpecializationExprSyntax.self) {
-      callee = specialization.expression
-    }
-
-    let name: String?
-    var receiver: ExprSyntax?
-    if let reference = callee.as(DeclReferenceExprSyntax.self) {
-      name = logicalIdentifier(reference.baseName)
-    } else if let memberAccess = callee.as(MemberAccessExprSyntax.self) {
-      if memberAccess.declName.baseName.tokenKind == .keyword(.`init`) {
-        name = memberAccess.base.flatMap(rightmostTypeName)
-      } else {
-        name = logicalIdentifier(memberAccess.declName.baseName)
-        receiver = memberAccess.base
-      }
-    } else {
-      name = nil
-    }
-    guard let name else { return nil }
+    guard let callee = calledName(of: call) else { return nil }
 
     // Whatever stands left of the call is outside the child's arguments.
-    var ownDomain = receiver.map { [$0] } ?? []
-    switch name {
+    var ownDomain = callee.receiver.map { [$0] } ?? []
+    switch callee.name {
     case "optionalChild":
       return ownDomain
     case "OptionalChildLifetime":
@@ -348,11 +329,35 @@ extension InnoFlowMacro {
           .map(\.expression)
       )
       return ownDomain
-    case _ where childDomainReducerTypes.contains(name):
+    case let name where childDomainReducerTypes.contains(name):
       return ownDomain
     default:
       return nil
     }
+  }
+
+  /// The name a call is read by, and the receiver of a method call.
+  ///
+  /// Both syntax rules of this file, the phase-map DSL (`From`, `On`) and
+  /// the child-composing calls, read a type the same way: `Name(...)`,
+  /// `Name<...>(...)`, `Name.init(...)` and a module-qualified
+  /// `Module.Name(...)` all call `Name`. `base.name(...)` calls `name` with
+  /// `base` as its receiver, which for a module qualifier is the module.
+  private static func calledName(of call: FunctionCallExprSyntax)
+    -> (name: String, receiver: ExprSyntax?)?
+  {
+    var callee = call.calledExpression
+    if let specialization = callee.as(GenericSpecializationExprSyntax.self) {
+      callee = specialization.expression
+    }
+    if let reference = callee.as(DeclReferenceExprSyntax.self) {
+      return (logicalIdentifier(reference.baseName), nil)
+    }
+    guard let memberAccess = callee.as(MemberAccessExprSyntax.self) else { return nil }
+    if memberAccess.declName.baseName.tokenKind == .keyword(.`init`) {
+      return memberAccess.base.flatMap(rightmostTypeName).map { ($0, nil) }
+    }
+    return (logicalIdentifier(memberAccess.declName.baseName), memberAccess.base)
   }
 
   /// The rightmost name of a type written as an expression: `Scope`,
