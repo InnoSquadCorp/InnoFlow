@@ -219,6 +219,63 @@ describe("FlowStore", () => {
     expect(values).toEqual([1, 2]);
   });
 
+  it("notifies every state listener of a committed state when a listener cancels the dispatch", async () => {
+    let open: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const store = createStore(
+      defineFlow<number, "start" | "set">({
+        initialState: 0,
+        reducer: (state, action) =>
+          action === "start"
+            ? transition(state, {
+                effects: [
+                  Effect.run<"start" | "set">(async ({ send }) => {
+                    await gate;
+                    send("set");
+                  }),
+                ],
+              })
+            : transition(5),
+      }),
+    );
+    let task: ReturnType<typeof store.send> | undefined;
+    store.subscribe(() => {
+      if (store.getState() === 5) task?.cancel();
+    });
+    // A useSyncExternalStore-style reader re-reads only when notified.
+    let snapshot = store.getState();
+    store.subscribe(() => {
+      snapshot = store.getState();
+    });
+
+    task = store.send("start");
+    open();
+    await task.finished();
+
+    expect(store.getState()).toBe(5);
+    expect(snapshot).toBe(5);
+    store.close();
+  });
+
+  it("allows observing a closed store and never notifies it", () => {
+    const store = createStore(defineFlow<number, "start">({ initialState: 0, reducer: (state) => transition(state) }));
+    store.close();
+
+    const unsubscribe = store.subscribe(() => {
+      throw new Error("a closed store must not notify");
+    });
+    const unsubscribeOutput = store.subscribeOutput(() => {
+      throw new Error("a closed store must not emit");
+    });
+    unsubscribe();
+    unsubscribeOutput();
+
+    expect(store.getState()).toBe(0);
+    expect(() => store.send("start")).toThrow("FlowStore is closed");
+  });
+
   it("close cancels active tasks and rejects later sends", async () => {
     const store = createStore(
       defineFlow<number, "start">({

@@ -98,6 +98,10 @@ a Swift package tag.
 - Use structural assertions in TypeScript TestStore, including explicit
   undefined state, and keep React selector memoization render-local with
   stable SSR hydration snapshots.
+- Notify every TypeScript state listener of a committed state when an earlier
+  listener cancels the dispatch; later `subscribe` and `useSyncExternalStore`
+  readers kept the previous snapshot. Observing a closed TypeScript store is
+  allowed and never notifies instead of throwing; `send` still rejects it.
 - Read the latest Compose output handler after recomposition; complete live
   Kotlin output collectors on store close. Retain Node 20.19-compatible test
   tooling and include valid sources/declaration maps in npm tarballs.
