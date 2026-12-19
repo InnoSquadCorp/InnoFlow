@@ -358,7 +358,7 @@ struct SourceCompatibilityMacroTests {
         #expect(!selected.contains("CollectionActionPath<"))
       }
       #expect(action.source.contains("InnoFlowCore::CollectionActionPath<Self, Int, Int>("))
-      #expect(output.source.contains("InnoFlowCoreCasePath = InnoFlowCore::CasePath<Self, Void>("))
+      #expect(output.source.contains("InnoFlowCoreCasePath = InnoFlowCore::CasePath<Self, ()>("))
     #endif
   }
 
@@ -427,7 +427,7 @@ struct SourceCompatibilityMacroTests {
                   case InnoFlowCore
                   case value(Int)
 
-                  static let InnoFlowCoreCasePath = InnoFlowCore::CasePath<Self, Void>(
+                  static let InnoFlowCoreCasePath = InnoFlowCore::CasePath<Self, ()>(
                     embed: { value in
                       .InnoFlowCore
                     },

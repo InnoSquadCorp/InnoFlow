@@ -365,7 +365,7 @@ struct CasePathDeclarationSiteParityTests {
 
               static let mixedCasePath = InnoFlowCore::CasePath<Self, (code: Int, String)>(
                 embed: { value in
-                  .mixed(code: value.code, value.1)
+                  .mixed(code: value.0, value.1)
                 },
                 extract: { output in
                   guard case let .mixed(value0, value1) = output else {

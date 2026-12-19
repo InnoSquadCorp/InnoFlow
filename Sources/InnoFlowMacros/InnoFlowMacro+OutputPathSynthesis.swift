@@ -4,6 +4,7 @@
 
 import Foundation
 import SwiftDiagnostics
+import SwiftParser
 import SwiftSyntax
 import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
@@ -864,7 +865,8 @@ extension InnoFlowMacro {
 
     switch parameters.count {
     case 0:
-      valueType = "Void"
+      // `()` is no name, so no type named `Void` in scope can capture it.
+      valueType = "()"
       embedBody = ".\(caseSource)"
       extractBody =
         "guard case .\(caseSource) = output else { return nil }\nreturn .some(())"
@@ -884,10 +886,11 @@ extension InnoFlowMacro {
           let type = parameter.type.trimmedDescription
           return outputParameterLabel(parameter).map { "\($0): \(type)" } ?? type
         }.joined(separator: ", ") + ")"
+      // An element is read by position: after a period, a label such as
+      // `self` or `init` names something other than the element.
       let arguments = parameters.enumerated().map { index, parameter in
-        let access = outputParameterLabel(parameter).map { "value.\($0)" } ?? "value.\(index)"
-        return outputParameterLabel(parameter, asArgumentLabel: true).map { "\($0): \(access)" }
-          ?? access
+        outputParameterLabel(parameter, asArgumentLabel: true).map { "\($0): value.\(index)" }
+          ?? "value.\(index)"
       }.joined(separator: ", ")
       embedBody = ".\(caseSource)(\(arguments))"
       let bindings = parameters.indices.map { "value\($0)" }.joined(separator: ", ")
@@ -948,7 +951,16 @@ extension InnoFlowMacro {
     asArgumentLabel: Bool = false
   ) -> String? {
     guard let name = parameter.firstName, !isWildcard(name) else { return nil }
-    return identifierSource(name, asArgumentLabel: asArgumentLabel)
+    if asArgumentLabel {
+      return identifierSource(name, asArgumentLabel: true)
+    }
+    // Outside an argument list the label is written in the value type, which
+    // generated code places where an expression expects a type,
+    // `CasePath<Self, (...)>(...)`; a label that is a keyword, such as `init`
+    // or `class`, parses there only when it is escaped.
+    let logicalName = logicalIdentifier(name)
+    return logicalName.isValidSwiftIdentifier(for: .variableName)
+      ? identifierSource(name) : "`\(logicalName)`"
   }
 
   static func outputExistingMemberNames(in outputEnum: EnumDeclSyntax) -> OutputNameTable {
