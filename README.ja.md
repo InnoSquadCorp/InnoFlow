@@ -135,6 +135,8 @@ struct CounterView: View {
 }
 ```
 
+Swift 6 言語モードで `.defaultIsolation(MainActor.self)` を指定してビルドするターゲットでは、機能を `@InnoFlow nonisolated struct Feature` と宣言してください。そうしないと、ネストした `State` と `Action` がメインアクターに隔離され、`Scope`、`IfLet`、`PhaseMap` がコンパイルできません。[既定の MainActor 分離](docs/USER_GUIDE.md#modules-with-default-mainactor-isolation)を参照してください。
+
 ## テスト
 
 `TestStore.exhaustivity` は既定で `.on` です。すべての状態変更を検証し、effect の全アクションと型付き出力を受信して、`await store.finish()` を呼びます。検証クロージャの省略は状態変更なしを意味します。`.off` は意図的な部分テストだけに使い、ランタイム effect エラーは引き続き失敗します。`assertNoBufferedActions()` は途中のキュー確認で、`assertNoMoreActions()` は 6.0 で削除済みです。

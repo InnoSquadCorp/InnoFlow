@@ -1435,6 +1435,10 @@ run_independent_consumer_checks() {
   run_logged_gate_command "Collection lifetime consumer" run_low_priority env \
     INNOFLOW_CONSUMER_PACKAGE_PATH="$ROOT_DIR" INNOFLOW_CONSUMER_JOBS="$SWIFTPM_JOBS" \
     "$SCRIPT_DIR/check-collection-lifetime-consumer.sh"
+  echo "[principle-gates] Checking the independent default isolation consumer"
+  run_logged_gate_command "Default isolation consumer" run_low_priority env \
+    INNOFLOW_CONSUMER_PACKAGE_PATH="$ROOT_DIR" INNOFLOW_CONSUMER_JOBS="$SWIFTPM_JOBS" \
+    "$SCRIPT_DIR/check-default-isolation-consumer.sh"
   echo "[principle-gates] Checking the independent Apple SwiftUI consumer"
   run_logged_gate_command "SwiftUI consumer" run_low_priority env \
     INNOFLOW_PACKAGE_PATH="$ROOT_DIR" SWIFT_JOBS="$SWIFTPM_JOBS" \

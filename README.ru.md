@@ -135,6 +135,8 @@ struct CounterView: View {
 }
 ```
 
+В target, который собирается в языковом режиме Swift 6 с `.defaultIsolation(MainActor.self)`, объявляйте фичи как `@InnoFlow nonisolated struct Feature`. Иначе вложенные `State` и `Action` изолируются на главном акторе, и `Scope`, `IfLet` и `PhaseMap` не компилируются; см. [изоляцию MainActor по умолчанию](docs/USER_GUIDE.md#modules-with-default-mainactor-isolation).
+
 ## Тестирование
 
 По умолчанию `TestStore.exhaustivity` равен `.on`: проверяйте каждое изменение состояния, принимайте все действия эффектов и типизированные выходы, затем вызывайте `await store.finish()`. Отсутствие проверочного замыкания означает отсутствие изменения состояния. `.off` предназначен только для намеренно частичных тестов; ошибки эффектов всё равно приводят к сбою. `assertNoBufferedActions()` проверяет промежуточную очередь; `assertNoMoreActions()` удалён в 6.0.

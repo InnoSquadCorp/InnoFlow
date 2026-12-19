@@ -159,6 +159,29 @@ struct CounterView: View {
 
 `binding(_:to:)` is the canonical spelling. `binding(_:send:)` and existing trailing-closure calls such as `store.binding(\.$step) { .setStep($0) }` are semantically identical compatibility spellings that stay supported without deprecation; prefer `to:` in new code.
 
+### Modules with default MainActor isolation
+
+A target built in Swift 6 language mode with `.defaultIsolation(MainActor.self)`
+makes every unmarked declaration `@MainActor`, including a feature's nested
+`State`, `Action` and `Phase`. A feature that only uses `Reduce` still
+compiles, but composition and phase maps do not: `Scope(state: \.child, …)` and
+`IfLet` report that `WritableKeyPath<…>` does not conform to `Sendable`, and
+`onChange(of:)` and a `static let phaseMap` report a main actor-isolated
+conformance that cannot satisfy a `Sendable` requirement.
+
+Declare the feature `nonisolated` and leave its nested types unmarked:
+`@InnoFlow nonisolated struct Feature { … }`. The nested types inherit the
+opt-out, so key paths to their properties are `Sendable` and their `Equatable`
+and `Hashable` conformances are not isolated, as `Scope`, `IfLet`,
+`onChange(of:)` and `PhaseMap` require. `@BindableField`, `.run` effects,
+`phaseManaged: true`, and a `Store` or SwiftUI `store.binding` used from
+main-actor code keep working. Do not write `nonisolated` on a `State` that
+holds a `@BindableField`: the compiler rejects it for the wrapper's storage.
+The [default-isolation consumer](../Tests/Fixtures/DefaultIsolationConsumer/Sources/DefaultIsolationConsumer/Consumer.swift)
+compiles these shapes in CI and checks that the unmarked composition is still
+rejected. Swift 5 language mode with the same setting compiles unmarked
+features.
+
 ## Composition Surface
 
 InnoFlow 6.1.0 uses a small composition surface instead of multiple authoring styles.
