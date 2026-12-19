@@ -232,6 +232,12 @@ package final class FlowTaskTracker: Sendable {
     /// when the dispatch is cancelled before it starts.
     var unstartedReleases: [FlowTaskActivityID: @Sendable () -> Void] = [:]
     var cancellationScopes: [UUID: WeakCancellationScope] = [:]
+    /// The entry count at which the next registration drops the entries of
+    /// released scopes: twice the live scopes the last prune kept, and at
+    /// least ``minimumScopePruneThreshold``. A prune walks every entry, so
+    /// waiting until the entries have doubled keeps registration amortised
+    /// constant time however many effects of the dispatch are alive.
+    var cancellationScopePruneThreshold = FlowTaskTracker.minimumScopePruneThreshold
     var waiters: [CheckedContinuation<Void, Never>] = []
     var completionObservers: [UUID: @Sendable () -> Void] = [:]
     var isCancelled = false
@@ -253,6 +259,8 @@ package final class FlowTaskTracker: Sendable {
     let waiters: [CheckedContinuation<Void, Never>]
     let observers: [@Sendable () -> Void]
   }
+
+  private static let minimumScopePruneThreshold = 32
 
   private let state = Mutex(State())
   private let outputCapture: (any FlowTaskOutputCapturing)?
@@ -405,7 +413,16 @@ package final class FlowTaskTracker: Sendable {
     let registration = state.withLock {
       state -> (shouldCancel: Bool, liveScopes: [EffectCancellationScope]) in
       guard !state.activities.isEmpty else { return (true, []) }
-      let liveScopes = Self.pruneReleasedScopes(&state)
+      // Entries of released scopes may wait for a later prune: ``cancel()``
+      // loads only the live ones, and finishing drops them all.
+      var liveScopes: [EffectCancellationScope] = []
+      if state.cancellationScopes.count >= state.cancellationScopePruneThreshold {
+        liveScopes = Self.pruneReleasedScopes(&state)
+        state.cancellationScopePruneThreshold = max(
+          Self.minimumScopePruneThreshold,
+          2 * state.cancellationScopes.count
+        )
+      }
       state.cancellationScopes[registrationID] = WeakCancellationScope(value: scope)
       return (state.isCancelled, liveScopes)
     }

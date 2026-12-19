@@ -60,6 +60,11 @@ package final class EffectCancellationBoundaries {
     scopes.liveExactTokenCount
   }
 
+  /// IDs under which a live scope is indexed for ID cancellation.
+  package var indexedCancellationIDCount: Int {
+    scopes.indexedIDCount
+  }
+
   package func nextSequence() -> UInt64 {
     lastIssuedSequence &+= 1
     return lastIssuedSequence
