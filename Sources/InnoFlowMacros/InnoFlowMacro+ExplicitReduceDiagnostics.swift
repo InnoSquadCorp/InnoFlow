@@ -60,8 +60,21 @@ extension InnoFlowMacro {
     )
   }
 
+  /// The modifiers the repair carries onto `body`: the access level.
+  private static let repairableModifiers: [TokenKind] = [
+    .keyword(.public), .keyword(.package), .keyword(.internal), .keyword(.fileprivate),
+    .keyword(.private),
+  ]
+
   private static func isCanonicalReduceFunction(_ function: FunctionDeclSyntax) -> Bool {
+    // Like `innoflow-migrate`, the repair keeps the access level and nothing
+    // else. An attribute or another modifier (`@MainActor`, `nonisolated`,
+    // `@inlinable`) describes the witness, which the macro synthesizes
+    // without it, so moving it onto `body` would change the feature; such a
+    // method is left to its author.
     guard logicalIdentifier(function.name) == "reduce",
+      function.attributes.isEmpty,
+      function.modifiers.allSatisfy({ repairableModifiers.contains($0.name.tokenKind) }),
       function.signature.effectSpecifiers == nil,
       let body = function.body,
       !body.statements.isEmpty
@@ -143,6 +156,7 @@ extension InnoFlowMacro {
       prefix: statementIndent
     )
     let outputName = hasOutput ? "Output" : "Never"
+    let accessPrefix = function.modifiers.map { "\($0.name.text) " }.joined()
     // A legacy EffectTask explicitly cannot emit Output. Keep that closure's
     // inferred type intact and lift it instead of rewriting its return values.
     let promotesOutput = hasOutput && effectOutput == "Never"
@@ -150,7 +164,7 @@ extension InnoFlowMacro {
     let promotion = promotesOutput ? "\n\(reducerIndent).promoteOutput(to: Output.self)" : ""
     return try? VariableDeclSyntax(
       """
-      var body: some Reducer<State, Action, \(raw: outputName)> {
+      \(raw: accessPrefix)var body: some Reducer<State, Action, \(raw: outputName)> {
       \(raw: reducerIndent)\(raw: reducerName) { state, action in
       \(raw: renderedStatements)
       \(raw: reducerIndent)}\(raw: promotion)

@@ -156,7 +156,11 @@ extension InnoFlowMacro {
     }
 
     let source = "@BindableField var \(fieldName): \(payloadType)\(initializerSource)"
+    // The edit replaces the variable together with its leading trivia, so
+    // the line break, indentation and doc comment in front of it move over.
     return try? VariableDeclSyntax("\(raw: source)")
+      .with(\.leadingTrivia, variable.leadingTrivia)
+      .with(\.trailingTrivia, variable.trailingTrivia)
   }
 
   /// Recovers the wrapped value spelling from an initializer that explicitly
