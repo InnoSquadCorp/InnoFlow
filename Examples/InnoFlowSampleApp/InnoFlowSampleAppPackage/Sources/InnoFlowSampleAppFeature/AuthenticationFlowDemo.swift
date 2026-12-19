@@ -112,37 +112,35 @@ struct AuthenticationFlowFeature {
     self.init(dependencies: .init(authService: authService))
   }
 
-  static var phaseMap: PhaseMap<State, Action, State.Phase> {
-    PhaseMap(\State.phase) {
-      From(.idle) {
-        On(.submitCredentials, to: .submitting)
-      }
-      From(.submitting) {
-        On(.cancelSubmission, to: .idle)
-        On(Action.mfaChallengeCasePath, to: .mfaRequired)
-        On(Action.authenticatedCasePath, to: .authenticated)
-        On(Action.failedCasePath, to: .failed)
-      }
-      From(.mfaRequired) {
-        On(.submitMFA, to: .submittingMFA)
-        On(.cancelSubmission, to: .idle)
-      }
-      From(.submittingMFA) {
-        On(.cancelSubmission, to: .mfaRequired)
-        On(Action.authenticatedCasePath, to: .authenticated)
-        On(Action.failedCasePath, to: .failed)
-      }
-      From(.failed) {
-        On(.retry, targets: [.submitting, .submittingMFA]) { state in
-          switch state.lastSubmissionStage {
-          case .credentials:
-            .submitting
-          case .mfa:
-            .submittingMFA
-          }
+  static let phaseMap: PhaseMap<State, Action, State.Phase> = PhaseMap(\State.phase) {
+    From(.idle) {
+      On(.submitCredentials, to: .submitting)
+    }
+    From(.submitting) {
+      On(.cancelSubmission, to: .idle)
+      On(Action.mfaChallengeCasePath, to: .mfaRequired)
+      On(Action.authenticatedCasePath, to: .authenticated)
+      On(Action.failedCasePath, to: .failed)
+    }
+    From(.mfaRequired) {
+      On(.submitMFA, to: .submittingMFA)
+      On(.cancelSubmission, to: .idle)
+    }
+    From(.submittingMFA) {
+      On(.cancelSubmission, to: .mfaRequired)
+      On(Action.authenticatedCasePath, to: .authenticated)
+      On(Action.failedCasePath, to: .failed)
+    }
+    From(.failed) {
+      On(.retry, targets: [.submitting, .submittingMFA]) { state in
+        switch state.lastSubmissionStage {
+        case .credentials:
+          .submitting
+        case .mfa:
+          .submittingMFA
         }
-        On(.dismissError, to: .idle)
       }
+      On(.dismissError, to: .idle)
     }
   }
 

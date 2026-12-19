@@ -263,9 +263,11 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     still waits once. A clock or `TestStore` deadline above one day is clamped
     to one day.
 19. `TestStore` records at initialization whether a Swift Testing test owns it
-    and reports deinitialization diagnostics through that framework. An
-    isolated deinitializer cannot observe `Test.current`, so the safety net
-    must not depend on it.
+    and reports every diagnostic through that framework: deinitialization
+    diagnostics, and failures of calls made from a task that does not inherit
+    the test's task-local values (a detached task, a task created in a
+    callback). Neither an isolated deinitializer nor such a task can observe
+    `Test.current`, so the channel must not depend on it.
 20. Weakly referenced scopes and tokens remove their own registry entry from
     a deinitializer that takes the registry lock. A reference loaded from weak
     storage must leave the critical section before it is released; a
@@ -592,15 +594,13 @@ struct LoadingFeature {
     case _failed(String)
   }
 
-  static var phaseMap: PhaseMap<State, Action, State.Phase> {
-    PhaseMap(\.phase) {
-      From(.idle) {
-        On(.load, to: .loading)
-      }
-      From(.loading) {
-        On(Action.loadedCasePath, to: .loaded)
-        On(Action.failedCasePath, to: .failed)
-      }
+  static let phaseMap: PhaseMap<State, Action, State.Phase> = PhaseMap(\.phase) {
+    From(.idle) {
+      On(.load, to: .loading)
+    }
+    From(.loading) {
+      On(Action.loadedCasePath, to: .loaded)
+      On(Action.failedCasePath, to: .failed)
     }
   }
 
@@ -631,6 +631,8 @@ struct LoadingFeature {
 Rules:
 
 - `PhaseMap` is post-reduce and owns the declared phase key path.
+- Declare the map `static let`: a computed `static var phaseMap` is built again
+  for every action that `phaseManaged: true` reduces (`PhaseMapConstructionTests`).
 - Base reducers must not mutate that phase directly once `PhaseMap` is active.
   A base reducer that returns with another phase than it started with is
   reported as `directPhaseMutation`; a write that leaves the phase equal is
@@ -721,7 +723,7 @@ checkpoint. A failed checkpoint reports the first buffered action and reduces
 it, as a mismatched `receive` does, so later assertions see the state a Store
 reaches. `assertNoMoreActions()` was removed in 6.0.0.
 
-State mismatches include a `Diff:` section before the full expected/actual dump. The renderer defaults to 12 lines, can be overridden with `TestStore(..., diffLineLimit: 24)`, and also reads `INNOFLOW_TESTSTORE_DIFF_LINE_LIMIT`.
+State mismatches include a `Diff:` section before the full expected/actual dump. It shows only values that differ by `==`; `Data` reports its first differing byte, a class field its stored properties (a difference that several paths reach once; an object both states share is skipped), and a value whose own description is its readable form (`Duration`) that description. Like the full dumps, it prints state values, so keep secrets out of test state; `diffLineLimit: 0` drops the diff. The renderer defaults to 12 lines and ends a cut diff with a line that says so, can be overridden with `TestStore(..., diffLineLimit: 24)`, and also reads `INNOFLOW_TESTSTORE_DIFF_LINE_LIMIT`.
 
 For child reducer assertions, project the parent harness instead of building a second store:
 

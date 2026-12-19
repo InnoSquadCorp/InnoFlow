@@ -1712,7 +1712,11 @@ struct TestStoreCoreTests {
       actual: Array(100..<120)
     )
 
-    #expect(diff?.split(separator: "\n").count == 12)
+    // Twelve differences, then a line that says more were cut.
+    let lines = diff?.split(separator: "\n").map(String.init) ?? []
+    #expect(lines.count == 13)
+    #expect(lines.dropLast().allSatisfy { $0.hasPrefix("[") })
+    #expect(lines.last?.hasPrefix("… more differences not shown (limit 12;") == true)
   }
 
   @Test("TestStore diff renderer returns nil when lineLimit is non-positive")

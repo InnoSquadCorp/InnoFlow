@@ -116,8 +116,11 @@ A store records at initialization whether a Swift Testing test created it.
 Failures use `Issue.record` with the actual `SourceLocation` while a Swift
 Testing test is current, and also when the report comes from a store that a
 Swift Testing test created but that can no longer see that test: the
-deinitializer safety net runs with task-local values cleared, so the recorded
-owner, not `Test.current`, selects the channel there. Otherwise failures use
+deinitializer safety net runs with task-local values cleared, and a call made
+from a task that does not inherit the test's task-local values (a detached
+task, or a task created in a callback) cannot see it either, so the recorded
+owner, not `Test.current`, selects the channel there. Swift Testing records
+such an issue without a test, and the run fails. Otherwise failures use
 XCTest's `XCTFail` when XCTest is available. XCTest's public failure interface
 supports file path and line; column precision is available through Swift
 Testing. Skipped assertions remain warnings and never become XCTest failures.

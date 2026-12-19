@@ -320,12 +320,20 @@ ForEachReducer(
 
 ### `SelectedStore`
 
-`SelectedStore` is a read-only derived projection for expensive `Equatable` read models. Use it when
-you want a view to refresh only when the selected value actually changes.
-Dynamic-member reads are SwiftUI view-body conveniences: they diagnose stale
+`SelectedStore` is a read-only derived projection for expensive `Equatable` read models. A reader of
+a selection refreshes only when the selected value actually changes, provided it reads a selection
+it holds. Dynamic-member reads are SwiftUI view-body conveniences: they diagnose stale
 ownership in debug and use the last cached snapshot in optimized builds. Use
 `requireAlive()` when liveness is a precondition, or `optionalValue` when a
 released projection should be handled as absence.
+
+A key-path selection, `store.select(\.phase)`, records no read of the parent when it is
+created, so a view body can create it. Creating a closure-based selection (`select { ... }`,
+`select(dependingOn:)` and `select(dependingOnAll:)`, with or without `id:`) reads the parent's
+state, so a view that creates one in its body, as the examples below do, is invalidated by any
+state change. Hold such a selection, for example in an object that creates it once, and read that
+handle instead of creating it again; see "Key-path selection lifetime" in
+[MIGRATION.md](../MIGRATION.md).
 
 ```swift
 let summary = store.select { state in
@@ -727,18 +735,16 @@ struct ProfileFeature {
     case _failed(String)
   }
 
-  static var phaseMap: PhaseMap<State, Action, State.Phase> {
-    PhaseMap(\.phase) {
-      From(.idle) {
-        On(.load, to: .loading)
-      }
-      From(.loading) {
-        On(Action.loadedCasePath, to: .loaded)
-        On(Action.failedCasePath, to: .failed)
-      }
-      From(.failed) {
-        On(.load, to: .loading)
-      }
+  static let phaseMap: PhaseMap<State, Action, State.Phase> = PhaseMap(\.phase) {
+    From(.idle) {
+      On(.load, to: .loading)
+    }
+    From(.loading) {
+      On(Action.loadedCasePath, to: .loaded)
+      On(Action.failedCasePath, to: .failed)
+    }
+    From(.failed) {
+      On(.load, to: .loading)
     }
   }
 
@@ -937,7 +943,7 @@ consuming actions delivered afterward. For an optional case-path payload, the
 return value is intentionally nested (`Payload??`) so a matched `nil` remains
 distinct from mismatch, timeout, or cancellation.
 
-State mismatch diagnostics now include a `Diff:` section before full expected/actual dumps. The renderer shows 12 lines by default, can be overridden per harness with `TestStore(..., diffLineLimit: 24)`, and also respects `INNOFLOW_TESTSTORE_DIFF_LINE_LIMIT`.
+State mismatch diagnostics now include a `Diff:` section before full expected/actual dumps. It lists only values that differ by `==`: `Data` reports its first differing byte, a class field its stored properties (a difference that several paths reach once; an object both states share is skipped), and `Duration` its description. Like the full dumps, the diff prints state values, including class fields and `Data` bytes, so keep secrets out of test state; `diffLineLimit: 0` drops the diff but not the dumps. The renderer shows 12 lines by default, ends a cut diff with a line that says so, can be overridden per harness with `TestStore(..., diffLineLimit: 24)`, and also respects `INNOFLOW_TESTSTORE_DIFF_LINE_LIMIT`.
 
 For deeply composed reducers, project the parent `TestStore` instead of creating an independent child harness:
 

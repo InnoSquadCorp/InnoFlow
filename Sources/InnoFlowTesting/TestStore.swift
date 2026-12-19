@@ -58,12 +58,29 @@ public final class TestStore<R: Reducer> where R.State: Equatable {
   package let finishActivity = TestStoreFinishActivity()
   package let effectLedgers = TestEffectLedgerRegistry()
   /// Whether a Swift Testing test created this store. Captured at
-  /// initialization because the deinitializer cannot observe `Test.current`.
+  /// initialization because the deinitializer, and a task that does not
+  /// inherit the test's task-local values (a detached task, or a task created
+  /// in a callback), cannot observe `Test.current`.
   package let ownerUsesSwiftTesting = TestStoreReportingContext.isSwiftTestingCurrent
-  package var issueReporter: (String, TestStoreSourceLocation) -> Void = {
+  /// The reporter every failure of this store goes through. Reading it returns
+  /// the installed reporter bound to the recorded owner, so a report selects
+  /// the owner's framework from whichever task makes it.
+  package var issueReporter: (String, TestStoreSourceLocation) -> Void {
+    get { TestStoreReportingContext.bound(issueReporterStorage, owner: ownerUsesSwiftTesting) }
+    set { issueReporterStorage = newValue }
+  }
+  /// The reporter every warning of this store goes through, bound like
+  /// `issueReporter`.
+  package var warningReporter: (String, TestStoreSourceLocation) -> Void {
+    get { TestStoreReportingContext.bound(warningReporterStorage, owner: ownerUsesSwiftTesting) }
+    set { warningReporterStorage = newValue }
+  }
+  /// The installed reporters, not bound to the owner. Code that decorates a
+  /// reporter for a while saves and restores these, so bindings never nest.
+  package var issueReporterStorage: (String, TestStoreSourceLocation) -> Void = {
     testStoreAssertionFailure($0, location: $1)
   }
-  package var warningReporter: (String, TestStoreSourceLocation) -> Void = {
+  package var warningReporterStorage: (String, TestStoreSourceLocation) -> Void = {
     testStoreAssertionWarning($0, location: $1)
   }
 
@@ -195,16 +212,14 @@ public final class TestStore<R: Reducer> where R.State: Equatable {
 
     guard let diagnostic else { return }
     // Task-local values are cleared inside an isolated deinitializer, so the
-    // reporters cannot see the test that owns this store. Restore the owning
-    // framework for the duration of the report; otherwise the safety net
-    // falls through to XCTest and is silently dropped by Swift Testing.
-    TestStoreReportingContext.$ownerUsesSwiftTesting.withValue(ownerUsesSwiftTesting) {
-      switch diagnostic.severity {
-      case .failure:
-        failureReporter(diagnostic.message, diagnostic.location)
-      case .warning:
-        warningReporter(diagnostic.message, diagnostic.location)
-      }
+    // reporters cannot see the test that owns this store. Both reporters were
+    // read bound to the recorded owner; otherwise the safety net would fall
+    // through to XCTest and be silently dropped by Swift Testing.
+    switch diagnostic.severity {
+    case .failure:
+      failureReporter(diagnostic.message, diagnostic.location)
+    case .warning:
+      warningReporter(diagnostic.message, diagnostic.location)
     }
   }
 

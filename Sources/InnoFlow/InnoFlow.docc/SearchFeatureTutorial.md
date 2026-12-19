@@ -270,18 +270,16 @@ struct ManagedSearchFeature {
     dependencies = Dependencies(client: client)
   }
 
-  static var phaseMap: PhaseMap<State, Action, State.Phase> {
-    PhaseMap(\.phase) {
-      From(.idle) { On(.search, to: .searching) }
-      From(.searching) {
-        On(.search, to: .searching, selfTransitionPolicy: .allow)
-        On(Action.loadedCasePath, to: .loaded)
-        On(Action.failedCasePath, to: .failed)
-        On(.cancelSearch, to: .idle)
-      }
-      From(.loaded) { On(.search, to: .searching) }
-      From(.failed) { On(.search, to: .searching) }
+  static let phaseMap: PhaseMap<State, Action, State.Phase> = PhaseMap(\.phase) {
+    From(.idle) { On(.search, to: .searching) }
+    From(.searching) {
+      On(.search, to: .searching, selfTransitionPolicy: .allow)
+      On(Action.loadedCasePath, to: .loaded)
+      On(Action.failedCasePath, to: .failed)
+      On(.cancelSearch, to: .idle)
     }
+    From(.loaded) { On(.search, to: .searching) }
+    From(.failed) { On(.search, to: .searching) }
   }
 
   var body: some Reducer<State, Action, Output> {

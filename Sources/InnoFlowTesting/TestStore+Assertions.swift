@@ -161,6 +161,23 @@ package enum TestStoreReportingContext {
   package static var reportsThroughSwiftTesting: Bool {
     isSwiftTestingCurrent || ownerUsesSwiftTesting
   }
+
+  /// `report`, run with the owner its store recorded at initialization.
+  ///
+  /// A report made where `Test.current` is visible keeps that channel; a
+  /// report made where it is not — the deinitializer, a detached task, a task
+  /// created in a callback — still reaches the framework that owns the store.
+  /// Swift Testing records such an issue without a test, and the run fails.
+  package static func bound(
+    _ report: @escaping (String, TestStoreSourceLocation) -> Void,
+    owner: Bool
+  ) -> (String, TestStoreSourceLocation) -> Void {
+    { message, location in
+      $ownerUsesSwiftTesting.withValue(owner || ownerUsesSwiftTesting) {
+        report(message, location)
+      }
+    }
+  }
 }
 
 func testStoreAssertionFailure(_ message: String, location: TestStoreSourceLocation) {

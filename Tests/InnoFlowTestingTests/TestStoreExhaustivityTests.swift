@@ -201,6 +201,186 @@ struct TestStoreExhaustivityTests {
     #expect(failures[0].contains("parent TestStore"))
   }
 
+  @Test("non-exhaustive receive reports a row that a skipped action removed")
+  func skippedRemovalReportsUnavailableScopedAssertion() async {
+    let store = TestStore(reducer: ExhaustivitySkippedRemovalFeature())
+    store.exhaustivity = .off
+    let row = store.scope(
+      collection: \ExhaustivitySkippedRemovalFeature.State.rows,
+      id: 1,
+      action: ExhaustivitySkippedRemovalFeature.Action.rowActionPath
+    )
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.start)
+    // `.delete(1)` is buffered ahead of the row's `.finished`. The receive
+    // skips it, which removes the row before the received action is reduced:
+    // the row was alive when the call began, so this is a failure of the
+    // call's state assertion, not a stale handle.
+    await row.receive(.finished) {
+      $0.done = true
+    }
+
+    #expect(store.state.rows.map(\.id) == [2])
+    #expect(failures.count == 1)
+    #expect(failures.first?.contains("no longer present") == true)
+    await store.finish()
+  }
+
+  @Test("non-exhaustive receive without an assertion accepts a row that a skipped action removed")
+  func skippedRemovalWithoutAssertionIsPartial() async {
+    let store = TestStore(reducer: ExhaustivitySkippedRemovalFeature())
+    store.exhaustivity = .off
+    let row = store.scope(
+      collection: \ExhaustivitySkippedRemovalFeature.State.rows,
+      id: 1,
+      action: ExhaustivitySkippedRemovalFeature.Action.rowActionPath
+    )
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.start)
+    await row.receive(.finished)
+
+    #expect(store.state.rows.map(\.id) == [2])
+    #expect(failures.isEmpty)
+    await store.finish()
+  }
+
+  @Test("non-exhaustive receive reports a removed row that the received action puts back")
+  func skippedRemovalReportedWhenReceivedActionPutsRowBack() async {
+    let store = TestStore(reducer: ExhaustivitySkippedRemovalFeature())
+    store.exhaustivity = .off
+    let row = store.scope(
+      collection: \ExhaustivitySkippedRemovalFeature.State.rows,
+      id: 1,
+      action: ExhaustivitySkippedRemovalFeature.Action.rowActionPath
+    )
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.startRestoring)
+    // The skipped `.delete(1)` removes the row the call began with, and the
+    // received `.restore` adds a new row with its id. The assertion holds for
+    // the new row, but that is not the row the call asserts on.
+    await row.receive(.restore) {
+      $0.done = true
+    }
+
+    #expect(store.state.rows.map(\.id) == [2, 1])
+    #expect(failures.count == 1)
+    #expect(failures.first?.contains("no longer present") == true)
+    #expect(failures.first?.contains("put back with the same identity") == true)
+    await store.finish()
+  }
+
+  @Test("non-exhaustive receive reports a row that skipped actions removed and put back")
+  func skippedRemovalReportedWhenSkippedActionsPutRowBack() async {
+    let store = TestStore(reducer: ExhaustivitySkippedRemovalFeature())
+    store.exhaustivity = .off
+    let row = store.scope(
+      collection: \ExhaustivitySkippedRemovalFeature.State.rows,
+      id: 1,
+      action: ExhaustivitySkippedRemovalFeature.Action.rowActionPath
+    )
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.startReadding)
+    // The receive skips `.delete(1)` and `.add(1)`: the row is missing
+    // between them, so the row `.finished` reaches is a new one.
+    await row.receive(.finished) {
+      $0.done = true
+    }
+
+    #expect(store.state.rows.map(\.id) == [2, 1])
+    #expect(failures.count == 1)
+    #expect(failures.first?.contains("no longer present") == true)
+    await store.finish()
+  }
+
+  @Test("non-exhaustive receive applies the assertion to a row its action replaces")
+  func receivedReplacementUpdatesTheRow() async {
+    let store = TestStore(reducer: ExhaustivitySkippedRemovalFeature())
+    store.exhaustivity = .off
+    let row = store.scope(
+      collection: \ExhaustivitySkippedRemovalFeature.State.rows,
+      id: 1,
+      action: ExhaustivitySkippedRemovalFeature.Action.rowActionPath
+    )
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.startReplacing)
+    // `.replace` removes the row and appends one with its id in a single
+    // reduction. Rows are identified by id after each reduction, as a
+    // collection scope of a Store identifies them, so this updates the row
+    // the call began with.
+    await row.receive(.replace) {
+      $0.done = true
+    }
+
+    #expect(store.state.rows.map(\.id) == [2, 1])
+    #expect(failures.isEmpty)
+    await store.finish()
+  }
+
+  @Test("non-exhaustive send reports a row that a drained action removed and does not send to it")
+  func drainedRemovalReportsScopedSend() async {
+    let store = TestStore(reducer: ExhaustivitySkippedRemovalFeature())
+    store.exhaustivity = .off
+    let row = store.scope(
+      collection: \ExhaustivitySkippedRemovalFeature.State.rows,
+      id: 1,
+      action: ExhaustivitySkippedRemovalFeature.Action.rowActionPath
+    )
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.start)
+    // The send reduces the buffered `.delete(1)` before its own action: the
+    // row was alive when the call began, so this is a failure of the call,
+    // not a stale handle. A removed row's `ScopedStore` drops the action, so
+    // `.restore` does not put the row back.
+    await row.send(.restore) {
+      $0.done = true
+    }
+
+    #expect(store.state.rows.map(\.id) == [2])
+    #expect(failures.count == 1)
+    #expect(failures.first?.contains("removed the scoped value") == true)
+    await store.finish()
+  }
+
+  @Test("non-exhaustive send reports a row that drained actions removed and put back")
+  func drainedRemovalReportedWhenDrainedActionsPutRowBack() async {
+    let store = TestStore(reducer: ExhaustivitySkippedRemovalFeature())
+    store.exhaustivity = .off
+    let row = store.scope(
+      collection: \ExhaustivitySkippedRemovalFeature.State.rows,
+      id: 1,
+      action: ExhaustivitySkippedRemovalFeature.Action.rowActionPath
+    )
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.startReadding)
+    // The send reduces `.delete(1)`, `.add(1)` and `.row(id: 1, .finished)`
+    // first: the row is missing between them, so the row with id 1 after
+    // them is a new one, and `.reset` is not sent to it.
+    await row.send(.reset) {
+      $0.done = false
+    }
+
+    #expect(store.state.rows.map(\.id) == [2, 1])
+    #expect(store.state.rows.last?.done == true)
+    #expect(failures.count == 1)
+    #expect(failures.first?.contains("removed the scoped value") == true)
+    #expect(failures.first?.contains("put back with the same identity") == true)
+    await store.finish()
+  }
+
   @Test("exhaustive send reports and reduces every pending effect action")
   func exhaustiveSendReportsAndReducesPendingActions() async {
     let store = TestStore(reducer: ExhaustivityActionFeature())
@@ -587,6 +767,85 @@ private struct ExhaustivityRemovalFeature: Reducer {
     switch action {
     case .row(let id, .remove):
       state.rows.removeAll { $0.id == id }
+      return .none
+    }
+  }
+}
+
+private struct ExhaustivitySkippedRemovalFeature: Reducer {
+  struct Row: Equatable, Identifiable, Sendable {
+    let id: Int
+    var done = false
+  }
+
+  struct State: Equatable, Sendable, DefaultInitializable {
+    var rows = [Row(id: 1), Row(id: 2)]
+  }
+
+  enum RowAction: Equatable, Sendable {
+    case finished
+    case restore
+    case replace
+    case reset
+  }
+
+  enum Action: Equatable, Sendable {
+    case start
+    case startRestoring
+    case startReadding
+    case startReplacing
+    case delete(Int)
+    case add(Int)
+    case row(id: Int, action: RowAction)
+
+    static let rowActionPath = CollectionActionPath<Self, Int, RowAction>(
+      embed: Self.row,
+      extract: { action in
+        guard case .row(let id, let rowAction) = action else { return nil }
+        return (id, rowAction)
+      }
+    )
+  }
+
+  func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+    switch action {
+    case .start:
+      return .concatenate(.send(.delete(1)), .send(.row(id: 1, action: .finished)))
+    case .startRestoring:
+      return .concatenate(.send(.delete(1)), .send(.row(id: 1, action: .restore)))
+    case .startReadding:
+      return .concatenate(
+        .send(.delete(1)), .send(.add(1)), .send(.row(id: 1, action: .finished)))
+    case .startReplacing:
+      return .send(.row(id: 1, action: .replace))
+    case .delete(let id):
+      state.rows.removeAll { $0.id == id }
+      return .none
+    case .add(let id):
+      state.rows.append(Row(id: id))
+      return .none
+    case .row(let id, .finished):
+      if let index = state.rows.firstIndex(where: { $0.id == id }) {
+        state.rows[index].done = true
+      }
+      return .none
+    case .row(let id, .restore):
+      // Puts a finished row with this id back when it is missing.
+      if let index = state.rows.firstIndex(where: { $0.id == id }) {
+        state.rows[index].done = true
+      } else {
+        state.rows.append(Row(id: id, done: true))
+      }
+      return .none
+    case .row(let id, .replace):
+      // Replaces the row with a finished one of the same id in one reduction.
+      state.rows.removeAll { $0.id == id }
+      state.rows.append(Row(id: id, done: true))
+      return .none
+    case .row(let id, .reset):
+      if let index = state.rows.firstIndex(where: { $0.id == id }) {
+        state.rows[index].done = false
+      }
       return .none
     }
   }

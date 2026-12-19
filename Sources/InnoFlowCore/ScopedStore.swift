@@ -34,8 +34,8 @@ package func scopedStoreFailureMessage(
       """
   case .collectionIdentityRequired:
     return """
-      \(scopedType) can expose Identifiable only when created with store.scope(collection:action:).
-      Remediation: regenerate the scoped store from parent state using collection scoping.
+      \(scopedType) was scoped with an ID whose type is not the element's Identifiable.ID.
+      Remediation: scope the collection by the element's own id, or read the ID you scoped with.
       """
   }
 }
@@ -716,7 +716,17 @@ extension ScopedStore: CustomDebugStringConvertible {
 }
 
 extension ScopedStore: @MainActor Identifiable where ChildState: Identifiable {
+  /// The identity of the scoped element.
+  ///
+  /// A collection row keeps the ID it was scoped with. A single scope, such as
+  /// `store.scope(state: \.detail, action: ...)` presented with
+  /// `.sheet(item:)`, has no stored ID and reports its child state's current
+  /// `id`. A collection row scoped with an ID of another type than the
+  /// element's `Identifiable.ID` traps.
   public var id: ChildState.ID {
+    if stableID == nil {
+      return state.id
+    }
     guard let id = stableID as? ChildState.ID else {
       preconditionFailure(
         scopedStoreFailureMessage(

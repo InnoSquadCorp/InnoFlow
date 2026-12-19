@@ -219,10 +219,16 @@ struct TestingLocationConsistencyTests {
     let diff = renderStateDiff(expected: hiddenBefore, actual: hiddenAfter)
     #expect(diff?.contains(#"items[0].title: expected "a", actual "b""#) == true)
     #expect(diff?.contains("items[1]: expected <missing>") == true)
+    // Two differences, one line allowed: the first difference, then a line
+    // saying that more were cut.
+    let limited = renderStateDiff(expected: hiddenBefore, actual: hiddenAfter, lineLimit: 1)?
+      .split(separator: "\n").map(String.init)
+    #expect(limited?.count == 2)
+    #expect(limited?.first?.contains("items[0].title") == true)
+    #expect(limited?.last?.hasPrefix("… more differences not shown (limit 1;") == true)
     #expect(
-      renderStateDiff(expected: hiddenBefore, actual: hiddenAfter, lineLimit: 1)?.split(
-        separator: "\n"
-      ).count == 1)
+      renderStateDiff(expected: hiddenBefore, actual: hiddenAfter, lineLimit: 2)?
+        .contains("more differences") == false)
     #expect(renderStateDiff(expected: hiddenBefore, actual: hiddenAfter, lineLimit: 0) == nil)
   }
 

@@ -100,23 +100,21 @@ struct PhaseDrivenTodoFeature {
     self.init(dependencies: .init(todoService: todoService))
   }
 
-  static var phaseMap: PhaseMap<State, Action, State.Phase> {
-    PhaseMap(\State.phase) {
-      From(.idle) {
-        On(.loadTodos, to: .loading)
-      }
-      From(.loading) {
-        On(Action.loadedCasePath, to: .loaded)
-        On(Action.failedCasePath, to: .failed)
-      }
-      From(.loaded) {
-        On(.loadTodos, to: .loading)
-      }
-      From(.failed) {
-        On(.loadTodos, to: .loading)
-        On(.dismissError, targets: [.idle, .loaded]) { state in
-          state.todos.isEmpty ? .idle : .loaded
-        }
+  static let phaseMap: PhaseMap<State, Action, State.Phase> = PhaseMap(\State.phase) {
+    From(.idle) {
+      On(.loadTodos, to: .loading)
+    }
+    From(.loading) {
+      On(Action.loadedCasePath, to: .loaded)
+      On(Action.failedCasePath, to: .failed)
+    }
+    From(.loaded) {
+      On(.loadTodos, to: .loading)
+    }
+    From(.failed) {
+      On(.loadTodos, to: .loading)
+      On(.dismissError, targets: [.idle, .loaded]) { state in
+        state.todos.isEmpty ? .idle : .loaded
       }
     }
   }

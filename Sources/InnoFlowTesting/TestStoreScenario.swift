@@ -209,11 +209,13 @@ public struct TestStoreScenario<R: Reducer>: Sendable where R.State: Equatable {
 
   @MainActor
   public func run(on store: TestStore<R>) async -> TestStoreScenarioResult {
-    let originalFailureReporter = store.issueReporter
-    let originalSkippedReporter = store.warningReporter
+    // The unbound reporters: the store binds the decorated ones to its owner
+    // when they report, and restoring these keeps bindings from nesting.
+    let originalFailureReporter = store.issueReporterStorage
+    let originalSkippedReporter = store.warningReporterStorage
     defer {
-      store.issueReporter = originalFailureReporter
-      store.warningReporter = originalSkippedReporter
+      store.issueReporterStorage = originalFailureReporter
+      store.warningReporterStorage = originalSkippedReporter
     }
 
     var completedLabels: [String] = []

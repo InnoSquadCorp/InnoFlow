@@ -12,7 +12,7 @@ paths += [str(path.relative_to(root)) for path in sorted((root / 'scripts').glob
 mutations = [
     ('source-column', 'Sources/InnoFlowTesting/TestStore+Public.swift', 'column: UInt = #column', 'column: UInt = 1'),
     ('test-framework-routing', 'Sources/InnoFlowTesting/TestStore+Assertions.swift', 'if TestStoreReportingContext.reportsThroughSwiftTesting', 'if false'),
-    ('deinit-owner-framework', 'Sources/InnoFlowTesting/TestStore.swift', 'TestStoreReportingContext.$ownerUsesSwiftTesting.withValue(ownerUsesSwiftTesting)', 'TestStoreReportingContext.$ownerUsesSwiftTesting.withValue(false)'),
+    ('deinit-owner-framework', 'Sources/InnoFlowTesting/TestStore.swift', 'get { TestStoreReportingContext.bound(issueReporterStorage, owner: ownerUsesSwiftTesting) }', 'get { issueReporterStorage }'),
     ('scope-construction', 'Sources/InnoFlowCore/FlowScope.swift', 'fileprivate init()', 'public init()'),
     ('selection-fixed-sleep', 'Tests/InnoFlowSwiftUIIntegrationTests/StoreScopeSelectionTests.swift', None, '\n// Task.sleep(for: .milliseconds(20))\n'),
     ('scenario-threshold', 'Sources/InnoFlowTesting/TestStoreScenario.swift', 'onceSleepersReach count: Int,', 'onceSleepersReach count: Int = 1,'),

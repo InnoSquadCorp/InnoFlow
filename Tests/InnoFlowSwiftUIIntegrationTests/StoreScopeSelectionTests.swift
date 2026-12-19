@@ -1980,8 +1980,8 @@ struct StoreScopeSelectionTests {
       stableID: nil,
       kind: .collectionIdentityRequired
     )
-    #expect(identityRequired.contains("Identifiable") == true)
-    #expect(identityRequired.contains("store.scope(collection:action:)") == true)
+    #expect(identityRequired.contains("Identifiable.ID") == true)
+    #expect(identityRequired.contains("scope the collection by the element's own id") == true)
   }
 
   @Test("ScopedTestStore collection failure helpers include stable ids")

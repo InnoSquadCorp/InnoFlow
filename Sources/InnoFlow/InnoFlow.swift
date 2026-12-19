@@ -84,7 +84,7 @@ public macro InnoFlow() =
 /// the macro requires the type to provide a static `phaseMap` declaration and
 /// automatically wraps the synthesized `reduce(into:action:)` in
 /// `.phaseMap(Self.phaseMap)`. Authors no longer have to remember to call
-/// `.phaseMap(Self.phaseMap)` inside `body`; forgetting `static var phaseMap`
+/// `.phaseMap(Self.phaseMap)` inside `body`; forgetting the static `phaseMap`
 /// becomes a compile-time error rather than a silent runtime drift.
 ///
 /// A boolean marker is used instead of a `WritableKeyPath` argument to avoid
@@ -107,13 +107,11 @@ public macro InnoFlow() =
 ///         case _failed(String)
 ///     }
 ///
-///     static var phaseMap: PhaseMap<State, Action, State.Phase> {
-///         PhaseMap(\.phase) {
-///             From(.idle) { On(.load, to: .loading) }
-///             From(.loading) {
-///                 On(Action.loadedCasePath, to: .loaded)
-///                 On(Action.failedCasePath, to: .failed)
-///             }
+///     static let phaseMap: PhaseMap<State, Action, State.Phase> = PhaseMap(\.phase) {
+///         From(.idle) { On(.load, to: .loading) }
+///         From(.loading) {
+///             On(Action.loadedCasePath, to: .loaded)
+///             On(Action.failedCasePath, to: .failed)
 ///         }
 ///     }
 ///

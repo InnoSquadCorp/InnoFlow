@@ -411,7 +411,7 @@ case so that the generated path names differ, or mark one
 label now mean what their plain spellings mean. 6.0.x ignored them (the
 compiler warned that the label need not be escaped): such a feature now gets
 `.phaseMap(Self.phaseMap)` applied and the phase-managed checks, so a missing
-`static var phaseMap` or an explicit `.phaseMap` in `body` is an error, and
+static `phaseMap` or an explicit `.phaseMap` in `body` is an error, and
 strict totality reports errors. Drop the backticks.
 
 The macro now writes generated compilation conditions on one line without

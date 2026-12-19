@@ -18,7 +18,7 @@ module DocExampleContexts
       ["Sources/InnoFlow/InnoFlow.docc/SearchFeatureTutorial.md", "31e684074ea0990c8653675636583aff714a8be0b72a878f8b16ae52d39ff1d6"],
       ["Sources/InnoFlow/InnoFlow.docc/SearchFeatureTutorial.md", "c06d00ef47661c4b40a20fbc3bd719b5b40e1ca7033699c72821dea9f5af8eb5"],
       ["Sources/InnoFlow/InnoFlow.docc/SearchFeatureTutorial.md", "9ffc339ab6a3e292910750cf8ae060363fa4cc15485728411990c7497071dd4b"],
-      ["Sources/InnoFlow/InnoFlow.docc/SearchFeatureTutorial.md", "11ff189242790535c10fc7f9d337384fb48e180db5b49905e9f739edd11b9476"],
+      ["Sources/InnoFlow/InnoFlow.docc/SearchFeatureTutorial.md", "1f592e46567ed153aeb2b0cec9631ca4648efe55ee1788f897b64788733b2694"],
       ["Sources/InnoFlow/InnoFlow.docc/SearchFeatureTutorial.md", "af57cbba52804257e623d9bb2d1ba28ed253158f8e87bd970c9ac6126c9e9ebc"],
       ["Sources/InnoFlow/InnoFlow.docc/SearchFeatureTutorial.md", "aab46bc173360125c136f3600bdf2cb4b2f18cf3351072df4a606bcdb2fe89e6"],
       ["Sources/InnoFlow/InnoFlow.docc/SearchFeatureTutorial.md", "46b552d7f948b24f7c23cb56a30bfa53462584fd3b2f04b9d16b5915a4daf1a8"],
@@ -76,7 +76,7 @@ module DocExampleContexts
       ["MIGRATION.md", "ed8f62dd418f599ad0618f566ab4d4d55054632b5ca3d1e75571d2cc7244a61c"],
     ],
     "StrictPhaseAttribute" => [
-      ["docs/USER_GUIDE.md", "74e84070d7dfd0ec5d6d803dd3772ffa8a4d2f31f5401076ae779c125e9b68ff"],
+      ["docs/USER_GUIDE.md", "1179ab1be5b76e33b60422787eb8363ae24a00ed53dc64cf56aa9f5779264089"],
       ["PHASE_DRIVEN_MODELING.md", "97ce1853a20819e7b4c28b4db4b30668d1efe2a0bd933ec4e0437a94b4ce825e"],
     ],
     "AdvancedAuthoring" => [
@@ -103,13 +103,13 @@ module DocExampleContexts
       ["docs/INSTRUMENTATION_COOKBOOK.md", "751f0e626b39d7b02e7f8a6987107a0dba8a25f1d2aa874aa9ec324fbaa47bcf"],
     ],
     "CookbookPhaseMap" => [
-      ["docs/INSTRUMENTATION_COOKBOOK.md", "bde925ae1025b2a784d269d56887258f5424774172f6d3141cf10802aae24336"],
+      ["docs/INSTRUMENTATION_COOKBOOK.md", "3e59cc21c0ddf2d4284c3275ea295aed0f91dd804088e78055ad153bc8e9e358"],
     ],
     "CookbookPhaseValidation" => [
       ["docs/INSTRUMENTATION_COOKBOOK.md", "0f1ad41a02934fd352e6dacc1914f43f3753b2ddcc6c68e3f64fd6fe04542ea5"],
     ],
     "DocCPhaseContracts" => [
-      ["Sources/InnoFlow/InnoFlow.docc/PhaseDrivenModeling.md", "37aef6225e84c59299e8d44290b6ae2c47befee5ddf9457bb0681ddf7fc83552"],
+      ["Sources/InnoFlow/InnoFlow.docc/PhaseDrivenModeling.md", "2d02e11401a959ba6d9b2a5d7de17cf131baf5af385993cdbe21e3e892ca7b54"],
       ["Sources/InnoFlow/InnoFlow.docc/PhaseDrivenModeling.md", "3c5f047d4ad85f203f27ebd74d07dfb0098adc5ac0999d66037349f6952cbf5b"],
 ["Sources/InnoFlow/InnoFlow.docc/PhaseDrivenModeling.md", "f5b895c5ea088ddb6e42ef69c307892348bed28f81a014bd471168eb25fa299b"],
       ["Sources/InnoFlow/InnoFlow.docc/PhaseDrivenModeling.md", "15c90a3a89e8587bab3ac75eed442b07dc5abb4530f334b7d4ef1e4f4d8c3be1"],
@@ -118,7 +118,7 @@ module DocExampleContexts
       ["Sources/InnoFlow/InnoFlow.docc/EffectTimingBaseline.md", "1aa75caff7bbe70e8a4117ae1e9a72a35ab509db9e25778630b7a865d0da3c7b"],
     ],
     "DocCWalkthrough" => [
-      ["Sources/InnoFlow/InnoFlow.docc/PhaseDrivenWalkthrough.md", "37175ccc4318fe1250ab24743c167322192c63d070a2545787491b841cbb0b7e"],
+      ["Sources/InnoFlow/InnoFlow.docc/PhaseDrivenWalkthrough.md", "71a9513e45c28cf878c7be8f58891527b7fa92c9e3dd114a8f37994eca6861c8"],
       ["Sources/InnoFlow/InnoFlow.docc/PhaseDrivenWalkthrough.md", "eb83a030d293395b25ac41f200adef51770e0223878e5269ccf9c2e5d17d2754"],
       ["Sources/InnoFlow/InnoFlow.docc/PhaseDrivenWalkthrough.md", "512f4d6d89ceab420cec9917d0656318054b012a3564e94a4a551a6d79ac38d7"],
       ["Sources/InnoFlow/InnoFlow.docc/PhaseDrivenWalkthrough.md", "0b7cc499bdd446deaa29acdae697a4f531bf3878383c9f568fefbc9714f3dd98"],
@@ -498,7 +498,7 @@ module DocExampleContexts
           var body: some Reducer<State, Action, Never> { Reduce { _, _ in .none } }
       SWIFT
       source = source.sub("  // ...\n", state_action)
-      source = source.sub("      // ...\n", "      From(.idle) { On(.load, to: .idle) }\n")
+      source = source.sub("    // ...\n", "    From(.idle) { On(.load, to: .idle) }\n")
       "import OSLog\nstruct Metrics: Sendable { func increment(_ name: String) {} }\nlet metrics = Metrics()\n" + source
     when "CookbookPhaseValidation"
       feature(state: "enum Phase: Hashable, Sendable { case idle }; var phase = Phase.idle") + <<~SWIFT
@@ -536,7 +536,7 @@ module DocExampleContexts
     when "DocCWalkthrough"
       phase_map, body, collection, binding, load, row, graph, totality = blocks
       full = sample(root, "PhaseDrivenFSMDemo.swift")
-      prefix, feature_source = full.split("  static var phaseMap:", 2)
+      prefix, feature_source = full.split("  static let phaseMap:", 2)
       abort "[doc-copyable] Missing walkthrough feature boundary" unless feature_source
       feature_source = prefix + indent(phase_map) + "\n" + indent(body) + "\n}\n"
       row_view = <<~SWIFT
