@@ -530,7 +530,9 @@ where
 /// migration is mechanical. Child reducers must not mutate their own
 /// `Child.State.id`: `reduce(into:action:)` copies the addressed element out of
 /// the parent `IdentifiedArray`, runs the child reducer, then writes it back via
-/// `IdentifiedArray[id:]`, so changing the id can change element location.
+/// `IdentifiedArray[id:]`, which ignores a write whose element has another id
+/// (debug builds assert): every state change of that action is lost, while
+/// its effects still run.
 public struct ForEachIdentifiedReducer<
   ParentState: Sendable,
   ParentAction: Sendable,
@@ -555,7 +557,9 @@ where
   ///
   /// The child reducer must treat `Child.State.id` as stable for the duration of
   /// `reduce(into:action:)`; this reducer writes the copied child state back
-  /// through the same `IdentifiedArray[id:]` address used for lookup.
+  /// through the same `IdentifiedArray[id:]` address used for lookup. A child
+  /// that changes its id loses that action's state changes: the write is
+  /// ignored (debug builds assert), while the action's effects still run.
   public init(
     state: any WritableKeyPath<ParentState, IdentifiedArray<ElementID, Child.State>> & Sendable,
     action: CollectionActionPath<ParentAction, ElementID, Child.Action>,
