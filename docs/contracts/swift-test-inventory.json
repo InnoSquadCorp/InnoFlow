@@ -25,7 +25,7 @@
     "Tests/InnoFlowCoreTests/CollectionScopeCacheRetentionTests.swift": "4a956ad921be92894ef9d112b2010fb311fda9d0ff93c1c0cd793154a62d9cf8",
     "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift": "eaccb74e515f122de78c53b2789c54353b3c4c6c75c59357240070144eed22ec",
     "Tests/InnoFlowCoreTests/CompletionRelayConsistencyTests.swift": "33f09c88171a71b7251f49950e00c3633546520f232f8993ea5e1bb4b6aa50ab",
-    "Tests/InnoFlowCoreTests/DeepEffectTraversalTests.swift": "23577ee67f46021377dee4fb6a6cbfba846eddbbd9ea0ce9d3865d826dc4a5c6",
+    "Tests/InnoFlowCoreTests/DeepEffectTraversalTests.swift": "72d62318abf96d44d4a92e110c5a67daaacbbed97d2af39cfd9f20ea8b41ede3",
     "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift": "4a176511721769af72c6e72525c76ff13653104ccc7835bd022e7060bb51d002",
     "Tests/InnoFlowCoreTests/DiagnosticsRingConsistencyTests.swift": "0605f6ac5c7e57e96a7d2d74b9887851cd2f0d2652a75a63976b5a4d6e7c548e",
     "Tests/InnoFlowCoreTests/EffectCancellationIndexTests.swift": "34a4d94a8fdb322ac1c1b1ce1d1fc122830b11f612092a8c2877c6eb5913b3ca",
@@ -53,6 +53,7 @@
     "Tests/InnoFlowCoreTests/ProjectionStateReadLivenessTests.swift": "5c799eb76ed32995975c592099d58939839247a61f33c0522581b5866bdf21e3",
     "Tests/InnoFlowCoreTests/ReducerCancellationAcceptanceTests.swift": "5242a0b1f807d1b1f55db03298d7ea155979979e8977b6a15fbe87e041d22b21",
     "Tests/InnoFlowCoreTests/ReducerCompositionPerfTests.swift": "24efa0ec44f6b760bd382fe71d4df54107d2294271431107f85e2ea25d2e1abb",
+    "Tests/InnoFlowCoreTests/ReductionTurnFoldScalingTests.swift": "af659d91fd1fc1ac682b34e80f665556256dc13cd0ccc93f8901a5cfb34f943c",
     "Tests/InnoFlowCoreTests/RunLaneSnapshotConsistencyTests.swift": "e66c242be821db94376435d588b1ed891be1d3b0693d70b8e4fa3bf165cc708b",
     "Tests/InnoFlowCoreTests/SnapshotBoundaryConsistencyTests.swift": "aee8ab7d6bf54ec3e837c43c21f32efe53e6e447de395c067540388ea5145b12",
     "Tests/InnoFlowCoreTests/StoreActionQueueTests.swift": "2c203a51b05d390bf6e426ebec0cb1122d54b31413062021f16934d566e4ca74",
@@ -141,6 +142,7 @@
     "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift": "f3cb59afae352c7fd6f3f8ac826d7a682add3dd8451933174616f13bff2c511b",
     "Tests/InnoFlowTestingTests/TestStoreTerminalVerificationTests.swift": "4926a48338f468b90835c4dd47fa4afa0fea67cb70c349a8fd640ab215c0566e",
     "Tests/InnoFlowTestingTests/TestStoreThrottleWindowTests.swift": "797ecdfa8dd537b42a7f1b2a34033041a4016c6ae52893d1bac468a2860c4f7d",
+    "Tests/InnoFlowTestingTests/TestStoreWithdrawalScalingTests.swift": "a1e3e504d09909bfa070da13003569b54c31982310b25f8476e3e18339f27ca1",
     "Tests/InnoFlowTestingTests/TestWaitScaleTests.swift": "3eef94677a232f49a8aac699703ffc3fb41b542a314a49810448b263111f0606",
     "Tests/InnoFlowTestingTests/TestingLocationConsistencyTests.swift": "8760f81826f4f6e588622ad45af1060938017cce12759b48f2a16c0a76630a97",
     "Tests/InnoFlowTests/CapturedProcessTests.swift": "f409704038d014a67162e071c43ca0c87abcd6bcf97e52b3da3b0bd5c68626fb",
@@ -493,7 +495,7 @@
       "displayName": "A store accepts the cancellation in a deep fold and reduces every action",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTraversalTests.swift",
       "identifier": "DeepEffectTraversalTests/storeAcceptsCancellationInDeepFold(fold:)",
-      "line": 102,
+      "line": 101,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -502,7 +504,7 @@
       "displayName": "A store prepares the child lifetime of a deep fold and reduces every action",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTraversalTests.swift",
       "identifier": "DeepEffectTraversalTests/storePreparesChildLifetimeOfDeepFold(fold:)",
-      "line": 114,
+      "line": 113,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2348,6 +2350,15 @@
       "file": "Tests/InnoFlowCoreTests/ReducerCancellationAcceptanceTests.swift",
       "identifier": "ReducerCancellationAcceptanceTests/throttleNotCancelledDuringClockReadRecordsNothing()",
       "line": 2117,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Accepting the cancellation a merge fold requests costs time linear in its depth\")",
+      "conditionalContexts": [],
+      "displayName": "Accepting the cancellation a merge fold requests costs time linear in its depth",
+      "file": "Tests/InnoFlowCoreTests/ReductionTurnFoldScalingTests.swift",
+      "identifier": "ReductionTurnFoldScalingTests/acceptingCancellationOfMergeFoldIsLinear()",
+      "line": 156,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -11644,6 +11655,15 @@
       "file": "Tests/InnoFlowTestingTests/TestStoreThrottleWindowTests.swift",
       "identifier": "TestStoreThrottleWindowTests/unfiredRequestDoesNotWaitForFiredWork(leadingOpener:)",
       "line": 223,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"A cancellation deep in a merge fold skips the buffered values it does not cover cheaply\")",
+      "conditionalContexts": [],
+      "displayName": "A cancellation deep in a merge fold skips the buffered values it does not cover cheaply",
+      "file": "Tests/InnoFlowTestingTests/TestStoreWithdrawalScalingTests.swift",
+      "identifier": "TestStoreWithdrawalScalingTests/cancellationDeepInMergeFoldSkipsUncoveredValuesCheaply()",
+      "line": 137,
       "target": "InnoFlowTestingTests"
     },
     {
