@@ -1223,8 +1223,9 @@ extension TestStore {
       let isOwnDelivery = ownSequence != nil && entry.context?.sequence == ownSequence
       return !isOwnDelivery && entry.isCovered(byCancellationOf: id, upTo: boundary)
     }
-    queue.withdraw { entry, _ in entry.delivery.storeOrder > threshold && isCovered(entry) }
-    outputQueue.withdraw { entry, _ in entry.delivery.storeOrder > threshold && isCovered(entry) }
+    // Coverage first: comparing orders walks ranks as long as the walk is nested deep.
+    queue.withdraw { entry, _ in isCovered(entry) && entry.delivery.storeOrder > threshold }
+    outputQueue.withdraw { entry, _ in isCovered(entry) && entry.delivery.storeOrder > threshold }
   }
 
   /// Removes every delivered value a cancellation the test issues covers: the
