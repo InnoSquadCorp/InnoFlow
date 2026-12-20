@@ -261,6 +261,10 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
 
   package let containsLifetimeMetadata: Bool
 
+  /// Whether this tree holds a drop report (`.diagnosticDrop`), which the
+  /// runtime takes out of the tree before it classifies the rest.
+  package let containsDiagnosticDrop: Bool
+
   /// Whether interpreting this tree can request cancellation before awaiting
   /// asynchronous work (`.cancel`, `cancelInFlight: true`, debounce
   /// replacement, a `latest` lane request). The runtime uses it to skip the
@@ -313,6 +317,20 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
       self.containsLifetimeMetadata = effect.containsLifetimeMetadata
     default:
       self.containsLifetimeMetadata = false
+    }
+    switch operation {
+    case .diagnosticDrop:
+      self.containsDiagnosticDrop = true
+    case .merge(let effects), .concatenate(let effects):
+      self.containsDiagnosticDrop = effects.contains { $0.containsDiagnosticDrop }
+    case .cancellable(let effect, _, _), .debounce(let effect, _, _),
+      .throttle(let effect, _, _, _, _), .animation(let effect, _),
+      .lifetimeScope(_, let effect), .owned(_, let effect):
+      self.containsDiagnosticDrop = effect.containsDiagnosticDrop
+    case .optionalChild(_, _, _, let child, let parent):
+      self.containsDiagnosticDrop = child.containsDiagnosticDrop || parent.containsDiagnosticDrop
+    case .none, .send, .output, .run, .scheduledRun, .cancel:
+      self.containsDiagnosticDrop = false
     }
     switch operation {
     case .cancel, .debounce:
@@ -1056,6 +1074,77 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
     case .none, .send, .output, .run, .scheduledRun, .cancel, .diagnosticDrop:
       preconditionFailure("Only an effect that nests other effects is deep")
     }
+  }
+
+  /// This tree without its drop reports, which `report` receives in the
+  /// order the tree declares them.
+  ///
+  /// A drop report is not work: a composition returns it for an action it
+  /// dropped while reducing that action. The rest of the tree is the one the
+  /// reducers would have returned had each report been `.none`: a `merge` or
+  /// `concatenate` leaves the report out and collapses to a lone remaining
+  /// child, ownership or a lifetime scope around nothing is nothing, and every
+  /// other node keeps its kind. A tree without a report is returned as is.
+  package func strippingDiagnosticDrops(_ report: (Action, ActionDropReason) -> Void) -> Self {
+    guard containsDiagnosticDrop else { return self }
+    guard isDeep else { return strippingShallowDiagnosticDrops(report) }
+    // A deep tree is rebuilt without one native frame per level, as the
+    // transforms rebuild it; subtrees without a report are kept as they are.
+    var levels: [(operation: Operation, children: [Self], rebuilt: [Self])] = []
+    var deepChild: Self? = self
+    while true {
+      if let effect = deepChild {
+        let operation = effect.operation
+        levels.append((operation, operation.nestedEffects, []))
+        deepChild = nil
+      }
+      let innermost = levels.count - 1
+      let next = levels[innermost].rebuilt.count
+      if next < levels[innermost].children.count {
+        let child = levels[innermost].children[next]
+        if !child.containsDiagnosticDrop {
+          levels[innermost].rebuilt.append(child)
+        } else if child.isDeep {
+          deepChild = child
+        } else {
+          levels[innermost].rebuilt.append(child.strippingShallowDiagnosticDrops(report))
+        }
+        continue
+      }
+      let level = levels.removeLast()
+      let rebuilt = Self.rebuildingWithoutDrops(level.operation, from: level.rebuilt)
+      guard !levels.isEmpty else { return rebuilt }
+      levels[levels.count - 1].rebuilt.append(rebuilt)
+    }
+  }
+
+  private func strippingShallowDiagnosticDrops(
+    _ report: (Action, ActionDropReason) -> Void
+  ) -> Self {
+    guard containsDiagnosticDrop else { return self }
+    let operation = self.operation
+    if case .diagnosticDrop(let action, let reason) = operation {
+      report(action, reason)
+      return .none
+    }
+    let children = operation.nestedEffects.map { $0.strippingShallowDiagnosticDrops(report) }
+    return Self.rebuildingWithoutDrops(operation, from: children)
+  }
+
+  /// Rebuilds a node around `children`, from which the drop reports are gone,
+  /// as `rebuilding` does, except that ownership or a lifetime scope around
+  /// nothing is nothing: lifetime preparation wraps no `.none` child in
+  /// ownership, and a lifetime scope wraps only an effect with lifetime
+  /// metadata.
+  private static func rebuildingWithoutDrops(_ operation: Operation, from children: [Self]) -> Self
+  {
+    switch operation {
+    case .owned, .lifetimeScope:
+      guard !children[0].isNone else { return .none }
+    default:
+      break
+    }
+    return rebuilding(operation, from: children)
   }
 
   /// Holds the operation of a deep effect. Releasing a nested effect releases

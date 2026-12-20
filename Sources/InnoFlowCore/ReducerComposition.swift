@@ -462,6 +462,10 @@ public struct IfCaseLet<ParentState: Sendable, ParentAction: Sendable, Child: Re
 }
 
 /// Lifts a child reducer across an identifiable collection in parent state.
+///
+/// A row action for an element the collection no longer holds is dropped,
+/// without an assertion, and reported to `StoreInstrumentation.didDropAction`
+/// with reason `.missingChildState`.
 public struct ForEachReducer<
   ParentState: Sendable,
   ParentAction: Sendable,
@@ -502,7 +506,7 @@ where
     }
 
     guard let index = state[keyPath: self.state].firstIndex(where: { $0.id == id }) else {
-      return .none
+      return missingElementEffect(for: parentAction)
     }
 
     let childEffect = reducer.reduce(
@@ -517,10 +521,26 @@ where
       collection.first { $0.id == id }
     }
   }
+
+  /// Cold path for a row action arriving after the parent removed the row:
+  /// the action is dropped, without an assertion in any build, and reported
+  /// to `StoreInstrumentation.didDropAction` with reason `.missingChildState`.
+  ///
+  /// Kept out of the inlinable `reduce` body because `.reportDrop` is a
+  /// `package`-level instrumentation hook that inlined client code cannot
+  /// reference directly.
+  @usableFromInline
+  func missingElementEffect(for action: ParentAction) -> ReducerEffect<ParentAction, Output> {
+    .reportDrop(action, reason: .missingChildState)
+  }
 }
 
 /// Lifts a child reducer across an `IdentifiedArray` in parent state using
 /// the array's `id → index` map for O(1) child resolution.
+///
+/// A row action for an element the array no longer holds is dropped, without
+/// an assertion, and reported to `StoreInstrumentation.didDropAction` with
+/// reason `.missingChildState`.
 ///
 /// Use this in preference to the generic `ForEachReducer` whenever the
 /// parent stores its rows as an `IdentifiedArray` — the only behavior
@@ -578,7 +598,7 @@ where
       return .none
     }
     guard var element = state[keyPath: self.state][id: id] else {
-      return .none
+      return missingElementEffect(for: parentAction)
     }
 
     let childEffect = reducer.reduce(into: &element, action: childAction)
@@ -591,5 +611,17 @@ where
     }.inLifetimeScope(state: self.state, elementID: elementID) { collection, id in
       collection[id: id]
     }
+  }
+
+  /// Cold path for a row action arriving after the parent removed the row:
+  /// the action is dropped, without an assertion in any build, and reported
+  /// to `StoreInstrumentation.didDropAction` with reason `.missingChildState`.
+  ///
+  /// Kept out of the inlinable `reduce` body because `.reportDrop` is a
+  /// `package`-level instrumentation hook that inlined client code cannot
+  /// reference directly.
+  @usableFromInline
+  func missingElementEffect(for action: ParentAction) -> ReducerEffect<ParentAction, Output> {
+    .reportDrop(action, reason: .missingChildState)
   }
 }

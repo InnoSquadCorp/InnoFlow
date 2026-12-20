@@ -313,8 +313,8 @@ that sets the child to `nil` in response to a child action, such as a close butt
 child. With the parent first, the child never sees that action and debug builds stop at the
 assertion. `optionalChild(state:action:instanceID:reducer:)` always reduces the child before the
 parent. `IfCaseLet` follows the same order; a row action that reaches `ForEachReducer` or
-`ForEachIdentifiedReducer` after the parent removed the row is dropped without an assertion or
-report.
+`ForEachIdentifiedReducer` after the parent removed the row is dropped without an assertion and
+reported to `didDropAction` with reason `.missingChildState`.
 
 ### `IfCaseLet`
 
