@@ -427,7 +427,14 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
     .init(operation: .none)
   }
 
-  /// Returns `true` when this effect has no work to perform.
+  /// Returns `true` when this effect is `.none`, which performs no work.
+  ///
+  /// The effect that only reports a dropped child action is not `.none`: what
+  /// `ForEachReducer` and `ForEachIdentifiedReducer` return for a row action
+  /// whose element is gone (`.none` in 6.1.0 and earlier), and what `IfLet`
+  /// and `IfCaseLet` return in release builds for a child action without
+  /// child state. `isNone` is `false` for it, although a store performs no
+  /// work for it: the store records the report while it handles the action.
   ///
   /// Public (rather than `package`) because inlinable hot paths such as
   /// `Reduce.reduce(into:action:)` need it to skip `.none` children without

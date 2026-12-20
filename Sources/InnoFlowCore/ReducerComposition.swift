@@ -465,7 +465,9 @@ public struct IfCaseLet<ParentState: Sendable, ParentAction: Sendable, Child: Re
 ///
 /// A row action for an element the collection no longer holds is dropped,
 /// without an assertion, and reported to `StoreInstrumentation.didDropAction`
-/// with reason `.missingChildState`.
+/// with reason `.missingChildState`: `reduce(into:action:)` returns the
+/// report, an effect whose `isNone` is `false` (6.1.0 and earlier returned
+/// `.none`), which a store records while it handles the action.
 public struct ForEachReducer<
   ParentState: Sendable,
   ParentAction: Sendable,
@@ -525,6 +527,7 @@ where
   /// Cold path for a row action arriving after the parent removed the row:
   /// the action is dropped, without an assertion in any build, and reported
   /// to `StoreInstrumentation.didDropAction` with reason `.missingChildState`.
+  /// The report is not `.none` (`isNone` is `false`).
   ///
   /// Kept out of the inlinable `reduce` body because `.reportDrop` is a
   /// `package`-level instrumentation hook that inlined client code cannot
@@ -540,7 +543,9 @@ where
 ///
 /// A row action for an element the array no longer holds is dropped, without
 /// an assertion, and reported to `StoreInstrumentation.didDropAction` with
-/// reason `.missingChildState`.
+/// reason `.missingChildState`: `reduce(into:action:)` returns the report, an
+/// effect whose `isNone` is `false` (6.1.0 and earlier returned `.none`),
+/// which a store records while it handles the action.
 ///
 /// Use this in preference to the generic `ForEachReducer` whenever the
 /// parent stores its rows as an `IdentifiedArray` — the only behavior
@@ -616,6 +621,7 @@ where
   /// Cold path for a row action arriving after the parent removed the row:
   /// the action is dropped, without an assertion in any build, and reported
   /// to `StoreInstrumentation.didDropAction` with reason `.missingChildState`.
+  /// The report is not `.none` (`isNone` is `false`).
   ///
   /// Kept out of the inlinable `reduce` body because `.reportDrop` is a
   /// `package`-level instrumentation hook that inlined client code cannot
