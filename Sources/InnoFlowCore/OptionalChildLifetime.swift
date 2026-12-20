@@ -313,11 +313,29 @@ package final class ChildLifetimeRegistry {
     guard requiresPreparation(for: effect) else { return effect }
     let prepared =
       effect.containsLifetimeMetadata
-      ? prepare(effect, parent: nil, path: [], invalidate: invalidate) : effect
+      ? prepareLifetimes(of: effect, traversal: .automatic, invalidate: invalidate) : effect
     // A later parent reducer can remove or replace a collection element without
     // routing another action through that element. Reconcile before delivery.
     reconcile(&roots, state: state, invalidate: invalidate)
     return prepared
+  }
+
+  /// Binds the child work of `effect` to this registry's owners and moves
+  /// its slots to the identities the effect carries, without reconciling the
+  /// registry with a final state.
+  ///
+  /// A tree nested too deeply to recurse through is prepared with an
+  /// explicit stack. Both walks change the slots, and invalidate owners, in
+  /// the same order, and build the same tree.
+  package func prepareLifetimes<Action, Output>(
+    of effect: ReducerEffect<Action, Output>,
+    traversal: EffectTreeTraversal,
+    invalidate: (AnyEffectID) -> Void
+  ) -> ReducerEffect<Action, Output> {
+    if traversal.usesExplicitStack(for: effect) {
+      return prepareWithoutRecursion(effect, invalidate: invalidate)
+    }
+    return prepare(effect, parent: nil, path: [], invalidate: invalidate)
   }
 
   private func reconcile(
@@ -364,15 +382,10 @@ package final class ChildLifetimeRegistry {
     case .lifetimeScope(let id, let nested):
       return prepare(nested, parent: parent, path: path + [id], invalidate: invalidate)
     case .optionalChild(let slot, let before, let after, let child, let parentEffect):
-      let location = Location(path: path, slot: slot)
-      var slots = parent?.children ?? roots
-      var previous = slots[location]
-      if previous?.identity != before {
-        if let previous { close(previous, invalidate: invalidate) }
-        previous = before.map(Node.init)
-      }
+      let opened = openSlot(
+        slot, before: before, parent: parent, path: path, invalidate: invalidate)
       let childEffect: ReducerEffect<Action, Output>
-      if let previous, !child.isNone {
+      if let previous = opened.previous, !child.isNone {
         childEffect = .init(
           operation: .owned(
             owner: previous.owner,
@@ -381,13 +394,7 @@ package final class ChildLifetimeRegistry {
       } else {
         childEffect = .none
       }
-      if before != after {
-        if let previous { close(previous, invalidate: invalidate) }
-        slots[location] = after.map(Node.init)
-      } else {
-        slots[location] = previous
-      }
-      if let parent { parent.children = slots } else { roots = slots }
+      closeSlot(opened, after: after, parent: parent, invalidate: invalidate)
       // Prepare every branch before executing any branch, including siblings.
       return .merge(childEffect, recurse(parentEffect))
     case .merge(let effects):
@@ -414,6 +421,201 @@ package final class ChildLifetimeRegistry {
       return effect
     case .none, .send, .output, .run, .diagnosticDrop:
       return effect
+    }
+  }
+
+  /// An optional child's slot as preparation finds it, before the child's
+  /// effect is prepared.
+  private struct OpenedSlot {
+    let location: Location
+    /// The slot and its siblings as they were when it was opened.
+    let slots: [Location: Node]
+    /// The owner of the child `before` identifies.
+    let previous: Node?
+    let before: AnyEffectID?
+  }
+
+  /// Finds the owner of the child `before` identifies in `slot`: the slot's
+  /// owner when it owns that child, otherwise a new one, after the slot's
+  /// owner is closed.
+  private func openSlot(
+    _ slot: ChildLifetimeSlot,
+    before: AnyEffectID?,
+    parent: Node?,
+    path: [ChildLifetimeProjection],
+    invalidate: (AnyEffectID) -> Void
+  ) -> OpenedSlot {
+    let location = Location(path: path, slot: slot)
+    let slots = parent?.children ?? roots
+    var previous = slots[location]
+    if previous?.identity != before {
+      if let previous { close(previous, invalidate: invalidate) }
+      previous = before.map(Node.init)
+    }
+    return OpenedSlot(location: location, slots: slots, previous: previous, before: before)
+  }
+
+  /// Hands `opened` to the child `after` identifies, once the child's effect
+  /// is prepared.
+  private func closeSlot(
+    _ opened: OpenedSlot,
+    after: AnyEffectID?,
+    parent: Node?,
+    invalidate: (AnyEffectID) -> Void
+  ) {
+    var slots = opened.slots
+    if opened.before != after {
+      if let previous = opened.previous { close(previous, invalidate: invalidate) }
+      slots[opened.location] = after.map(Node.init)
+    } else {
+      slots[opened.location] = opened.previous
+    }
+    if let parent { parent.children = slots } else { roots = slots }
+  }
+
+  /// A node the explicit-stack preparation returns to once an effect nested
+  /// in it is prepared.
+  private struct PreparationFrame<Action: Sendable, Output: Sendable> {
+    enum Kind {
+      /// A node rebuilt from its nested effects once they are prepared.
+      case rebuild(
+        ReducerEffect<Action, Output>.Operation, nested: [ReducerEffect<Action, Output>])
+      /// An optional child whose child effect, owned by `previous`, is being
+      /// prepared.
+      case child(
+        OpenedSlot, previous: Node, after: AnyEffectID?,
+        parentEffect: ReducerEffect<Action, Output>)
+      /// An optional child whose parent effect is being prepared, after its
+      /// child effect `childEffect`.
+      case parent(childEffect: ReducerEffect<Action, Output>)
+    }
+
+    let kind: Kind
+    /// The owner the node's IDs belong to.
+    let parent: Node?
+    /// The projections from that owner's state to the node's slots.
+    let path: [ChildLifetimeProjection]
+    /// The nested effects of a rebuilt node prepared so far.
+    var prepared: [ReducerEffect<Action, Output>] = []
+  }
+
+  /// `prepare(_:parent:path:invalidate:)` with an explicit stack, for a tree
+  /// too deep to recurse through. It prepares the same nodes in the same
+  /// order, so it changes slots and invalidates owners in that order too,
+  /// and it builds each node with the same constructor.
+  private func prepareWithoutRecursion<Action, Output>(
+    _ effect: ReducerEffect<Action, Output>,
+    invalidate: (AnyEffectID) -> Void
+  ) -> ReducerEffect<Action, Output> {
+    typealias Frame = PreparationFrame<Action, Output>
+    var frames: [Frame] = []
+    var visiting:
+      (effect: ReducerEffect<Action, Output>, parent: Node?, path: [ChildLifetimeProjection])? = (
+        effect, nil, []
+      )
+    // The node prepared last.
+    var prepared = ReducerEffect<Action, Output>.none
+    while true {
+      while let node = visiting {
+        visiting = nil
+        let operation = node.effect.operation
+        switch operation {
+        case .lifetimeScope(let id, let nested):
+          visiting = (nested, node.parent, node.path + [id])
+        case .optionalChild(let slot, let before, let after, let child, let parentEffect):
+          let opened = openSlot(
+            slot, before: before, parent: node.parent, path: node.path, invalidate: invalidate)
+          if let previous = opened.previous, !child.isNone {
+            frames.append(
+              Frame(
+                kind: .child(opened, previous: previous, after: after, parentEffect: parentEffect),
+                parent: node.parent, path: node.path))
+            visiting = (child, previous, [])
+          } else {
+            closeSlot(opened, after: after, parent: node.parent, invalidate: invalidate)
+            frames.append(
+              Frame(kind: .parent(childEffect: .none), parent: node.parent, path: node.path))
+            visiting = (parentEffect, node.parent, node.path)
+          }
+        case .merge(let effects), .concatenate(let effects):
+          guard let first = effects.first else {
+            prepared = Self.rebuilt(operation, from: [], namespacedBy: node.parent)
+            break
+          }
+          frames.append(
+            Frame(kind: .rebuild(operation, nested: effects), parent: node.parent, path: node.path))
+          visiting = (first, node.parent, node.path)
+        case .cancellable(let nested, _, _), .debounce(let nested, _, _),
+          .throttle(let nested, _, _, _, _), .animation(let nested, _):
+          frames.append(
+            Frame(
+              kind: .rebuild(operation, nested: [nested]), parent: node.parent, path: node.path))
+          visiting = (nested, node.parent, node.path)
+        case .scheduledRun(let raw, let policy, let priority, let onAdmission, let run):
+          prepared = .init(
+            operation: .scheduledRun(
+              id: node.parent?.owner.namespace(raw) ?? raw, policy: policy, priority: priority,
+              onAdmission: onAdmission, operation: run
+            ))
+        case .cancel(let raw):
+          prepared = .cancel(node.parent?.owner.namespace(raw) ?? raw)
+        case .owned, .none, .send, .output, .run, .diagnosticDrop:
+          prepared = node.effect
+        }
+      }
+      // Return `prepared` to the node it is nested in.
+      while visiting == nil {
+        guard let last = frames.indices.last else { return prepared }
+        switch frames[last].kind {
+        case .rebuild(let operation, let nested):
+          frames[last].prepared.append(prepared)
+          let count = frames[last].prepared.count
+          if count < nested.count {
+            visiting = (nested[count], frames[last].parent, frames[last].path)
+          } else {
+            let frame = frames.removeLast()
+            prepared = Self.rebuilt(operation, from: frame.prepared, namespacedBy: frame.parent)
+          }
+        case .child(let opened, let previous, let after, let parentEffect):
+          let frame = frames.removeLast()
+          let childEffect = ReducerEffect<Action, Output>(
+            operation: .owned(owner: previous.owner, effect: prepared))
+          closeSlot(opened, after: after, parent: frame.parent, invalidate: invalidate)
+          frames.append(
+            Frame(kind: .parent(childEffect: childEffect), parent: frame.parent, path: frame.path))
+          visiting = (parentEffect, frame.parent, frame.path)
+        case .parent(let childEffect):
+          frames.removeLast()
+          prepared = .merge(childEffect, prepared)
+        }
+      }
+    }
+  }
+
+  /// A node with nested effects, as `prepare(_:parent:path:invalidate:)`
+  /// rebuilds it from its prepared nested effects.
+  private static func rebuilt<Action, Output>(
+    _ operation: ReducerEffect<Action, Output>.Operation,
+    from nested: [ReducerEffect<Action, Output>],
+    namespacedBy parent: Node?
+  ) -> ReducerEffect<Action, Output> {
+    func id(_ raw: AnyEffectID) -> AnyEffectID { parent?.owner.namespace(raw) ?? raw }
+    switch operation {
+    case .merge:
+      return .merge(nested)
+    case .concatenate:
+      return .concatenate(nested)
+    case .cancellable(_, let raw, let cancelInFlight):
+      return nested[0].cancellable(id(raw), cancelInFlight: cancelInFlight)
+    case .debounce(_, let raw, let interval):
+      return nested[0].debounce(id(raw), for: interval)
+    case .throttle(_, let raw, let interval, let leading, let trailing):
+      return nested[0].throttle(id(raw), for: interval, leading: leading, trailing: trailing)
+    case .animation(_, let animation):
+      return nested[0].applyingAnimation(animation)
+    case .none, .send, .output, .run, .scheduledRun, .cancel, .diagnosticDrop, .optionalChild,
+      .lifetimeScope, .owned:
+      preconditionFailure("Only a node with nested effects is rebuilt")
     }
   }
 }

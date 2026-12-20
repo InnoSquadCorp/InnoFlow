@@ -281,7 +281,9 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// subtrees keep the recursive, allocation-free paths.
   private static var deepNesting: UInt8 { 32 }
 
-  private var isDeep: Bool { nesting == Self.deepNesting }
+  /// Whether this tree nests `deepNesting` levels or more, so that a pass
+  /// walks it with an explicit stack rather than native recursion.
+  package var isDeep: Bool { nesting == Self.deepNesting }
 
   package init(operation: Operation) {
     switch operation {
@@ -605,11 +607,12 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// To combine many effects, pass them in one call or as one array instead
   /// of folding them in one at a time (`effects.reduce(.none) { .merge($0, $1) }`):
   /// one call adds one level, while a fold nests a level per effect, and the
-  /// runtime walks every level. Lifting and releasing a nested tree use no
-  /// native stack in proportion to its depth, but the pass that accepts the
-  /// cancellation a reducer requests and the preparation of optional-child
-  /// lifetimes still walk a tree that carries such work recursively, so a
-  /// deep enough nesting of it can exhaust the stack.
+  /// runtime walks every level. It walks a deep tree without native stack in
+  /// proportion to its depth, but the pass that accepts the cancellation a
+  /// reducer requests examines, at every `merge` level it reaches,
+  /// everything nested below that level, so for a fold that requests
+  /// cancellation that pass costs time in proportion to the square of the
+  /// depth.
   public static func merge(_ effects: Self...) -> Self {
     merge(effects)
   }
@@ -1103,3 +1106,28 @@ extension ReducerEffect.Operation {
 
 /// The source-compatible spelling for reducers that do not emit outputs.
 public typealias EffectTask<Action: Sendable> = ReducerEffect<Action, Never>
+
+/// How a synchronous pass walks an effect tree.
+///
+/// A pass recurses through a shallow tree and walks a deep one with an
+/// explicit stack, so that its native stack use does not grow with the
+/// depth. Both walks visit the same nodes in the same order; tests choose one
+/// to compare them.
+package enum EffectTreeTraversal: Sendable {
+  /// Recursion for a shallow tree, an explicit stack for a deep one.
+  case automatic
+  /// Recursion, whatever the depth.
+  case recursive
+  /// An explicit stack, whatever the depth.
+  case explicitStack
+
+  package func usesExplicitStack<Action, Output>(
+    for effect: ReducerEffect<Action, Output>
+  ) -> Bool {
+    switch self {
+    case .automatic: effect.isDeep
+    case .recursive: false
+    case .explicitStack: true
+    }
+  }
+}

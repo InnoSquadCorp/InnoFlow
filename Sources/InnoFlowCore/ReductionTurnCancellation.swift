@@ -94,12 +94,25 @@ extension ReductionTurnCancellationAcceptor {
   /// wherever it is in that branch, also behind asynchronous work.
   /// Everything the pass does decide therefore holds in every order the
   /// interpreter may pick.
+  ///
+  /// A tree nested too deeply to recurse through is walked with an explicit
+  /// stack instead. Both walks reach the same nodes in the same order and
+  /// decide each one with the same step.
+  ///
+  /// - Returns: `true` when the interpreter completes the tree without
+  ///   asynchronous work.
+  @discardableResult
   package func acceptSynchronousCancellations(
     in effect: ReducerEffect<Action, Output>,
-    context: EffectExecutionContext
-  ) {
+    context: EffectExecutionContext,
+    traversal: EffectTreeTraversal = .automatic
+  ) -> Bool {
     var turn = ReductionTurnState()
-    _ = acceptSynchronousCancellations(
+    if traversal.usesExplicitStack(for: effect) {
+      return acceptSynchronousCancellationsWithoutRecursion(
+        in: effect, context: context, turn: &turn)
+    }
+    return acceptSynchronousCancellations(
       in: effect, context: context, siblings: MergeSiblings(), turn: &turn)
   }
 
@@ -111,44 +124,149 @@ extension ReductionTurnCancellationAcceptor {
     siblings: MergeSiblings,
     turn: inout ReductionTurnState
   ) -> Bool {
-    /// Whether the interpreter will still admit work in `context` once it has
-    /// applied the cancellations this tree issued before reaching it, or
-    /// `nil` when that depends on the order it runs `merge` children in.
-    ///
-    /// An ID this tree cancelled on the way stops the work only when no other
-    /// branch of an enclosing `merge` cancels it: such a cancel may have been
-    /// recorded by a branch the interpreter reaches after this work.
-    func proceeds(_ context: EffectExecutionContext) -> Bool? {
-      guard context.shouldProceed else { return false }
-      let ids = context.cancellationIDs
-      if ids.contains(where: { turn.cancelledBySelf.contains($0) && !siblings.cancel($0) }) {
-        return false
+    switch reductionTurnStep(effect, context: context, siblings: siblings, turn: &turn) {
+    case .completed(let completesSynchronously):
+      return completesSynchronously
+
+    case .nested(let nested, let nestedContext):
+      return acceptSynchronousCancellations(
+        in: nested, context: nestedContext, siblings: siblings, turn: &turn)
+
+    case .merge(let children, let branches):
+      var completesSynchronously = true
+      for (index, child) in children.enumerated() {
+        let childCompletes = acceptSynchronousCancellations(
+          in: child,
+          context: context,
+          siblings: siblings.entering(branch: index, of: branches),
+          turn: &turn
+        )
+        completesSynchronously = completesSynchronously && childCompletes
       }
-      if ids.contains(where: siblings.cancel) { return nil }
+      return completesSynchronously
+
+    case .concatenate(let children):
+      for child in children {
+        guard let proceeding = turn.proceeds(context, siblings: siblings) else { return false }
+        guard proceeding else { return true }
+        guard
+          acceptSynchronousCancellations(
+            in: child, context: context, siblings: siblings, turn: &turn)
+        else {
+          return false
+        }
+      }
       return true
+    }
+  }
+
+  /// The walk of `acceptSynchronousCancellations(in:context:siblings:turn:)`
+  /// with an explicit stack, for a tree too deep to recurse through.
+  ///
+  /// It keeps one `MergeSiblings`, which it extends on entering a `merge` and
+  /// trims on leaving it, so each step sees the siblings a recursive call
+  /// would have been handed.
+  private func acceptSynchronousCancellationsWithoutRecursion(
+    in effect: ReducerEffect<Action, Output>,
+    context: EffectExecutionContext,
+    turn: inout ReductionTurnState
+  ) -> Bool {
+    var siblings = MergeSiblings()
+    var frames: [ReductionTurnFrame<Action, Output>] = []
+    var visiting: (effect: ReducerEffect<Action, Output>, context: EffectExecutionContext)? = (
+      effect, context
+    )
+    // Whether the subtree walked last completes without asynchronous work.
+    var completes = true
+    while true {
+      while let node = visiting {
+        visiting = nil
+        switch reductionTurnStep(
+          node.effect, context: node.context, siblings: siblings, turn: &turn)
+        {
+        case .completed(let completesSynchronously):
+          completes = completesSynchronously
+        case .nested(let nested, let nestedContext):
+          visiting = (nested, nestedContext)
+        case .merge(let children, let branches):
+          guard let first = children.first else {
+            completes = true
+            break
+          }
+          frames.append(
+            ReductionTurnFrame(
+              children: children, context: node.context, isMerge: true,
+              entersBranches: siblings.enterFirstBranch(of: branches), next: 1))
+          visiting = (first, node.context)
+        case .concatenate(let children):
+          // The frame checks the context before the first child as well.
+          frames.append(
+            ReductionTurnFrame(
+              children: children, context: node.context, isMerge: false,
+              entersBranches: false, next: 0))
+          completes = true
+        }
+      }
+      // Hand the result to the innermost `merge` or `concatenate` that is
+      // still walking its children; it visits its next child or finishes.
+      while visiting == nil {
+        guard var frame = frames.popLast() else { return completes }
+        if frame.isMerge {
+          frame.completes = frame.completes && completes
+          guard frame.next < frame.children.count else {
+            if frame.entersBranches { siblings.leaveBranches() }
+            completes = frame.completes
+            continue
+          }
+          if frame.entersBranches { siblings.moveToBranch(frame.next) }
+        } else {
+          guard completes, frame.next < frame.children.count else { continue }
+          guard let proceeding = turn.proceeds(frame.context, siblings: siblings) else {
+            completes = false
+            continue
+          }
+          guard proceeding else { continue }
+        }
+        visiting = (frame.children[frame.next], frame.context)
+        frame.next += 1
+        frames.append(frame)
+      }
+    }
+  }
+
+  /// Decides `effect` itself, as the interpreter reaches it in `context`, and
+  /// says what the walk reaches next. Both walks take every step here.
+  private func reductionTurnStep(
+    _ effect: ReducerEffect<Action, Output>,
+    context: EffectExecutionContext,
+    siblings: MergeSiblings,
+    turn: inout ReductionTurnState
+  ) -> ReductionTurnStep<Action, Output> {
+    func proceeds(_ context: EffectExecutionContext) -> Bool? {
+      turn.proceeds(context, siblings: siblings)
     }
 
     switch effect.operation {
     case .none, .send, .output, .diagnosticDrop:
-      return true
+      return .completed(true)
 
     case .run, .throttle:
       // An admitted run or throttle awaits; a skipped one returns at its
       // admission guard.
-      return proceeds(context) == false
+      return .completed(proceeds(context) == false)
 
     case .scheduledRun(let id, let policy, _, _, _):
       // The interpreter skips a request whose enclosing context it will not
       // admit before the lane sees it.
-      guard let enclosingProceeds = proceeds(context) else { return false }
-      guard enclosingProceeds else { return true }
+      guard let enclosingProceeds = proceeds(context) else { return .completed(false) }
+      guard enclosingProceeds else { return .completed(true) }
       let scheduledContext = EffectExecutionContext.withCancellation(id, on: context)
       // Another branch can change the lane, or cancel the request, before
       // the interpreter admits it or after: only admission can decide it.
       guard
         !siblings.mayReorder(laneRequest: id, cancellationIDs: scheduledContext.cancellationIDs),
         let requestProceeds = proceeds(scheduledContext)
-      else { return false }
+      else { return .completed(false) }
       let lane = runLane(for: id)
       // So can a branch that cancels a request holding the lane, when the
       // lane answers this request differently without it. A request its own
@@ -157,7 +275,7 @@ extension ReductionTurnCancellationAcceptor {
         siblings.mayChangeAdmission(
           policy: policy.kind, sequence: scheduledContext.sequence ?? 0, lane: lane)
       {
-        return false
+        return .completed(false)
       }
       let admission = admitInReductionTurn(
         id: id,
@@ -173,77 +291,45 @@ extension ReductionTurnCancellationAcceptor {
       )
       // A request the lane does not admit awaits nothing, so a later
       // `concatenate` sibling is still reached in this turn.
-      if case .completed = admission { return true }
-      return false
+      if case .completed = admission { return .completed(true) }
+      return .completed(false)
 
     case .cancel(let id):
-      guard let proceeding = proceeds(context) else { return false }
-      guard proceeding else { return true }
+      guard let proceeding = proceeds(context) else { return .completed(false) }
+      guard proceeding else { return .completed(true) }
       acceptInReductionTurn(.all(id), context: context)
       turn.cancelledBySelf.insert(id)
-      return true
+      return .completed(true)
 
     case .cancellable(let nested, let id, let cancelInFlight):
-      guard let proceeding = proceeds(context) else { return false }
-      guard proceeding else { return true }
+      guard let proceeding = proceeds(context) else { return .completed(false) }
+      guard proceeding else { return .completed(true) }
       if cancelInFlight {
         acceptInReductionTurn(.inFlight(id), context: context)
       }
-      return acceptSynchronousCancellations(
-        in: nested,
-        context: .withCancellation(id, on: context),
-        siblings: siblings,
-        turn: &turn
-      )
+      return .nested(nested, .withCancellation(id, on: context))
 
     case .debounce(_, let id, _):
-      guard let proceeding = proceeds(context) else { return false }
-      guard proceeding else { return true }
+      guard let proceeding = proceeds(context) else { return .completed(false) }
+      guard proceeding else { return .completed(true) }
       // A newer debounce request supersedes its predecessors when it is
       // returned, not when its timer is eventually scheduled.
       acceptInReductionTurn(.inFlight(id), context: .withCancellation(id, on: context))
-      return false
+      return .completed(false)
 
     case .merge(let children):
-      guard let proceeding = proceeds(context) else { return false }
-      guard proceeding else { return true }
-      let branches = MergeBranches(children)
-      var completesSynchronously = true
-      for (index, child) in children.enumerated() {
-        let childCompletes = acceptSynchronousCancellations(
-          in: child,
-          context: context,
-          siblings: siblings.entering(branch: index, of: branches),
-          turn: &turn
-        )
-        completesSynchronously = completesSynchronously && childCompletes
-      }
-      return completesSynchronously
+      guard let proceeding = proceeds(context) else { return .completed(false) }
+      guard proceeding else { return .completed(true) }
+      return .merge(children, MergeBranches(children))
 
     case .concatenate(let children):
-      for child in children {
-        guard let proceeding = proceeds(context) else { return false }
-        guard proceeding else { return true }
-        guard
-          acceptSynchronousCancellations(
-            in: child, context: context, siblings: siblings, turn: &turn)
-        else {
-          return false
-        }
-      }
-      return true
+      return .concatenate(children)
 
     case .animation(let nested, _):
-      return acceptSynchronousCancellations(
-        in: nested, context: context, siblings: siblings, turn: &turn)
+      return .nested(nested, context)
 
     case .owned(let owner, let nested):
-      return acceptSynchronousCancellations(
-        in: nested,
-        context: .withOwner(owner, on: context),
-        siblings: siblings,
-        turn: &turn
-      )
+      return .nested(nested, .withOwner(owner, on: context))
 
     case .optionalChild, .lifetimeScope:
       preconditionFailure("Child lifetime metadata must be prepared synchronously after reduction")
@@ -291,6 +377,52 @@ extension ReductionTurnCancellationAcceptor {
 private struct ReductionTurnState {
   /// IDs this tree cancelled on the way; the interpreter skips their work.
   var cancelledBySelf: Set<AnyEffectID> = []
+
+  /// Whether the interpreter will still admit work in `context` once it has
+  /// applied the cancellations this tree issued before reaching it, or
+  /// `nil` when that depends on the order it runs `merge` children in.
+  ///
+  /// An ID this tree cancelled on the way stops the work only when no other
+  /// branch of an enclosing `merge` cancels it: such a cancel may have been
+  /// recorded by a branch the interpreter reaches after this work.
+  func proceeds(_ context: EffectExecutionContext, siblings: MergeSiblings) -> Bool? {
+    guard context.shouldProceed else { return false }
+    let ids = context.cancellationIDs
+    if ids.contains(where: { cancelledBySelf.contains($0) && !siblings.cancel($0) }) {
+      return false
+    }
+    if ids.contains(where: siblings.cancel) { return nil }
+    return true
+  }
+}
+
+/// What the reduction-turn walk reaches after deciding one node.
+private enum ReductionTurnStep<Action: Sendable, Output: Sendable> {
+  /// The node is decided: whether it completes without asynchronous work.
+  case completed(Bool)
+  /// The node completes as its one nested effect does, walked in the given
+  /// context.
+  case nested(ReducerEffect<Action, Output>, EffectExecutionContext)
+  /// Every child is walked, each with the other branches as siblings, and the
+  /// node completes without asynchronous work when all of them do.
+  case merge([ReducerEffect<Action, Output>], MergeBranches)
+  /// The children are walked in order while each completes without
+  /// asynchronous work and the node's context still proceeds.
+  case concatenate([ReducerEffect<Action, Output>])
+}
+
+/// A `merge` or `concatenate` whose children the explicit-stack walk visits.
+private struct ReductionTurnFrame<Action: Sendable, Output: Sendable> {
+  let children: [ReducerEffect<Action, Output>]
+  let context: EffectExecutionContext
+  let isMerge: Bool
+  /// Whether the `merge` added a level to the walk's `MergeSiblings`.
+  let entersBranches: Bool
+  /// The child the walk visits next.
+  var next: Int
+  /// Whether every child of a `merge` visited so far completes without
+  /// asynchronous work.
+  var completes = true
 }
 
 /// The IDs one subtree touches anywhere: work the interpreter reaches only
@@ -306,37 +438,46 @@ private struct EffectFootprint {
   /// only its own window and releases nothing.
   var releasedIDs: Set<AnyEffectID> = []
 
+  /// Adds the IDs `effect` touches anywhere. The walk uses an explicit stack,
+  /// since a branch can nest deeper than native recursion can go; the sets do
+  /// not depend on the order it visits nodes in.
   mutating func collect<Action, Output>(_ effect: ReducerEffect<Action, Output>) {
-    switch effect.operation {
-    case .none, .send, .output, .run, .diagnosticDrop:
-      return
-    case .scheduledRun(let id, let policy, _, _, _):
-      laneIDs.insert(id)
-      if case .latest = policy {
+    var next: ReducerEffect<Action, Output>? = effect
+    var pending: [ReducerEffect<Action, Output>] = []
+    while let current = next {
+      next = nil
+      switch current.operation {
+      case .none, .send, .output, .run, .diagnosticDrop:
+        break
+      case .scheduledRun(let id, let policy, _, _, _):
+        laneIDs.insert(id)
+        if case .latest = policy {
+          releasedIDs.insert(id)
+        }
+      case .cancel(let id):
+        cancelledIDs.insert(id)
         releasedIDs.insert(id)
-      }
-    case .cancel(let id):
-      cancelledIDs.insert(id)
-      releasedIDs.insert(id)
-    case .cancellable(let nested, let id, let cancelInFlight):
-      if cancelInFlight {
+      case .cancellable(let nested, let id, let cancelInFlight):
+        if cancelInFlight {
+          releasedIDs.insert(id)
+        }
+        next = nested
+      case .debounce(let nested, let id, _):
         releasedIDs.insert(id)
+        next = nested
+      case .throttle(let nested, _, _, _, _):
+        next = nested
+      case .merge(let children), .concatenate(let children):
+        pending.append(contentsOf: children)
+      case .animation(let nested, _), .owned(_, let nested), .lifetimeScope(_, let nested):
+        next = nested
+      case .optionalChild(_, _, _, let child, let parent):
+        next = child
+        pending.append(parent)
       }
-      collect(nested)
-    case .debounce(let nested, let id, _):
-      releasedIDs.insert(id)
-      collect(nested)
-    case .throttle(let nested, _, _, _, _):
-      collect(nested)
-    case .merge(let children), .concatenate(let children):
-      for child in children {
-        collect(child)
+      if next == nil {
+        next = pending.popLast()
       }
-    case .animation(let nested, _), .owned(_, let nested), .lifetimeScope(_, let nested):
-      collect(nested)
-    case .optionalChild(_, _, _, let child, let parent):
-      collect(child)
-      collect(parent)
     }
   }
 }
@@ -421,6 +562,28 @@ private struct MergeSiblings {
     var siblings = self
     siblings.levels.append((branches, branch))
     return siblings
+  }
+
+  /// Enters the first branch of a `merge` whose branches are `branches`, in
+  /// place, for a walk that leaves each subtree before it enters the next.
+  ///
+  /// - Returns: whether that adds a level, which `moveToBranch(_:)` and
+  ///   `leaveBranches()` then change. Like `entering(branch:of:)`, a `merge`
+  ///   whose branches request no lane and release nothing adds none.
+  mutating func enterFirstBranch(of branches: MergeBranches) -> Bool {
+    guard !branches.isEmpty else { return false }
+    levels.append((branches, 0))
+    return true
+  }
+
+  /// Moves the innermost level to `branch` of its `merge`.
+  mutating func moveToBranch(_ branch: Int) {
+    levels[levels.count - 1].branch = branch
+  }
+
+  /// Leaves the innermost level's `merge`.
+  mutating func leaveBranches() {
+    levels.removeLast()
   }
 
   /// Whether another branch cancels `id`, its own sequence included.
