@@ -171,7 +171,7 @@ extension ReductionTurnCancellationAcceptor {
     context: EffectExecutionContext,
     turn: inout ReductionTurnState
   ) -> Bool {
-    var siblings = MergeSiblings()
+    var siblings = MergeSiblings.counting()
     var frames: [ReductionTurnFrame<Action, Output>] = []
     var visiting: (effect: ReducerEffect<Action, Output>, context: EffectExecutionContext)? = (
       effect, context
@@ -427,7 +427,7 @@ private struct ReductionTurnFrame<Action: Sendable, Output: Sendable> {
 
 /// The IDs one subtree touches anywhere: work the interpreter reaches only
 /// after awaiting, and delayed work, count as much as work it reaches at once.
-private struct EffectFootprint {
+struct EffectFootprint: Sendable {
   /// Lanes the subtree requests.
   var laneIDs: Set<AnyEffectID> = []
   /// IDs the subtree cancels, its own sequence included (`.cancel`).
@@ -438,6 +438,57 @@ private struct EffectFootprint {
   /// only its own window and releases nothing.
   var releasedIDs: Set<AnyEffectID> = []
 
+  /// The footprint of `effect`.
+  ///
+  /// A deep tree keeps the footprint of each of its deep subtrees, computed
+  /// nested subtrees first, so that every enclosing `merge` level reads it
+  /// instead of walking the subtree again: a fold costs time in proportion to
+  /// its depth when its levels add few new IDs.
+  static func of<Action, Output>(_ effect: ReducerEffect<Action, Output>) -> EffectFootprint {
+    guard effect.isDeep else {
+      var footprint = EffectFootprint()
+      footprint.collect(effect)
+      return footprint
+    }
+    if let footprint = effect.memoizedFootprint { return footprint }
+    var computed = EffectFootprint()
+    var pending: [(effect: ReducerEffect<Action, Output>, nestedDone: Bool)] = [(effect, false)]
+    while let entry = pending.popLast() {
+      guard entry.effect.memoizedFootprint == nil else { continue }
+      let operation = entry.effect.operation
+      let nested = operation.nestedEffects
+      guard entry.nestedDone else {
+        pending.append((entry.effect, true))
+        for child in nested where child.isDeep {
+          pending.append((child, false))
+        }
+        continue
+      }
+      // Starting from a nested footprint shares its sets, so a level that
+      // adds no new ID copies none.
+      var footprint: EffectFootprint?
+      var shallow: [ReducerEffect<Action, Output>] = []
+      for child in nested {
+        guard let childFootprint = child.memoizedFootprint else {
+          shallow.append(child)
+          continue
+        }
+        if footprint == nil {
+          footprint = childFootprint
+        } else {
+          footprint?.formUnion(childFootprint)
+        }
+      }
+      computed = footprint ?? EffectFootprint()
+      computed.insertOwnIDs(of: operation)
+      for child in shallow {
+        computed.collect(child)
+      }
+      entry.effect.memoizeFootprint(computed)
+    }
+    return computed
+  }
+
   /// Adds the IDs `effect` touches anywhere. The walk uses an explicit stack,
   /// since a branch can nest deeper than native recursion can go; the sets do
   /// not depend on the order it visits nodes in.
@@ -446,31 +497,17 @@ private struct EffectFootprint {
     var pending: [ReducerEffect<Action, Output>] = []
     while let current = next {
       next = nil
-      switch current.operation {
-      case .none, .send, .output, .run, .diagnosticDrop:
+      let operation = current.operation
+      insertOwnIDs(of: operation)
+      switch operation {
+      case .none, .send, .output, .run, .scheduledRun, .cancel, .diagnosticDrop:
         break
-      case .scheduledRun(let id, let policy, _, _, _):
-        laneIDs.insert(id)
-        if case .latest = policy {
-          releasedIDs.insert(id)
-        }
-      case .cancel(let id):
-        cancelledIDs.insert(id)
-        releasedIDs.insert(id)
-      case .cancellable(let nested, let id, let cancelInFlight):
-        if cancelInFlight {
-          releasedIDs.insert(id)
-        }
-        next = nested
-      case .debounce(let nested, let id, _):
-        releasedIDs.insert(id)
-        next = nested
-      case .throttle(let nested, _, _, _, _):
+      case .cancellable(let nested, _, _), .debounce(let nested, _, _),
+        .throttle(let nested, _, _, _, _), .animation(let nested, _), .owned(_, let nested),
+        .lifetimeScope(_, let nested):
         next = nested
       case .merge(let children), .concatenate(let children):
         pending.append(contentsOf: children)
-      case .animation(let nested, _), .owned(_, let nested), .lifetimeScope(_, let nested):
-        next = nested
       case .optionalChild(_, _, _, let child, let parent):
         next = child
         pending.append(parent)
@@ -480,23 +517,74 @@ private struct EffectFootprint {
       }
     }
   }
+
+  /// Adds the IDs `operation` itself touches, not those of its nested effects.
+  mutating func insertOwnIDs<Action, Output>(
+    of operation: ReducerEffect<Action, Output>.Operation
+  ) {
+    switch operation {
+    case .scheduledRun(let id, let policy, _, _, _):
+      laneIDs.insert(id)
+      if case .latest = policy {
+        releasedIDs.insert(id)
+      }
+    case .cancel(let id):
+      cancelledIDs.insert(id)
+      releasedIDs.insert(id)
+    case .cancellable(_, let id, let cancelInFlight):
+      if cancelInFlight {
+        releasedIDs.insert(id)
+      }
+    case .debounce(_, let id, _):
+      releasedIDs.insert(id)
+    case .none, .send, .output, .run, .throttle, .merge, .concatenate, .animation, .owned,
+      .lifetimeScope, .optionalChild, .diagnosticDrop:
+      break
+    }
+  }
+
+  mutating func formUnion(_ other: EffectFootprint) {
+    laneIDs.formUnion(other.laneIDs)
+    cancelledIDs.formUnion(other.cancelledIDs)
+    releasedIDs.formUnion(other.releasedIDs)
+  }
 }
 
 /// Which branches of one `merge` touch each ID.
 private struct MergeBranches {
-  private enum Holders {
+  fileprivate enum Holders {
     case one(Int)
     case several
   }
 
-  private var lanes: [AnyEffectID: Holders] = [:]
-  private var cancelled: [AnyEffectID: Holders] = [:]
-  private var released: [AnyEffectID: Holders] = [:]
+  fileprivate private(set) var lanes: [AnyEffectID: Holders] = [:]
+  fileprivate private(set) var cancelled: [AnyEffectID: Holders] = [:]
+  fileprivate private(set) var released: [AnyEffectID: Holders] = [:]
+
+  /// The IDs each branch alone touches, by branch.
+  fileprivate struct SoleHolders {
+    var lanes: [Int: [AnyEffectID]] = [:]
+    var cancelled: [Int: [AnyEffectID]] = [:]
+    var released: [Int: [AnyEffectID]] = [:]
+  }
+
+  fileprivate func soleHolders() -> SoleHolders {
+    func index(_ holders: [AnyEffectID: Holders]) -> [Int: [AnyEffectID]] {
+      var byBranch: [Int: [AnyEffectID]] = [:]
+      for (id, holder) in holders {
+        if case .one(let branch) = holder {
+          byBranch[branch, default: []].append(id)
+        }
+      }
+      return byBranch
+    }
+    return SoleHolders(
+      lanes: index(lanes), cancelled: index(cancelled), released: index(released))
+  }
 
   init<Action, Output>(_ branches: [ReducerEffect<Action, Output>]) {
     for (index, branch) in branches.enumerated() {
-      var footprint = EffectFootprint()
-      footprint.collect(branch)
+      let footprint = EffectFootprint.of(branch)
       Self.add(footprint.laneIDs, branch: index, to: &lanes)
       Self.add(footprint.cancelledIDs, branch: index, to: &cancelled)
       Self.add(footprint.releasedIDs, branch: index, to: &released)
@@ -554,13 +642,55 @@ private struct MergeBranches {
 /// the interpreter may run before that node or after it.
 private struct MergeSiblings {
   private var levels: [(branches: MergeBranches, branch: Int)] = []
+  /// For a walk that enters and leaves `merge` levels in place: for each ID,
+  /// how many levels have a branch other than the current one that touches
+  /// it, so a question takes one lookup instead of a scan of every level.
+  /// `nil` for a walk that hands each subtree a copy.
+  private var counts: Counts?
+
+  private struct Counts {
+    var lanes: [AnyEffectID: Int] = [:]
+    var cancelled: [AnyEffectID: Int] = [:]
+    var released: [AnyEffectID: Int] = [:]
+    /// The IDs each branch alone touches, for every entered level.
+    var soleHolders: [MergeBranches.SoleHolders] = []
+  }
+
+  /// Siblings for a walk that changes them in place, answering from counts.
+  static func counting() -> MergeSiblings {
+    var siblings = MergeSiblings()
+    siblings.counts = Counts()
+    return siblings
+  }
+
+  /// Adds `delta` for every ID in `holders` that a branch other than
+  /// `branch` touches.
+  private static func count(
+    _ holders: [AnyEffectID: MergeBranches.Holders],
+    otherThan branch: Int,
+    by delta: Int,
+    into counts: inout [AnyEffectID: Int]
+  ) {
+    for (id, holder) in holders {
+      if case .one(let only) = holder, only == branch { continue }
+      count(id, by: delta, into: &counts)
+    }
+  }
+
+  private static func count(
+    _ id: AnyEffectID, by delta: Int, into counts: inout [AnyEffectID: Int]
+  ) {
+    let total = counts[id, default: 0] + delta
+    counts[id] = total == 0 ? nil : total
+  }
 
   /// The siblings of `branch`'s subtree in a `merge` whose branches are
   /// `branches`.
   func entering(branch: Int, of branches: MergeBranches) -> MergeSiblings {
-    guard !branches.isEmpty else { return self }
     var siblings = self
-    siblings.levels.append((branches, branch))
+    if siblings.enterFirstBranch(of: branches), branch != 0 {
+      siblings.moveToBranch(branch)
+    }
     return siblings
   }
 
@@ -573,22 +703,47 @@ private struct MergeSiblings {
   mutating func enterFirstBranch(of branches: MergeBranches) -> Bool {
     guard !branches.isEmpty else { return false }
     levels.append((branches, 0))
+    if counts != nil {
+      counts!.soleHolders.append(branches.soleHolders())
+      Self.count(branches.lanes, otherThan: 0, by: 1, into: &counts!.lanes)
+      Self.count(branches.cancelled, otherThan: 0, by: 1, into: &counts!.cancelled)
+      Self.count(branches.released, otherThan: 0, by: 1, into: &counts!.released)
+    }
     return true
   }
 
   /// Moves the innermost level to `branch` of its `merge`.
   mutating func moveToBranch(_ branch: Int) {
-    levels[levels.count - 1].branch = branch
+    let innermost = levels.count - 1
+    let previous = levels[innermost].branch
+    levels[innermost].branch = branch
+    guard counts != nil else { return }
+    // Only the IDs that the previous or the new branch alone touches change
+    // whether another branch touches them.
+    let sole = counts!.soleHolders[innermost]
+    for id in sole.lanes[previous] ?? [] { Self.count(id, by: 1, into: &counts!.lanes) }
+    for id in sole.lanes[branch] ?? [] { Self.count(id, by: -1, into: &counts!.lanes) }
+    for id in sole.cancelled[previous] ?? [] { Self.count(id, by: 1, into: &counts!.cancelled) }
+    for id in sole.cancelled[branch] ?? [] { Self.count(id, by: -1, into: &counts!.cancelled) }
+    for id in sole.released[previous] ?? [] { Self.count(id, by: 1, into: &counts!.released) }
+    for id in sole.released[branch] ?? [] { Self.count(id, by: -1, into: &counts!.released) }
   }
 
   /// Leaves the innermost level's `merge`.
   mutating func leaveBranches() {
-    levels.removeLast()
+    let level = levels.removeLast()
+    guard counts != nil else { return }
+    counts!.soleHolders.removeLast()
+    Self.count(level.branches.lanes, otherThan: level.branch, by: -1, into: &counts!.lanes)
+    Self.count(
+      level.branches.cancelled, otherThan: level.branch, by: -1, into: &counts!.cancelled)
+    Self.count(level.branches.released, otherThan: level.branch, by: -1, into: &counts!.released)
   }
 
   /// Whether another branch cancels `id`, its own sequence included.
   func cancel(_ id: AnyEffectID) -> Bool {
-    levels.contains { $0.branches.otherBranch(than: $0.branch, cancels: id) }
+    if let counts { return counts.cancelled[id] != nil }
+    return levels.contains { $0.branches.otherBranch(than: $0.branch, cancels: id) }
   }
 
   /// Whether another branch can decide a lane request first or last: it
@@ -600,7 +755,10 @@ private struct MergeSiblings {
   /// has checked the enclosing IDs with `proceeds(context)` already, and
   /// checks the lane ID with `proceeds(scheduledContext)` in the same guard.
   func mayReorder(laneRequest lane: AnyEffectID, cancellationIDs: [AnyEffectID]) -> Bool {
-    levels.contains { level in
+    if let counts {
+      return counts.lanes[lane] != nil || cancellationIDs.contains { counts.cancelled[$0] != nil }
+    }
+    return levels.contains { level in
       level.branches.otherBranch(than: level.branch, requestsLane: lane)
         || cancellationIDs.contains { level.branches.otherBranch(than: level.branch, cancels: $0) }
     }
@@ -609,7 +767,8 @@ private struct MergeSiblings {
   /// Whether another branch requests any cancellation of `id`, which can
   /// release work another effect owns under it.
   func releaseWork(under id: AnyEffectID) -> Bool {
-    levels.contains { $0.branches.otherBranch(than: $0.branch, releasesWorkUnder: id) }
+    if let counts { return counts.released[id] != nil }
+    return levels.contains { $0.branches.otherBranch(than: $0.branch, releasesWorkUnder: id) }
   }
 
   /// Whether another branch can change what `lane` answers a request with

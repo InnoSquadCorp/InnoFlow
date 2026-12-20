@@ -285,6 +285,18 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// walks it with an explicit stack rather than native recursion.
   package var isDeep: Bool { nesting == Self.deepNesting }
 
+  /// The footprint the reduction-turn pass derived from this tree, kept with
+  /// a deep tree so that every enclosing `merge` level reads it instead of
+  /// walking the tree again. A shallow tree keeps none.
+  var memoizedFootprint: EffectFootprint? {
+    deepStorage?.footprint.withLock { $0 }
+  }
+
+  /// Keeps `footprint`, which must be this tree's, with a deep tree.
+  func memoizeFootprint(_ footprint: EffectFootprint) {
+    deepStorage?.footprint.withLock { $0 = footprint }
+  }
+
   package init(operation: Operation) {
     switch operation {
     case .optionalChild, .lifetimeScope:
@@ -608,11 +620,12 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// of folding them in one at a time (`effects.reduce(.none) { .merge($0, $1) }`):
   /// one call adds one level, while a fold nests a level per effect, and the
   /// runtime walks every level. It walks a deep tree without native stack in
-  /// proportion to its depth, but the pass that accepts the cancellation a
-  /// reducer requests examines, at every `merge` level it reaches,
-  /// everything nested below that level, so for a fold that requests
-  /// cancellation that pass costs time in proportion to the square of the
-  /// depth.
+  /// proportion to its depth. The pass that accepts the cancellation a
+  /// reducer requests examines, at every `merge` level it reaches, the
+  /// cancellation identifiers nested below that level: for a fold whose
+  /// levels add few new identifiers it costs time in proportion to the depth
+  /// as well, and for a fold that adds a new identifier at every level, in
+  /// proportion to the depth times the number of identifiers.
   public static func merge(_ effects: Self...) -> Self {
     merge(effects)
   }
@@ -1046,6 +1059,8 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// releases to a worklist and releases them one at a time.
   private final class DeepStorage: Sendable {
     private let state: Mutex<Operation>
+    /// The tree's footprint, once a reduction-turn pass derived it.
+    let footprint = Mutex<EffectFootprint?>(nil)
 
     init(_ operation: Operation) {
       state = Mutex(operation)
@@ -1088,7 +1103,7 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
 
 extension ReducerEffect.Operation {
   /// The effects this operation nests, in the order the transforms rebuild them.
-  fileprivate var nestedEffects: [ReducerEffect<Action, Output>] {
+  var nestedEffects: [ReducerEffect<Action, Output>] {
     switch self {
     case .merge(let effects), .concatenate(let effects):
       return effects
