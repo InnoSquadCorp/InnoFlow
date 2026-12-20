@@ -6,9 +6,18 @@ import InnoFlowCore
 import InnoFlowTesting
 import Testing
 
-/// How deep the folds below nest: deep enough that a pass recursing once per
-/// level exhausts a debug build's main-thread stack.
-private let traversedDepth = 5_000
+/// How deep the folds whose every action a test store reduces nest: deep
+/// enough that the passes take their explicit-stack walks. A test store's
+/// cost of delivering the actions of one deep fold grows faster than their
+/// number, so this stays shallow.
+private let deliveredDepth = 500
+
+/// How deep the fold that goes beyond native recursion nests. Before the
+/// passes walked deep trees with an explicit stack, a test store overflowed a
+/// debug build's main thread at 2,000 levels and passed at 1,500; twice that
+/// leaves a margin. Its levels cancel an identifier no work carries, so the
+/// test store delivers one action rather than one per level.
+private let traversedDepth = 4_000
 
 /// An effect folded in one level at a time.
 enum DeepTestStoreFold: String, CaseIterable, Sendable, CustomTestStringConvertible {
@@ -27,10 +36,10 @@ enum DeepTestStoreFold: String, CaseIterable, Sendable, CustomTestStringConverti
   }
 }
 
-/// A child whose `.start` returns `traversedDepth` sends folded one at a time
-/// around a `.cancel`, run under an optional-child lifetime: a test store
-/// prepares that lifetime over the whole fold, then runs the reduction-turn
-/// acceptance pass over it.
+/// A child whose `.start` returns sends folded one at a time around a
+/// `.cancel`, run under an optional-child lifetime: a test store prepares
+/// that lifetime over the whole fold, then runs the reduction-turn acceptance
+/// pass over it.
 private struct DeepLifetimeChild: Reducer {
   struct State: Equatable, Sendable {
     var id = 1
@@ -39,6 +48,9 @@ private struct DeepLifetimeChild: Reducer {
 
   enum Action: Equatable, Sendable {
     case start(DeepTestStoreFold)
+    /// A concatenation `traversedDepth` levels deep that cancels the turn's
+    /// identifier first and sends one action last.
+    case startBeyondNativeRecursion
     case leaf
   }
 
@@ -46,7 +58,11 @@ private struct DeepLifetimeChild: Reducer {
     switch action {
     case .start(let fold):
       return fold.fold(
-        [.cancel(EffectID("deep-turn"))] + (0..<traversedDepth).map { _ in .send(.leaf) })
+        [.cancel(EffectID("deep-turn"))] + (0..<deliveredDepth).map { _ in .send(.leaf) })
+    case .startBeyondNativeRecursion:
+      let levels = (0..<traversedDepth).map { _ in EffectTask<Action>.cancel(EffectID("unused")) }
+      return DeepTestStoreFold.rightConcatenate.fold(
+        [.cancel(EffectID("deep-turn"))] + levels + [.send(.leaf)])
     case .leaf:
       state.received += 1
       return .none
@@ -89,7 +105,7 @@ struct DeepEffectTraversalTestStoreTests {
     arguments: DeepTestStoreFold.allCases
   )
   func preparesAndAcceptsCancellationOfDeepFold(fold: DeepTestStoreFold) async {
-    // The timeout is a failure backstop for a slow debug build, not pacing.
+    // The timeout is a failure backstop for a slow sanitizer build, not pacing.
     let store = TestStore(
       reducer: DeepLifetimeParent(), initialState: .init(), effectTimeout: .seconds(120))
     store.exhaustivity = .off
@@ -97,6 +113,18 @@ struct DeepEffectTraversalTestStoreTests {
     await store.send(.child(.start(fold)))
     await store.finish()
 
-    #expect(store.state.child?.received == traversedDepth)
+    #expect(store.state.child?.received == deliveredDepth)
+  }
+
+  @Test("A test store prepares and accepts the cancellation of a fold deeper than native recursion")
+  func preparesAndAcceptsCancellationBeyondNativeRecursion() async {
+    let store = TestStore(
+      reducer: DeepLifetimeParent(), initialState: .init(), effectTimeout: .seconds(120))
+    store.exhaustivity = .off
+
+    await store.send(.child(.startBeyondNativeRecursion))
+    await store.finish()
+
+    #expect(store.state.child?.received == 1)
   }
 }

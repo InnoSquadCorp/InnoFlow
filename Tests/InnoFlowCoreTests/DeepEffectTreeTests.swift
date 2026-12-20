@@ -2,20 +2,47 @@
 // InnoFlow - A Hybrid Architecture Framework for SwiftUI
 // Copyright © 2025 InnoSquad. All rights reserved.
 
+import Foundation
 import InnoFlowCore
 import Synchronization
 import Testing
 
 // An effect folded in one child at a time nests a level per child. Lifting
 // such a tree through `Scope`, rebuilding it with `map` or `mapOutput`, and
-// releasing it must not take native stack in proportion to its depth: these
-// tests run in a debug build on the main thread, whose stack a recursive walk
-// of these depths overflows. The rebuilt tree must be the tree the recursive
-// transforms build, node for node, because a Store runs the children of an
-// effect at job levels that follow its shape.
+// releasing it must not take native stack in proportion to its depth. The
+// Store test runs in a debug build on the main thread, whose stack a
+// recursive walk of `liftedDepth` overflows; the transforms and the release
+// run on a thread with a small stack, which a recursive walk of a fraction of
+// that depth overflows, so they prove the same at a depth that keeps them
+// short. The rebuilt tree must be the tree the recursive transforms build,
+// node for node, because a Store runs the children of an effect at job levels
+// that follow its shape.
 
-private let liftedDepth = 5_000
-private let releasedDepth = 100_000
+// Before the transforms and the release walked deep trees with an explicit
+// stack, a lifted fold overflowed the main thread at 2,000 levels (and passed
+// at 1,500), the transforms of a mixed tree overflowed the small stack at
+// 100 levels (passed at 50) and a release at 2,000 (passed at 1,000). Each
+// depth is twice the depth that overflowed, which leaves a margin.
+private let liftedDepth = 4_000
+private let transformedDepth = 200
+private let releasedDepth = 4_000
+
+/// The stack of the thread `onSmallStack` runs on: a secondary thread's
+/// default size, a sixteenth of the main thread's.
+private let smallStackSize = 512 * 1_024
+
+/// Runs `body` on a thread whose stack holds `smallStackSize` bytes and
+/// returns its result, so a walk that recursed once per level of a tree would
+/// overflow it at a sixteenth of the depth the main thread allows.
+private func onSmallStack<Result: Sendable>(
+  _ body: @escaping @Sendable () -> Result
+) async -> Result {
+  await withCheckedContinuation { (continuation: CheckedContinuation<Result, Never>) in
+    let thread = Thread { continuation.resume(returning: body()) }
+    thread.stackSize = smallStackSize
+    thread.start()
+  }
+}
 
 enum DeepEffectFold: String, CaseIterable, Sendable, CustomTestStringConvertible {
   case leftMerge
@@ -212,6 +239,46 @@ private func mixedTree(depth: Int) -> ReducerEffect<Int, Int> {
   return tree
 }
 
+/// A mixed tree `depth` levels deep, rebuilt with `map` and `mapOutput`,
+/// with what the rebuilt trees must equal.
+private struct RebuiltTrees: Sendable {
+  let mappedShape: [String]
+  let expectedMappedShape: [String]
+  let actionCalls: [Int]
+  let expectedActionCalls: [Int]
+  let mappedKeepsMetadata: Bool
+  let outputMappedShape: [String]
+  let expectedOutputMappedShape: [String]
+  let outputCalls: [Int]
+  let expectedOutputCalls: [Int]
+  let outputMappedKeepsIdentifiers: Bool
+
+  init(depth: Int) {
+    let tree = mixedTree(depth: depth)
+    let treeShape = shape(of: tree)
+
+    let actionCalls = TransformCalls()
+    let mapped = tree.map { actionCalls.record($0) * 2 }
+    mappedShape = shape(of: mapped)
+    expectedMappedShape = shape(of: tree, action: { "\($0 * 2)" })
+    self.actionCalls = actionCalls.recorded
+    expectedActionCalls = values(["send", "drop"], in: treeShape)
+    mappedKeepsMetadata =
+      mapped.potentialCancellationIDs == tree.potentialCancellationIDs
+      && mapped.mayRequestCancellation == tree.mayRequestCancellation
+      && mapped.containsLifetimeMetadata == tree.containsLifetimeMetadata
+
+    let outputCalls = TransformCalls()
+    let outputMapped = tree.mapOutput { outputCalls.record($0) * 3 }
+    outputMappedShape = shape(of: outputMapped)
+    expectedOutputMappedShape = shape(of: tree, output: { "\($0 * 3)" })
+    self.outputCalls = outputCalls.recorded
+    expectedOutputCalls = values(["output"], in: treeShape)
+    outputMappedKeepsIdentifiers =
+      outputMapped.potentialCancellationIDs == tree.potentialCancellationIDs
+  }
+}
+
 @MainActor
 @Suite("Deep effect trees", .serialized, .timeLimit(.minutes(5)))
 struct DeepEffectTreeTests {
@@ -230,24 +297,16 @@ struct DeepEffectTreeTests {
     }
   }
 
-  @Test("map and mapOutput rebuild a tree node for node", arguments: [8, liftedDepth])
-  func transformsRebuildTheSameTree(depth: Int) {
-    let tree = mixedTree(depth: depth)
-    let treeShape = shape(of: tree)
+  @Test("map and mapOutput rebuild a tree node for node", arguments: [8, transformedDepth])
+  func transformsRebuildTheSameTree(depth: Int) async {
+    let rebuilt = await onSmallStack { RebuiltTrees(depth: depth) }
 
-    let actionCalls = TransformCalls()
-    let mapped = tree.map { actionCalls.record($0) * 2 }
-    #expect(shape(of: mapped) == shape(of: tree, action: { "\($0 * 2)" }))
-    #expect(actionCalls.recorded == values(["send", "drop"], in: treeShape))
-    #expect(mapped.potentialCancellationIDs == tree.potentialCancellationIDs)
-    #expect(mapped.mayRequestCancellation == tree.mayRequestCancellation)
-    #expect(mapped.containsLifetimeMetadata == tree.containsLifetimeMetadata)
-
-    let outputCalls = TransformCalls()
-    let outputMapped = tree.mapOutput { outputCalls.record($0) * 3 }
-    #expect(shape(of: outputMapped) == shape(of: tree, output: { "\($0 * 3)" }))
-    #expect(outputCalls.recorded == values(["output"], in: treeShape))
-    #expect(outputMapped.potentialCancellationIDs == tree.potentialCancellationIDs)
+    #expect(rebuilt.mappedShape == rebuilt.expectedMappedShape)
+    #expect(rebuilt.actionCalls == rebuilt.expectedActionCalls)
+    #expect(rebuilt.mappedKeepsMetadata)
+    #expect(rebuilt.outputMappedShape == rebuilt.expectedOutputMappedShape)
+    #expect(rebuilt.outputCalls == rebuilt.expectedOutputCalls)
+    #expect(rebuilt.outputMappedKeepsIdentifiers)
   }
 
   @Test("A deep tree collects the cancellation identifiers of every level")
@@ -262,16 +321,19 @@ struct DeepEffectTreeTests {
         .potentialCancellationIDs.isEmpty)
   }
 
-  // One fold of each kind, nested on either side, keeps a debug run short.
+  // One fold of each kind, nested on either side.
   @Test(
     "Releasing a deep fold takes no native stack per level",
     arguments: [DeepEffectFold.leftMerge, .rightConcatenate]
   )
-  func releasingDeepFold(_ fold: DeepEffectFold) {
-    var tree: EffectTask<Int>? = fold.fold((0..<releasedDepth).map { .send($0) })
-    #expect(tree?.isNone == false)
-    tree = nil
-    #expect(tree == nil)
+  func releasingDeepFold(_ fold: DeepEffectFold) async {
+    let released = await onSmallStack {
+      var tree: EffectTask<Int>? = fold.fold((0..<releasedDepth).map { .send($0) })
+      let built = tree?.isNone == false
+      tree = nil
+      return built && tree == nil
+    }
+    #expect(released)
   }
 
   @Test("Releasing a deep tree keeps the deep subtrees another tree still holds")

@@ -7,9 +7,19 @@ import Testing
 
 @testable import InnoFlowCore
 
-/// How deep the folds below nest: deep enough that a pass recursing once per
-/// level exhausts a debug build's main-thread stack.
-private let traversedDepth = 5_000
+/// How deep the fold whose cancellation a store accepts nests: deep enough
+/// that the reduction-turn pass takes its explicit-stack walk. Over a merge
+/// fold that requests cancellation the pass costs time in the square of the
+/// depth, so this stays shallow. A recursive pass fitted a debug build's main
+/// thread at 5,000 levels; `EffectTraversalEquivalenceTests` walks the pass
+/// beyond that depth.
+private let acceptedDepth = 1_000
+
+/// How deep the fold whose child lifetime a store prepares nests. Before the
+/// preparation walked deep trees with an explicit stack, it overflowed a debug
+/// build's main thread at 2,000 levels and passed at 1,500; twice that leaves
+/// a margin.
+private let preparedDepth = 4_000
 
 /// Returns `traversedDepth` sends folded one at a time around a `.cancel`,
 /// so a store runs the reduction-turn acceptance pass over the whole fold.
@@ -27,7 +37,7 @@ private struct DeepCancellationFeature: Reducer {
     switch action {
     case .start(let fold):
       return fold.fold(
-        [.cancel(EffectID("deep-turn"))] + (0..<traversedDepth).map { _ in .send(.leaf) })
+        [.cancel(EffectID("deep-turn"))] + (0..<acceptedDepth).map { _ in .send(.leaf) })
     case .leaf:
       state.received += 1
       return .none
@@ -51,7 +61,7 @@ private struct DeepLifetimeChild: Reducer {
   func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
     switch action {
     case .start(let fold):
-      return fold.fold((0..<traversedDepth).map { _ in .send(.leaf) })
+      return fold.fold((0..<preparedDepth).map { _ in .send(.leaf) })
     case .leaf:
       state.received += 1
       return .none
@@ -98,7 +108,7 @@ struct DeepEffectTraversalTests {
 
     await store.send(.start(fold)).finish()
 
-    #expect(store.state.received == traversedDepth)
+    #expect(store.state.received == acceptedDepth)
   }
 
   @Test(
@@ -110,6 +120,6 @@ struct DeepEffectTraversalTests {
 
     await store.send(.child(.start(fold))).finish()
 
-    #expect(store.state.child?.received == traversedDepth)
+    #expect(store.state.child?.received == preparedDepth)
   }
 }

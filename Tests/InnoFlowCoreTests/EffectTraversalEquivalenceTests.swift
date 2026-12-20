@@ -302,7 +302,7 @@ private struct PreparationRecord: Equatable {
 @Suite("Effect traversal equivalence", .serialized, .timeLimit(.minutes(5)))
 struct EffectTraversalEquivalenceTests {
   @Test("Both walks of the reduction-turn pass make the same calls, shallow and deep")
-  func reductionTurnWalksAgree() {
+  func reductionTurnWalksAgree() async {
     let context = EffectExecutionContext.unmanaged(sequence: 5)
     var deepTrees = 0
     var reachedSpineEnd = 0
@@ -331,6 +331,8 @@ struct EffectTraversalEquivalenceTests {
         reachedSpineEnd += 1
       }
       events += recursive.events.count
+      // Each seed is one short turn of the MainActor.
+      await Task.yield()
     }
     // The trees exercise the pass: deep ones, walked to their end, and many calls.
     #expect(deepTrees == 120)
@@ -340,8 +342,10 @@ struct EffectTraversalEquivalenceTests {
 
   @Test("The reduction-turn pass walks a fold deeper than native recursion can go")
   func reductionTurnWalksFoldDeeperThanTheStack() {
-    // Every send completes without awaiting, so the walk reaches the end.
-    let leaves = (0..<100_000).map { TraversedEffect.send($0) } + [.cancel(EffectID(spineEndID))]
+    // Every send completes without awaiting, so the walk reaches the end. A
+    // recursive pass overflowed a debug build's main thread at 10,000 levels
+    // and passed at 5,000; twice the deeper depth leaves a margin.
+    let leaves = (0..<20_000).map { TraversedEffect.send($0) } + [.cancel(EffectID(spineEndID))]
     let fold = leaves.reversed().reduce(TraversedEffect.none) { .concatenate($1, $0) }
     let acceptor = RecordingAcceptor(lanes: [:])
 
@@ -354,7 +358,7 @@ struct EffectTraversalEquivalenceTests {
   }
 
   @Test("Both walks of optional-child preparation bind the same owners and build the same tree")
-  func preparationWalksAgree() {
+  func preparationWalksAgree() async {
     var deepTrees = 0
     var ownedNodes = 0
     for seed in 0..<UInt64(400) {
@@ -371,6 +375,7 @@ struct EffectTraversalEquivalenceTests {
       #expect(iterative == recursive, "seed \(seed)")
       deepTrees += rounds.filter(\.isDeep).count
       ownedNodes += recursive.trees.joined().components(separatedBy: "owned owner").count - 1
+      await Task.yield()
     }
     #expect(deepTrees == 200)
     #expect(ownedNodes >= 1_000)
