@@ -239,10 +239,9 @@ extension TestStore {
         && (scope.sequence <= sequence
           || scope.shouldProceed == false)
     }
-    let throttleOwners = throttleState.clearStates { scope in
-      scope.contains(id)
-        && (scope.sequence <= sequence
-          || scope.shouldProceed == false)
+    // As in a Store, only the windows that carry `id` are visited.
+    let throttleOwners = throttleState.clearStates(carrying: id) { scope in
+      scope.sequence <= sequence || scope.shouldProceed == false
     }
     // A window whose newest request the cancellation removed passes to the
     // request it replaced, which still needs the shared timer: move the

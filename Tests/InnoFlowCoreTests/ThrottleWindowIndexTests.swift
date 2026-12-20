@@ -7,11 +7,12 @@ import Testing
 
 @testable import InnoFlowCore
 
-// An ID cancellation visits only the throttle windows indexed under its ID,
-// and the windows that retain requests. These tests lock that it changes
-// what a visit of every window changed: a window that carries the ID through
-// its owner or a retained request, and the retained requests that can no
-// longer proceed, which every cancellation drops from every window.
+// An ID cancellation visits only the throttle windows indexed under its ID:
+// the windows that carry the ID through their owner or a retained request.
+// These tests lock that the index follows what each window carries, and that
+// a window carrying none of the cancelled IDs stays as it is, also the
+// retained requests that can no longer proceed: the window drops those when
+// a cancellation of an ID it carries visits it, takes a new request, or ends.
 
 @MainActor
 @Suite("Throttle window index", .serialized, .timeLimit(.minutes(1)))
@@ -58,8 +59,8 @@ struct ThrottleWindowIndexTests {
     #expect(map.indexedWindowCount == 0)
   }
 
-  @Test("Any ID cancellation drops retained requests that can no longer proceed")
-  func idCancellationPrunesRequestsThatCannotProceedInEveryWindow() {
+  @Test("An ID cancellation leaves a window that carries none of its IDs as it is")
+  func idCancellationLeavesWindowsThatDoNotCarryIt() {
     let map = ThrottleStateMap<Int, Never>()
     let boundaries = EffectCancellationBoundaries()
     let sequence = boundaries.nextSequence()
@@ -70,10 +71,16 @@ struct ThrottleWindowIndexTests {
     let request = DelayedEffectScope(ownerID: other, sequence: 1)
     own(request, in: map)
     map.storePending(.none, context: cancelledContext, scope: request, for: other)
-    #expect(map.pending(for: other) != nil)
 
-    // The window carries neither `x` nor anything `x` covers.
+    // The window carries neither `x` nor anything `x` covers: it keeps the
+    // request that can no longer proceed, which it never fires.
     map.clearStates(carrying: x) { _ in true }
+    #expect(map.pending(for: other) != nil)
+    #expect(map.pendingToFire(for: other) == nil)
+
+    // A cancellation of an ID the window carries visits it and drops that
+    // request, while the owner it does not cover keeps the window.
+    map.clearStates(carrying: other) { _ in false }
     #expect(map.pending(for: other) == nil)
     #expect(map.scope(for: other)?.sequence == 1)
   }
