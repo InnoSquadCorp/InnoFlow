@@ -406,6 +406,8 @@ leaves as they are, the same section),
 `ThrottleHeldFrameObligationTests` with
 `TestStoreThrottleHeldFrameObligationTests` (the awaiting frames a window
 owes the work it fires, the same section),
+`ThrottleLifetimeCloseReleaseTests` (a closing lifetime's windows, the same
+section),
 `ProjectionReleaseEvaluationTests` (contract 21 for released projections) and
 `ProjectionStateReadLivenessTests` with `CollectionRowRemovalTests` and
 `CollectionRowUnreadValueRemovalTests` (the state reads of contract 16),
