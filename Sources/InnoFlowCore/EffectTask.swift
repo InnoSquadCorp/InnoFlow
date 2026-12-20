@@ -267,13 +267,9 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// acceptance pass for the common trees that never cancel anything.
   package let mayRequestCancellation: Bool
 
-  /// Cancellation identifiers that this concrete effect tree may still introduce.
-  ///
-  /// The runtime uses this finite set to retain pre-registration cancellation
-  /// state only for IDs the active interpreter can actually discover. The set
-  /// is computed once at construction; children carry their own sets, so
-  /// composing N effects costs O(N), not a fresh tree walk.
-  package let potentialCancellationIDs: Set<AnyEffectID>
+  /// Whether `potentialCancellationIDs` can be non-empty, so that collecting
+  /// the set skips every subtree that introduces no identifier.
+  private let hasPotentialCancellationIDs: Bool
 
   /// The levels of effects this tree nests, saturated at `deepNesting`.
   private let nesting: UInt8
@@ -319,20 +315,30 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
       // not reachable without interpreter-time state.
       self.mayRequestCancellation = false
     }
-    self.potentialCancellationIDs = Self.potentialCancellationIDs(of: operation)
     let nesting: UInt8
     switch operation {
     case .none:
+      self.hasPotentialCancellationIDs = false
       nesting = 0
-    case .send, .output, .run, .scheduledRun, .cancel, .diagnosticDrop:
+    case .send, .output, .run, .cancel, .diagnosticDrop:
+      self.hasPotentialCancellationIDs = false
+      nesting = 1
+    case .scheduledRun:
+      self.hasPotentialCancellationIDs = true
       nesting = 1
     case .merge(let effects), .concatenate(let effects):
+      self.hasPotentialCancellationIDs = effects.contains { $0.hasPotentialCancellationIDs }
       nesting = Self.nesting(around: effects.reduce(0) { max($0, $1.nesting) })
     case .cancellable(let effect, _, _), .debounce(let effect, _, _),
-      .throttle(let effect, _, _, _, _), .animation(let effect, _),
-      .lifetimeScope(_, let effect), .owned(_, let effect):
+      .throttle(let effect, _, _, _, _), .owned(_, let effect):
+      self.hasPotentialCancellationIDs = true
+      nesting = Self.nesting(around: effect.nesting)
+    case .lifetimeScope(_, let effect), .animation(let effect, _):
+      self.hasPotentialCancellationIDs = effect.hasPotentialCancellationIDs
       nesting = Self.nesting(around: effect.nesting)
     case .optionalChild(_, _, _, let child, let parent):
+      self.hasPotentialCancellationIDs =
+        child.hasPotentialCancellationIDs || parent.hasPotentialCancellationIDs
       nesting = Self.nesting(around: max(child.nesting, parent.nesting))
     }
     self.nesting = nesting
@@ -349,39 +355,44 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
     min(nested + 1, deepNesting)
   }
 
-  private static func potentialCancellationIDs(
-    of operation: Operation
-  ) -> Set<AnyEffectID> {
-    switch operation {
-    case .none, .send, .output, .run, .cancel, .diagnosticDrop:
-      return []
-
-    case .scheduledRun(let id, _, _, _, _):
-      return [id]
-
-    case .merge(let effects), .concatenate(let effects):
-      var ids: Set<AnyEffectID> = []
-      for effect in effects {
-        ids.formUnion(effect.potentialCancellationIDs)
+  /// Cancellation identifiers that this concrete effect tree may still introduce.
+  ///
+  /// The runtime uses this finite set to retain pre-registration cancellation
+  /// state only for IDs the active interpreter can actually discover. The set
+  /// is collected when it is read, from the subtrees that introduce an
+  /// identifier, so composing N effects costs O(N) however deeply they nest,
+  /// and every reader of one tree sees the same set.
+  package var potentialCancellationIDs: Set<AnyEffectID> {
+    var ids: Set<AnyEffectID> = []
+    var pending: [Self] = []
+    var next: Self? = self
+    while let effect = next {
+      next = nil
+      if effect.hasPotentialCancellationIDs {
+        switch effect.operation {
+        case .scheduledRun(let id, _, _, _, _):
+          ids.insert(id)
+        case .cancellable(let nested, let id, _), .debounce(let nested, let id, _),
+          .throttle(let nested, let id, _, _, _):
+          ids.insert(id)
+          next = nested
+        case .owned(let owner, let nested):
+          ids.insert(owner.cancellationID)
+          next = nested
+        case .lifetimeScope(_, let nested), .animation(let nested, _):
+          next = nested
+        case .optionalChild(_, _, _, let child, let parent):
+          next = child
+          pending.append(parent)
+        case .merge(let effects), .concatenate(let effects):
+          pending.append(contentsOf: effects.lazy.filter { $0.hasPotentialCancellationIDs })
+        case .none, .send, .output, .run, .cancel, .diagnosticDrop:
+          break
+        }
       }
-      return ids
-
-    case .cancellable(let effect, let id, _),
-      .debounce(let effect, let id, _):
-      return effect.potentialCancellationIDs.union([id])
-
-    case .throttle(let effect, let id, _, _, _):
-      return effect.potentialCancellationIDs.union([id])
-
-    case .optionalChild(_, _, _, let child, let parent):
-      return child.potentialCancellationIDs.union(parent.potentialCancellationIDs)
-
-    case .owned(let owner, let effect):
-      return effect.potentialCancellationIDs.union([owner.cancellationID])
-
-    case .lifetimeScope(_, let effect), .animation(let effect, _):
-      return effect.potentialCancellationIDs
+      if next == nil { next = pending.popLast() }
     }
+    return ids
   }
 
   /// No effect.
