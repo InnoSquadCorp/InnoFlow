@@ -783,9 +783,11 @@ second). They are failure backstops, never pacing: raise them for a saturated
 or parallel run with `INNOFLOW_TESTSTORE_EFFECT_TIMEOUT=<seconds>` instead of
 editing tests. An override that is not used as written (clamped above one
 day, or not a positive number) is reported once on standard error. Repository
-test helpers scale their own deadlines with `INNOFLOW_TEST_WAIT_SCALE`, and
-every suite in the package's test targets declares a `.timeLimit` (enforced by
-`scripts/check-testing-contracts.py`).
+test helpers scale their own deadlines with `INNOFLOW_TEST_WAIT_SCALE`; every
+other deadline a package test states goes through `scaledTestDeadline(_:)`,
+except a value the test depends on, which the reviewed list in
+`scripts/check-testing-contracts.py` names with its reason. Every suite in the
+package's test targets declares a `.timeLimit`. The script enforces both rules.
 
 Use `finish()` as the terminal assertion. Exhaustive stores fail on unreceived
 actions; non-exhaustive stores drain them and their follow-up effects until
