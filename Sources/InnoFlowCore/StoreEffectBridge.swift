@@ -339,7 +339,7 @@ package final class StoreEffectBridge<Action: Sendable, Output: Sendable> {
         || scope.shouldProceed == false
     }
     clearDebounceStates(carrying: id, where: shouldCancel)
-    throttleState.clearStates(where: shouldCancel)
+    throttleState.clearStates(carrying: id, where: shouldCancel)
   }
 
   private func cancelAllDelayedState(upTo sequence: UInt64) {
@@ -382,9 +382,8 @@ package final class StoreEffectBridge<Action: Sendable, Output: Sendable> {
       }
     }
     dispatchIDs.formUnion(
-      throttleState.cancellationTargetDispatchIDs { scope in
-        scope.contains(id)
-          && (scope.sequence <= sequence || scope.shouldProceed == false)
+      throttleState.cancellationTargetDispatchIDs(carrying: id) { scope in
+        scope.sequence <= sequence || scope.shouldProceed == false
       }
     )
     dispatchIDs.formUnion(runtime.cancellationTargetDispatchIDs(id: id, upTo: sequence))

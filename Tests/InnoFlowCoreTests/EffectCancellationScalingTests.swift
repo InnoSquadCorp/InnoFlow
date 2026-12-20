@@ -9,7 +9,8 @@ import Testing
 
 // Locks two costs that must not grow with the number of live effects: an ID
 // cancellation (`cancelInFlight: true`, a newer debounce request), which must
-// visit only the effects that can carry its ID, and the registration of a new
+// visit only the effects and throttle windows that can carry its ID, and the
+// registration of a new
 // effect with its dispatch, which must not walk the dispatch's other effects.
 // The checks measure time, so they stay a host suite outside the focused
 // platform runtime inventory, whose consistency suites hold deterministic
@@ -50,6 +51,7 @@ private struct RowID: Hashable, Sendable {
 private struct RowRequestFeature: Reducer {
   struct State: Equatable, Sendable {
     var requests = 0
+    var fired = 0
   }
 
   enum Action: Sendable {
@@ -57,6 +59,10 @@ private struct RowRequestFeature: Reducer {
     case restart(Int)
     /// A debounce that stays pending for the test's lifetime.
     case debounce(Int)
+    /// Restarts the row's throttled work: cancels the row's earlier work and
+    /// opens a throttle window under the row that stays open for the test's
+    /// lifetime.
+    case rethrottle(Int)
     case settle
     case fired
   }
@@ -74,11 +80,18 @@ private struct RowRequestFeature: Reducer {
       state.requests += 1
       return EffectTask<Action>.send(.fired)
         .debounce(EffectID(RowID(row: row)), for: .seconds(86_400))
+    case .rethrottle(let row):
+      state.requests += 1
+      let id = EffectID(RowID(row: row))
+      return EffectTask<Action>.send(.fired)
+        .throttle(id, for: .seconds(86_400), leading: true, trailing: true)
+        .cancellable(id, cancelInFlight: true)
     case .settle:
       // Walks run one at a time in send order, so this one ends after every
       // walk of an earlier request.
       return .run { _ in }
     case .fired:
+      state.fired += 1
       return .none
     }
   }
@@ -142,6 +155,13 @@ private protocol ChunkedWorkload: AnyObject, Sendable {
 /// The request a row sends.
 private protocol RowRequestKind {
   static func request(row: Int) -> RowRequestFeature.Action
+
+  /// How many requests reached the state the measurement needs.
+  static func served(_ state: RowRequestFeature.State) -> Int
+}
+
+extension RowRequestKind {
+  static func served(_ state: RowRequestFeature.State) -> Int { state.requests }
 }
 
 private enum RestartableRun: RowRequestKind {
@@ -150,6 +170,13 @@ private enum RestartableRun: RowRequestKind {
 
 private enum PendingDebounce: RowRequestKind {
   static func request(row: Int) -> RowRequestFeature.Action { .debounce(row) }
+}
+
+private enum RethrottledRow: RowRequestKind {
+  static func request(row: Int) -> RowRequestFeature.Action { .rethrottle(row) }
+
+  /// Every window opened: its leading effect was delivered.
+  static func served(_ state: RowRequestFeature.State) -> Int { state.fired }
 }
 
 /// Row requests sent to one store, each as a dispatch of its own.
@@ -176,7 +203,7 @@ private final class RowRequests<Kind: RowRequestKind>: ChunkedWorkload {
     await store.send(.settle).finish()
   }
 
-  var servedCount: Int { store.state.requests }
+  var servedCount: Int { Kind.served(store.state) }
 
   func tearDown() async {
     gate.open()
@@ -292,6 +319,14 @@ struct EffectCancellationScalingTests {
   @Test("A debounce request costs time independent of the debounces pending under other IDs")
   func debounceRequestIgnoresDebouncesOfOtherIDs() async {
     let cost = await issueCost(of: RowRequests<PendingDebounce>.self)
+
+    #expect(cost.servedEveryRequest, "the rounds did not serve every request")
+    #expect(cost.ratio < costRatioLimit, "\(cost)")
+  }
+
+  @Test("Restarting throttled work costs time independent of the windows open under other IDs")
+  func cancellationIgnoresThrottleWindowsOfOtherIDs() async {
+    let cost = await issueCost(of: RowRequests<RethrottledRow>.self)
 
     #expect(cost.servedEveryRequest, "the rounds did not serve every request")
     #expect(cost.ratio < costRatioLimit, "\(cost)")

@@ -352,6 +352,15 @@ package final class ThrottleStateMap<Action: Sendable, Output: Sendable> {
   private var scopeByID: [AnyEffectID: DelayedEffectScope] = [:]
   private var admissionStateByID: [AnyEffectID: AdmissionState] = [:]
   private var nextGenerationValue: UInt64 = 0
+  /// The windows whose owner or retained requests carry each ID, and the IDs
+  /// each window is indexed under, so that an ID cancellation visits only
+  /// the windows it can change (``clearStates(carrying:where:)``).
+  private var windowIDsByCarriedID: [AnyEffectID: Set<AnyEffectID>] = [:]
+  private var carriedIDsByWindowID: [AnyEffectID: Set<AnyEffectID>] = [:]
+  /// Windows that retain trailing requests. Every cancellation drops the
+  /// retained requests that can no longer proceed from every window, so an
+  /// ID cancellation visits these as well.
+  private var windowIDsRetainingRequests: Set<AnyEffectID> = []
 
   package init() {}
 
@@ -402,6 +411,7 @@ package final class ThrottleStateMap<Action: Sendable, Output: Sendable> {
       requests.removeFirst(requests.count - Self.supersededPendingLimit)
     }
     pendingByID[id] = requests
+    reindexWindow(id)
   }
 
   /// The newest trailing request stored for the window, whether or not it
@@ -524,6 +534,7 @@ package final class ThrottleStateMap<Action: Sendable, Output: Sendable> {
       return false
     }
     scopeByID[scope.ownerID] = scope
+    reindexWindow(scope.ownerID)
     return true
   }
 
@@ -547,6 +558,7 @@ package final class ThrottleStateMap<Action: Sendable, Output: Sendable> {
     cancelTrailingTask(for: id)
     generationByID.removeValue(forKey: id)
     pendingByID.removeValue(forKey: id)
+    reindexWindow(id)
   }
 
   /// Ends the window under `id` before a request opens a new one: the
@@ -582,6 +594,10 @@ package final class ThrottleStateMap<Action: Sendable, Output: Sendable> {
         window?.release(request)
       }
     }
+    // Runs before the releases above: the indexes are part of the final
+    // state. A window the cancellation leaves as it is keeps its entries.
+    var isChanged = false
+    defer { if isChanged { reindexWindow(id) } }
     let retained = pendingByID[id] ?? []
     let remaining = retained.filter { request in
       if let scope = request.scope, shouldClear(scope) {
@@ -592,10 +608,12 @@ package final class ThrottleStateMap<Action: Sendable, Output: Sendable> {
     }
     if remaining.count != retained.count {
       pendingByID[id] = remaining.isEmpty ? nil : remaining
+      isChanged = true
     }
     guard let owner = scopeByID[id], shouldClear(owner) else {
       return remaining.count == retained.count ? .unaffected : .pruned
     }
+    isChanged = true
     released.append(owner.requestID)
     guard let successor = remaining.last, let successorScope = successor.scope else {
       resetWindow(for: id)
@@ -625,6 +643,83 @@ package final class ThrottleStateMap<Action: Sendable, Output: Sendable> {
       }
     }
     return newOwners
+  }
+
+  /// Applies a cancellation of `id` (``clearStates(where:)``), asking
+  /// `shouldClear` only about requests that carry `id`, to every window it
+  /// can change: the windows whose owner or retained requests carry `id`,
+  /// and the windows that retain requests, which every cancellation prunes
+  /// of the requests that can no longer proceed. It leaves any other window
+  /// as it is, so the result is that of ``clearStates(where:)``.
+  @discardableResult
+  package func clearStates(
+    carrying id: AnyEffectID,
+    where shouldClear: (DelayedEffectScope) -> Bool
+  ) -> [AnyEffectID: EffectExecutionContext] {
+    let covers: (DelayedEffectScope) -> Bool = { $0.contains(id) && shouldClear($0) }
+    var newOwners: [AnyEffectID: EffectExecutionContext] = [:]
+    for windowID in (windowIDsByCarriedID[id] ?? []).union(windowIDsRetainingRequests) {
+      if case .handedOver(let owner) = clearState(for: windowID, where: covers),
+        let context = owner.context
+      {
+        newOwners[windowID] = context
+      }
+    }
+    return newOwners
+  }
+
+  /// ``cancellationTargetDispatchIDs(where:)`` of a cancellation of `id`,
+  /// whose targets are requests that carry `id`.
+  package func cancellationTargetDispatchIDs(
+    carrying id: AnyEffectID,
+    where isTarget: (DelayedEffectScope) -> Bool
+  ) -> Set<DispatchID> {
+    var dispatchIDs: Set<DispatchID> = []
+    for windowID in windowIDsByCarriedID[id] ?? [] {
+      for scope in windowScopes(windowID) where scope.contains(id) && isTarget(scope) {
+        if let dispatchID = scope.cancellationContext?.dispatchID {
+          dispatchIDs.insert(dispatchID)
+        }
+      }
+    }
+    return dispatchIDs
+  }
+
+  /// Windows indexed under at least one ID.
+  package var indexedWindowCount: Int {
+    carriedIDsByWindowID.count
+  }
+
+  /// The scopes of the owner and of the retained requests of a window.
+  private func windowScopes(_ id: AnyEffectID) -> [DelayedEffectScope] {
+    ([scopeByID[id]] + (pendingByID[id] ?? []).map(\.scope)).compactMap { $0 }
+  }
+
+  /// Brings the indexes of the window under `id` up to date after its owner
+  /// or its retained requests changed.
+  private func reindexWindow(_ id: AnyEffectID) {
+    if pendingByID[id] == nil {
+      windowIDsRetainingRequests.remove(id)
+    } else {
+      windowIDsRetainingRequests.insert(id)
+    }
+    var carried: Set<AnyEffectID> = []
+    for scope in windowScopes(id) {
+      carried.insert(scope.ownerID)
+      carried.formUnion(scope.inheritedCancellationIDs)
+    }
+    let previous = carriedIDsByWindowID[id] ?? []
+    guard carried != previous else { return }
+    for carriedID in previous.subtracting(carried) {
+      windowIDsByCarriedID[carriedID]?.remove(id)
+      if windowIDsByCarriedID[carriedID]?.isEmpty == true {
+        windowIDsByCarriedID.removeValue(forKey: carriedID)
+      }
+    }
+    for carriedID in carried.subtracting(previous) {
+      windowIDsByCarriedID[carriedID, default: []].insert(id)
+    }
+    carriedIDsByWindowID[id] = carried.isEmpty ? nil : carried
   }
 
   /// Dispatches that lose throttled work to a cancellation: the owner of a
@@ -658,6 +753,7 @@ package final class ThrottleStateMap<Action: Sendable, Output: Sendable> {
     pendingByID.removeValue(forKey: id)
     windowEndByID.removeValue(forKey: id)
     scopeByID.removeValue(forKey: id)
+    reindexWindow(id)
     return true
   }
 
@@ -672,6 +768,9 @@ package final class ThrottleStateMap<Action: Sendable, Output: Sendable> {
     generationByID.removeAll(keepingCapacity: true)
     scopeByID.removeAll(keepingCapacity: true)
     admissionStateByID.removeAll(keepingCapacity: true)
+    windowIDsByCarriedID.removeAll(keepingCapacity: true)
+    carriedIDsByWindowID.removeAll(keepingCapacity: true)
+    windowIDsRetainingRequests.removeAll(keepingCapacity: true)
   }
 }
 
