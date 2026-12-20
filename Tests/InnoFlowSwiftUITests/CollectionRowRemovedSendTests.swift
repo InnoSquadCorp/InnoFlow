@@ -92,6 +92,39 @@ private func instrumentedStore() -> (Store<SendFeature>, OSAllocatedUnfairLock<[
   return (store, drops)
 }
 
+private struct SendRowFeature: Reducer {
+  func reduce(into state: inout SendRow, action: SendFeature.RowAction) -> EffectTask<
+    SendFeature.RowAction
+  > {
+    switch action {
+    case .rename(let title):
+      state.title = title
+    case .setIsOn(let isOn):
+      state.isOn = isOn
+    }
+    return .none
+  }
+}
+
+/// `SendFeature` whose rows a `ForEachReducer` reduces, so a row action whose
+/// row is gone is also reported by the reducer (a drop report, contract 23).
+private struct ForEachSendFeature: Reducer {
+  typealias State = SendFeature.State
+  typealias Action = SendFeature.Action
+
+  func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+    let rows = ForEachReducer(state: \State.rows, action: sendRowPath, reducer: SendRowFeature())
+      .reduce(into: &state, action: action)
+    switch action {
+    case .remove(let id):
+      state.rows.removeAll { $0.id == id }
+    case .row:
+      state.reducedRowActions += 1
+    }
+    return rows
+  }
+}
+
 @Suite(
   "A send through a removed collection row is dropped and reported", .serialized,
   .timeLimit(.minutes(5)))
@@ -127,6 +160,38 @@ struct CollectionRowRemovedSendTests {
     #expect(store.state.reducedRowActions == 1)
     #expect(store.state.rows[1].title == "live")
     #expect(drops.withLock { $0 }.isEmpty)
+  }
+
+  @Test("Under ForEachReducer, a removed row's send and a row action for it are each reported once")
+  func removedRowSendUnderForEachIsReportedOnce() async {
+    let drops = OSAllocatedUnfairLock<[Drop]>(initialState: [])
+    let store = Store(
+      reducer: ForEachSendFeature(),
+      initialState: .init(),
+      instrumentation: StoreInstrumentation(didDropAction: { event in
+        drops.withLock { $0.append(Drop(action: event.action, reason: event.reason)) }
+      })
+    )
+    let row = store.scope(collection: \.rows, action: sendRowPath)[1]
+    store.send(.remove(1))
+
+    // The send through the removed row reaches no reducer, so the
+    // `ForEachReducer` drop report cannot add a second event for it.
+    let task = row.send(.rename("late"))
+    #expect(task.isFinished)
+    #expect(store.state.reducedRowActions == 0)
+
+    // Control: the same row action sent to the store reaches the reducer,
+    // whose drop report the store records once.
+    await store.send(.row(id: 1, action: .rename("direct"))).finish()
+
+    #expect(store.state.reducedRowActions == 1)
+    #expect(store.state.rows.map(\.id) == [0, 2, 3])
+    #expect(
+      drops.withLock { $0 } == [
+        Drop(action: .row(id: 1, action: .rename("late")), reason: .missingChildState),
+        Drop(action: .row(id: 1, action: .rename("direct")), reason: .missingChildState),
+      ])
   }
 
   #if canImport(AppKit)
