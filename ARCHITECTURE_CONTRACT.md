@@ -176,7 +176,13 @@ expose the same tiered read contract:
   alone never invalidates it: SwiftUI does not evaluate a removed row's body
   again only because its element was removed, and a binding's getter, which
   SwiftUI reads while it removes a control, returns the last snapshot without
-  the debug diagnostic.
+  the debug diagnostic. A collection row whose element is removed while a
+  value notification to its state readers is still unread — no `state`,
+  dynamic-member, `optionalState` or `requireAlive()` read since that change —
+  answers `state` and dynamic-member reads with its last snapshot without the
+  debug diagnostic, because SwiftUI evaluates the notified row body once more
+  after the list body drops the row. Every other stale read keeps the
+  diagnostic, and `requireAlive()` still traps.
 - Closure-based selections are independent by default, including declared-
   dependency and memoized forms. An explicit semantic `id` opts into live-
   handle reuse at a matching call site, selector signature and value type;

@@ -241,7 +241,13 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     `requireAlive()` — observes the value but not the projection's liveness,
     so deactivation notifies only liveness readers (`isAlive`,
     `optionalState`, `optionalValue`), and a binding's getter returns the
-    last snapshot without the stale-read diagnostic. A
+    last snapshot without the stale-read diagnostic. A collection row whose
+    element's removal deactivates it while a value notification to its state
+    readers is still unread — no `state`, dynamic-member, `optionalState` or
+    `requireAlive()` read since that change — answers `state` and
+    dynamic-member reads with its last snapshot without the diagnostic, since
+    SwiftUI can evaluate the notified row body after dropping the row; every
+    other stale read keeps the diagnostic, and `requireAlive()` still traps. A
     `ScopedStore` that is released without being deactivated notifies no
     one, so a reader that needs that notification holds the scope.
     Creating a key-path selection never records an Observation access on the
@@ -381,8 +387,8 @@ that inventory: `ReducerCancellationAcceptanceTests`,
 `ThrottleWindowEndTests` with `TestStoreThrottleWindowTests` (the end of a
 throttle window, "Runtime completion and result mapping"),
 `ProjectionReleaseEvaluationTests` (contract 21 for released projections) and
-`ProjectionStateReadLivenessTests` with `CollectionRowRemovalTests` (the
-state reads of contract 16) and `CollectionScopeObservationTests` (what a
+`ProjectionStateReadLivenessTests` with `CollectionRowRemovalTests` and
+`CollectionRowUnreadValueRemovalTests` (the state reads of contract 16) and `CollectionScopeObservationTests` (what a
 body that scopes a collection depends on, contract 22). Run
 targeted local tests when changing them; the full release/runtime matrix
 remains CI-only.

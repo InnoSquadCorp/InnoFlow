@@ -341,6 +341,11 @@ enum StaleScopedStoreScenario: String {
   case selectedParentReleased = "selected-parent-released"
   case selectedDynamicMemberParentReleased = "selected-dynamic-member-parent-released"
   case selectedDynamicMemberSourceInactive = "selected-dynamic-member-source-inactive"
+  case collectionEntryRemovedRead = "collection-entry-removed-read"
+  case collectionEntryRemovedAfterReadValueChange =
+    "collection-entry-removed-after-read-value-change"
+  case collectionEntryRemovedAfterUnreadValueChange =
+    "collection-entry-removed-after-unread-value-change"
 }
 
 enum StaleScopeHarnessError: Error, CustomStringConvertible {
@@ -936,6 +941,48 @@ private let staleScopedStoreHarnessSource = #"""
         let selectedTitle = row.select(\.title)
         store.send(.remove(id: targetID))
         _ = selectedTitle[dynamicMember: \.count]
+
+      case "collection-entry-removed-read":
+        // No value notification is pending when the row is removed, so the
+        // read is a stale read.
+        let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+        let targetID = store.state.todos[0].id
+        let row = store.scope(
+          collection: \.todos,
+          action: CollectionRemovedFeature.Action.todoActionPath
+        )[0]
+        store.send(.remove(id: targetID))
+        _ = row.title
+
+      case "collection-entry-removed-after-read-value-change":
+        // The value change was read before the removal: nothing is owed.
+        let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+        let targetID = store.state.todos[0].id
+        let row = store.scope(
+          collection: \.todos,
+          action: CollectionRemovedFeature.Action.todoActionPath
+        )[0]
+        store.send(.todo(id: targetID, action: .rename("Updated")))
+        _ = row.title
+        store.send(.remove(id: targetID))
+        _ = row.title
+
+      case "collection-entry-removed-after-unread-value-change":
+        // The removal comes before any read of the value change, as when
+        // SwiftUI evaluates a notified row body after dropping the row.
+        let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+        let targetID = store.state.todos[0].id
+        let row = store.scope(
+          collection: \.todos,
+          action: CollectionRemovedFeature.Action.todoActionPath
+        )[0]
+        store.send(.todo(id: targetID, action: .rename("Updated")))
+        store.send(.remove(id: targetID))
+        guard row.title == "Updated", row.state.title == "Updated", !row.isAlive else {
+          print("unexpected removed row \(row.title) alive=\(row.isAlive)")
+          Foundation.exit(1)
+        }
+        print("ok")
 
       default:
         fatalError("Unknown stale scope scenario")

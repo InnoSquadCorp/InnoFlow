@@ -35,6 +35,33 @@ struct StaleScopeCrashContractTests {
     #expect(result.normalizedOutput.contains("CollectionRemovedFeature") == true)
   }
 
+  @Test("A stale read of a removed collection row asserts in a debug subprocess")
+  func staleCollectionRowReadContract() throws {
+    let result = try runStaleScopedStoreHarness(scenario: .collectionEntryRemovedRead)
+
+    #expect(result.status != 0)
+    #expect(result.normalizedOutput.contains("source collection entry") == true)
+    #expect(result.normalizedOutput.contains("CollectionRemovedFeature") == true)
+  }
+
+  @Test("A stale read of a removed row whose value change was already read still asserts")
+  func staleCollectionRowReadAfterReadValueChangeContract() throws {
+    let result = try runStaleScopedStoreHarness(
+      scenario: .collectionEntryRemovedAfterReadValueChange)
+
+    #expect(result.status != 0)
+    #expect(result.normalizedOutput.contains("source collection entry") == true)
+  }
+
+  @Test("A row removed after an unread value change answers its last snapshot in debug")
+  func collectionRowReadAfterUnreadValueChangeContract() throws {
+    let result = try runStaleScopedStoreHarness(
+      scenario: .collectionEntryRemovedAfterUnreadValueChange)
+
+    #expect(result.status == 0)
+    #expect(result.normalizedOutput == "ok")
+  }
+
   @Test("Stale SelectedStore parent-release contract crashes in a subprocess")
   func staleSelectedStoreParentReleaseContract() throws {
     let result = try runStaleScopedStoreHarness(scenario: .selectedParentReleased)
