@@ -327,8 +327,15 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
       self.hasPotentialCancellationIDs = true
       nesting = 1
     case .merge(let effects), .concatenate(let effects):
-      self.hasPotentialCancellationIDs = effects.contains { $0.hasPotentialCancellationIDs }
-      nesting = Self.nesting(around: effects.reduce(0) { max($0, $1.nesting) })
+      // One pass for both: a composite can hold any number of children.
+      var hasIDs = false
+      var deepest: UInt8 = 0
+      for effect in effects {
+        hasIDs = hasIDs || effect.hasPotentialCancellationIDs
+        deepest = max(deepest, effect.nesting)
+      }
+      self.hasPotentialCancellationIDs = hasIDs
+      nesting = Self.nesting(around: deepest)
     case .cancellable(let effect, _, _), .debounce(let effect, _, _),
       .throttle(let effect, _, _, _, _), .owned(_, let effect):
       self.hasPotentialCancellationIDs = true
