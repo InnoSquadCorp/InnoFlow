@@ -618,6 +618,78 @@ func runPhaseMapReleaseHarness(
   )
 }
 
+enum IdentifiedArrayModifyScenario: String {
+  case keepsID = "modify-keeps-id"
+  case changesID = "modify-changes-id"
+}
+
+enum IdentifiedArrayModifyHarnessError: Error, CustomStringConvertible {
+  case compileFailed(output: String)
+
+  var description: String {
+    switch self {
+    case .compileFailed(let output):
+      return "Failed to compile IdentifiedArray modify harness.\n\(output)"
+    }
+  }
+}
+
+/// Runs `IdentifiedArray.modify(id:_:)` in an optimized subprocess, where
+/// only a `precondition` (not an assertion) still stops the program.
+func runIdentifiedArrayModifyHarness(
+  scenario: IdentifiedArrayModifyScenario
+) throws -> ProcessResult {
+  let executableURL = try compiledContractHarness(
+    name: "IdentifiedArrayModifyProbe",
+    source: identifiedArrayModifyHarnessSource,
+    optimization: "-O",
+    compileFailure: { IdentifiedArrayModifyHarnessError.compileFailed(output: $0) }
+  )
+
+  return try runProcess(
+    executableURL: executableURL,
+    arguments: [],
+    environment: ["INNOFLOW_IDENTIFIED_ARRAY_MODIFY_SCENARIO": scenario.rawValue]
+  )
+}
+
+private let identifiedArrayModifyHarnessSource = #"""
+  import Foundation
+
+  struct ModifiedRow: Sendable {
+    var id: Int
+    var title: String
+  }
+
+  @main
+  struct IdentifiedArrayModifyProbe {
+    static func main() {
+      var rows = IdentifiedArray<Int, ModifiedRow>(
+        uniqueElements: [ModifiedRow(id: 1, title: "a"), ModifiedRow(id: 2, title: "b")],
+        id: { $0.id }
+      )
+      switch ProcessInfo.processInfo.environment["INNOFLOW_IDENTIFIED_ARRAY_MODIFY_SCENARIO"] {
+      case "modify-keeps-id":
+        let length = rows.modify(id: 2) { row -> Int in
+          row.title += "!"
+          return row.title.count
+        }
+        guard length == 2, rows[id: 2]?.title == "b!", rows.ids == [1, 2] else {
+          print("unexpected result")
+          Foundation.exit(1)
+        }
+        print("ok")
+      case "modify-changes-id":
+        rows.modify(id: 2) { $0.id = 3 }
+        print("survived: \(rows.ids)")
+      default:
+        print("unknown scenario")
+        Foundation.exit(2)
+      }
+    }
+  }
+  """#
+
 private let conditionalReducerReleaseHarnessSource = #"""
   import Foundation
   import os

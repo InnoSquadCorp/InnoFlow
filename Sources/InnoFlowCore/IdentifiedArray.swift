@@ -25,6 +25,7 @@ import Foundation
 /// Equality and hashing include both element values and their stored identity
 /// positions. Equal values with different IDs are different collections;
 /// equivalent identity projections do not need to be the same closure.
+/// Use ``modify(id:_:)`` to mutate a stored element in place.
 public struct IdentifiedArray<ID: Hashable & Sendable, Element>: Sendable
 where Element: Sendable {
 
@@ -128,6 +129,40 @@ where Element: Sendable {
         break
       }
     }
+  }
+
+  /// O(1). Calls `body` with the element identified by `id` and returns its
+  /// result, or returns `nil` without calling `body` when no element has
+  /// that id.
+  ///
+  /// `body` mutates the stored element itself. A write through
+  /// ``subscript(id:)`` copies the element out and writes the copy back, so
+  /// storage the element holds, such as an array or a string, is copied when
+  /// the copy mutates it; here it is mutated in place. Mutations that `body`
+  /// makes before it throws are kept.
+  ///
+  /// `body` must not change the element's id: the identity projection must
+  /// stay stable for each stored element. Changing it stops the program in
+  /// every build, since the element could no longer be found by either id.
+  ///
+  /// ```swift
+  /// state.todos.modify(id: id) { $0.isDone.toggle() }
+  /// ```
+  @discardableResult
+  @inlinable
+  public mutating func modify<Result>(
+    id: ID,
+    _ body: (inout Element) throws -> Result
+  ) rethrows -> Result? {
+    guard let position = index[id] else { return nil }
+    defer {
+      let resolvedID = idForElement(elements[position])
+      precondition(
+        resolvedID == id,
+        "IdentifiedArray.modify(id:_:): the body changed the element's id from \(id) to \(resolvedID)."
+      )
+    }
+    return try body(&elements[position])
   }
 
   /// O(1). Whether the array contains an element with the given id.
