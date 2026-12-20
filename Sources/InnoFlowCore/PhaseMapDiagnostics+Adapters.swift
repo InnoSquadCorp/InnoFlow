@@ -81,9 +81,10 @@ extension PhaseMapDiagnostics {
     /// by traces shipped off-device, and `String(describing:)` may surface user
     /// data that does not belong in those captures.
     ///
-    /// Every rendered value is marked public, as in `osLog(logger:includeActionPayload:)`:
-    /// phase labels, and an action payload you opt into, appear in captured
-    /// traces instead of `<private>`.
+    /// An action payload you opt into is marked public, so it appears in
+    /// captured traces instead of `<private>`. Phase values stay private, unlike
+    /// in `osLog(logger:includeActionPayload:)`: a phase can carry associated
+    /// values, and signpost captures can leave the device.
     public static func signpost(
       signposter: OSSignposter,
       name: StaticString = "InnoFlow.phaseMap",
@@ -96,7 +97,7 @@ extension PhaseMapDiagnostics {
           signposter.emitEvent(
             name,
             id: .exclusive,
-            "directPhaseMutation action=\(renderedAction, privacy: .public) previous=\(String(describing: previous), privacy: .public) postReduce=\(String(describing: postReduce), privacy: .public)"
+            "directPhaseMutation action=\(renderedAction, privacy: .public) previous=\(String(describing: previous), privacy: .private) postReduce=\(String(describing: postReduce), privacy: .private)"
           )
 
         case .undeclaredTarget(let action, let source, let target, let declared):
@@ -104,7 +105,7 @@ extension PhaseMapDiagnostics {
           signposter.emitEvent(
             name,
             id: .exclusive,
-            "undeclaredTarget action=\(renderedAction, privacy: .public) sourcePhase=\(String(describing: source), privacy: .public) target=\(String(describing: target), privacy: .public) declaredTargets=\(String(describing: declared), privacy: .public)"
+            "undeclaredTarget action=\(renderedAction, privacy: .public) sourcePhase=\(String(describing: source), privacy: .private) target=\(String(describing: target), privacy: .private) declaredTargets=\(String(describing: declared), privacy: .private)"
           )
 
         case .illegalSelfTransition(let action, let phase):
@@ -112,7 +113,7 @@ extension PhaseMapDiagnostics {
           signposter.emitEvent(
             name,
             id: .exclusive,
-            "illegalSelfTransition action=\(renderedAction, privacy: .public) phase=\(String(describing: phase), privacy: .public)"
+            "illegalSelfTransition action=\(renderedAction, privacy: .public) phase=\(String(describing: phase), privacy: .private)"
           )
         }
       }

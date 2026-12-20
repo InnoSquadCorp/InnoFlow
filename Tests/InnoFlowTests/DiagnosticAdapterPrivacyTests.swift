@@ -9,7 +9,8 @@ import Testing
 /// opt-in flags (`includeActions`, `includeActionPayload`, ...), rendering a
 /// redacted placeholder otherwise. An interpolation without a privacy
 /// argument would let OSLog's default redact the value again, so an opted-in
-/// payload would never reach a captured trace.
+/// payload would never reach a captured trace. A signpost publishes nothing
+/// else that 6.1.0 kept private.
 @Suite("Diagnostic adapter log privacy", .timeLimit(.minutes(1)))
 struct DiagnosticAdapterPrivacyTests {
   private static let adapterFiles = [
@@ -33,6 +34,50 @@ struct DiagnosticAdapterPrivacyTests {
         }
       }
     }
+  }
+
+  /// What a signpost may publish: a payload the caller opts into, which renders
+  /// a redacted placeholder otherwise, and the counters and flags OSLog
+  /// published by default in 6.1.0. Everything else a signpost renders stays
+  /// private as in 6.1.0: phase values, which can carry associated values,
+  /// tokens, error types, drop reasons, sequence numbers rendered as text, and
+  /// an error description even when opted into, as the `osLog` adapter keeps it.
+  private static let publishedSignpostValues: Set<String> = [
+    // Payloads the caller opts into.
+    "renderedAction", "actionDescription", "renderedCancellationID",
+    "renderedPrevious", "renderedNext", "renderedAllowed",
+    // Scalars, which OSLog published by default.
+    "event.subscriberCount", "event.enqueuedCount", "event.droppedCount",
+    "event.terminatedCount", "event.wasSuppressedByCancellation",
+    "event.processedActionCount", "event.pendingActionHighWaterMark",
+    "event.storageHighWaterMark", "event.retainedByteEstimate",
+    "event.didReleaseExcessCapacity", "event.sequence",
+  ]
+
+  @Test("a signpost publishes only opted-in payloads and the scalars 6.1.0 published")
+  func signpostsPublishOnlyOptedInPayloadsAndScalars() throws {
+    var published: Set<String> = []
+    for file in Self.adapterFiles {
+      let source = try String(
+        contentsOf: currentInnoFlowPackageRoot().appendingPathComponent(file),
+        encoding: .utf8
+      )
+      for value in Self.interpolations(in: source, inCallsOn: "signposter.") {
+        guard let separator = value.range(of: ", privacy: ", options: .backwards) else {
+          continue
+        }
+        let expression = String(value[..<separator.lowerBound])
+        let privacy = String(value[separator.upperBound...])
+        if Self.publishedSignpostValues.contains(expression) {
+          published.insert(expression)
+          #expect(privacy == ".public", "\(file): a signpost hides \\(\(value))")
+        } else {
+          #expect(privacy == ".private", "\(file): a signpost publishes \\(\(value))")
+        }
+      }
+    }
+    // Control: every allowed value is one an adapter renders.
+    #expect(published == Self.publishedSignpostValues)
   }
 
   /// The interpolations inside the string literals of every call made on

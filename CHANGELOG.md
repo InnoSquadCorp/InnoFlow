@@ -88,13 +88,19 @@ a Swift package tag.
   description (ties by their reflection), and the triggers of a phase keep the
   order given.
 - **Swift**: the signpost adapters of `StoreInstrumentation`,
-  `PhaseMapDiagnostics` and `PhaseValidationDiagnostics` mark every rendered
-  value public, as the `osLog` adapters already did. They interpolated without
-  a privacy argument, so OSLog's default hid them: phase names and the payloads
-  opted into with `includeActions` and similar options appeared as `<private>`
-  in captured traces. Values not opted into still render as `<redacted>`. A
-  test checks that every logger and signposter interpolation in the adapter
-  sources declares its privacy.
+  `PhaseMapDiagnostics` and `PhaseValidationDiagnostics` mark the payloads you
+  opt into public: action payloads (`includeActions`, `includeActionPayload`),
+  cancellation identifiers (`includeCancellationIDs`) and phase information
+  (`includePhaseInfo`). They interpolated without a privacy argument, so
+  OSLog's default hid them, and an opted-in payload appeared as `<private>` in
+  captured traces. Every other value keeps its 6.1.0 privacy: counters and
+  flags stay public, while tokens, error types, drop reasons, sequence numbers
+  rendered as text, error descriptions (also with `includeErrorPayload`, as in
+  the `osLog` adapter) and the phase values of
+  `PhaseMapDiagnostics.signpost(...)`, which can carry associated values, stay
+  private. Values not opted into still render as `<redacted>`. A test checks
+  that every logger and signposter interpolation in the adapter sources
+  declares its privacy and that a signpost publishes nothing else.
 - **Swift** (docs): the `onChange(of:)` and `phaseMap(_:)` documentation says
   that `onChange` compares only the reducer it wraps, so it does not see the
   transitions of a phase map applied outside it, or outside `body` under

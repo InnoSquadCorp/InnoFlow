@@ -450,8 +450,11 @@ public struct StoreInstrumentation<Action: Sendable>: Sendable {
     /// `includeErrorPayload: true` and `includeCancellationIDs: true` only for local
     /// debugging sessions where payload visibility is intentional.
     ///
-    /// Every rendered value is marked public, as in `osLog(logger:...)`, so a
-    /// payload you opt into appears in captured traces instead of `<private>`.
+    /// An action or cancellation-ID payload you opt into is marked public, so it
+    /// appears in captured traces instead of `<private>`, and counters and flags
+    /// stay public. Tokens, error types, drop reasons and sequence numbers stay
+    /// private, and so does an error description, also with
+    /// `includeErrorPayload: true`, as in `osLog(logger:...)`.
     public static func signpost(
       signposter: OSSignposter,
       name: StaticString = "InnoFlow.run",
@@ -468,7 +471,7 @@ public struct StoreInstrumentation<Action: Sendable>: Sendable {
           let state = signposter.beginInterval(
             name,
             id: signposter.makeSignpostID(),
-            "token=\(event.token.uuidString, privacy: .public) cancellationID=\(renderedCancellationID, privacy: .public) sequence=\(String(describing: event.sequence), privacy: .public)"
+            "token=\(event.token.uuidString, privacy: .private) cancellationID=\(renderedCancellationID, privacy: .public) sequence=\(String(describing: event.sequence), privacy: .private)"
           )
           intervalStates.store(state, for: event.token)
         },
@@ -479,7 +482,7 @@ public struct StoreInstrumentation<Action: Sendable>: Sendable {
           signposter.endInterval(
             name,
             state,
-            "token=\(event.token.uuidString, privacy: .public) cancellationID=\(renderedCancellationID, privacy: .public) sequence=\(String(describing: event.sequence), privacy: .public)"
+            "token=\(event.token.uuidString, privacy: .private) cancellationID=\(renderedCancellationID, privacy: .public) sequence=\(String(describing: event.sequence), privacy: .private)"
           )
         },
         didFailRun: { event in
@@ -491,7 +494,7 @@ public struct StoreInstrumentation<Action: Sendable>: Sendable {
             signposter.endInterval(
               name,
               state,
-              "token=\(event.token.uuidString, privacy: .public) failed cancellationID=\(renderedCancellationID, privacy: .public) sequence=\(String(describing: event.sequence), privacy: .public)"
+              "token=\(event.token.uuidString, privacy: .private) failed cancellationID=\(renderedCancellationID, privacy: .public) sequence=\(String(describing: event.sequence), privacy: .private)"
             )
           }
           let renderedErrorDescription =
@@ -499,7 +502,7 @@ public struct StoreInstrumentation<Action: Sendable>: Sendable {
           signposter.emitEvent(
             name,
             id: .exclusive,
-            "fail token=\(event.token.uuidString, privacy: .public) errorType=\(event.errorTypeName, privacy: .public) errorDescription=\(renderedErrorDescription, privacy: .public) cancellationID=\(renderedCancellationID, privacy: .public) sequence=\(String(describing: event.sequence), privacy: .public)"
+            "fail token=\(event.token.uuidString, privacy: .private) errorType=\(event.errorTypeName, privacy: .private) errorDescription=\(renderedErrorDescription, privacy: .private) cancellationID=\(renderedCancellationID, privacy: .public) sequence=\(String(describing: event.sequence), privacy: .private)"
           )
         },
         didEmitAction: { event in
@@ -510,7 +513,7 @@ public struct StoreInstrumentation<Action: Sendable>: Sendable {
           signposter.emitEvent(
             name,
             id: .exclusive,
-            "emit action=\(actionDescription, privacy: .public) cancellationID=\(renderedCancellationID, privacy: .public) sequence=\(String(describing: event.sequence), privacy: .public)"
+            "emit action=\(actionDescription, privacy: .public) cancellationID=\(renderedCancellationID, privacy: .public) sequence=\(String(describing: event.sequence), privacy: .private)"
           )
         },
         didDropAction: { event in
@@ -521,14 +524,14 @@ public struct StoreInstrumentation<Action: Sendable>: Sendable {
           signposter.emitEvent(
             name,
             id: .exclusive,
-            "drop action=\(renderedAction, privacy: .public) reason=\(String(describing: event.reason), privacy: .public) cancellationID=\(renderedCancellationID, privacy: .public) sequence=\(String(describing: event.sequence), privacy: .public)"
+            "drop action=\(renderedAction, privacy: .public) reason=\(String(describing: event.reason), privacy: .private) cancellationID=\(renderedCancellationID, privacy: .public) sequence=\(String(describing: event.sequence), privacy: .private)"
           )
         },
         didDeliverOutput: { event in
           signposter.emitEvent(
             name,
             id: .exclusive,
-            "output subscribers=\(event.subscriberCount, privacy: .public) enqueued=\(event.enqueuedCount, privacy: .public) dropped=\(event.droppedCount, privacy: .public) terminated=\(event.terminatedCount, privacy: .public) dispatchCapture=\(String(describing: event.dispatchCaptureDisposition), privacy: .public) suppressed=\(event.wasSuppressedByCancellation, privacy: .public) sequence=\(String(describing: event.sequence), privacy: .public)"
+            "output subscribers=\(event.subscriberCount, privacy: .public) enqueued=\(event.enqueuedCount, privacy: .public) dropped=\(event.droppedCount, privacy: .public) terminated=\(event.terminatedCount, privacy: .public) dispatchCapture=\(String(describing: event.dispatchCaptureDisposition), privacy: .private) suppressed=\(event.wasSuppressedByCancellation, privacy: .public) sequence=\(String(describing: event.sequence), privacy: .private)"
           )
         },
         didDrainActionQueue: { event in
