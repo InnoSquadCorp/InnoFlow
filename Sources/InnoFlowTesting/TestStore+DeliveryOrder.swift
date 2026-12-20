@@ -190,7 +190,7 @@ package struct TestStoreRank: Comparable, Sendable {
 /// is a logarithmic number of jumps and parent steps away. Two ranks compare
 /// at the first index in which their paths differ, below the deepest node
 /// they share, which the jumps reach in logarithmic time.
-private final class TestStoreRankNode: @unchecked Sendable {
+private final class TestStoreRankNode: Sendable {
   /// The empty path. It never ends.
   static let origin = TestStoreRankNode()
 
@@ -203,8 +203,9 @@ private final class TestStoreRankNode: @unchecked Sendable {
   /// An ancestor; `nil` for the origin, whose jump is itself.
   private let jumpTarget: TestStoreRankNode?
   /// The nodes of the paths one index longer, by that index. Only the
-  /// MainActor reads or changes them.
-  private var children: [UInt64: TestStoreRankChild] = [:]
+  /// MainActor reads or changes them (``TestStoreRankChildren``), so every
+  /// stored property of a node is immutable.
+  private let children = TestStoreRankChildren()
 
   private init() {
     parent = nil
@@ -230,9 +231,9 @@ private final class TestStoreRankNode: @unchecked Sendable {
   /// The node of this path followed by `index`.
   @MainActor
   func child(at index: UInt64) -> TestStoreRankNode {
-    if let child = children[index]?.node { return child }
+    if let child = children.nodes[index]?.node { return child }
     let child = TestStoreRankNode(parent: self, index: index)
-    children[index] = TestStoreRankChild(node: child)
+    children.nodes[index] = TestStoreRankChild(node: child)
     return child
   }
 
@@ -277,6 +278,17 @@ private final class TestStoreRankNode: @unchecked Sendable {
 
 private struct TestStoreRankChild {
   weak var node: TestStoreRankNode?
+}
+
+/// The children of one ``TestStoreRankNode``, by index. They are isolated to
+/// the MainActor, which alone reads or changes them, so a node keeps no
+/// mutable state of its own and is `Sendable` as the compiler checks it.
+@MainActor
+private final class TestStoreRankChildren {
+  var nodes: [UInt64: TestStoreRankChild] = [:]
+
+  /// A node, created on any thread, makes its table empty.
+  nonisolated init() {}
 }
 
 /// What a send prepares before it reduces the sent action. A `Store` reduces
