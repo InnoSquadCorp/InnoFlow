@@ -811,6 +811,7 @@ private let conditionalReducerReleaseHarnessSource = #"""
 
 private let staleScopedStoreHarnessSource = #"""
   import Foundation
+  import os
 
   struct ParentReleasedFeature: Reducer {
     struct Child: Equatable, Sendable {
@@ -889,20 +890,17 @@ private let staleScopedStoreHarnessSource = #"""
     }
   }
 
-  final class DropLog: @unchecked Sendable {
-    private let lock = NSLock()
-    private var storage: [String] = []
+  /// The drops a store reported, in order.
+  final class DropLog: Sendable {
+    private let storage = OSAllocatedUnfairLock<[String]>(initialState: [])
 
     func append(_ reason: ActionDropReason, _ action: CollectionRemovedFeature.Action?) {
-      lock.lock()
-      defer { lock.unlock() }
-      storage.append("\(reason) \(action.map { "\($0)" } ?? "nil")")
+      let entry = "\(reason) \(action.map { "\($0)" } ?? "nil")"
+      storage.withLock { $0.append(entry) }
     }
 
     var entries: [String] {
-      lock.lock()
-      defer { lock.unlock() }
-      return storage
+      storage.withLock { $0 }
     }
   }
 
