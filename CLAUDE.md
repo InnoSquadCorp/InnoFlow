@@ -232,7 +232,15 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     identity while it is referenced, and its owner retains it from a read
     until that read's notification plus one more; a selection that is never
     read, or goes unread across two notifications, is released and, once it
-    retires (contract 21), its key path is no longer evaluated. A liveness
+    retires (contract 21), its key path is no longer evaluated. Every 64 of
+    its refresh passes the owner sweeps the selections it retains: one read
+    and then neither read nor changed for a bounded number of sweeps — one
+    at first, twice as many after each read that answers, at most 1,024 — is
+    sent one notification without a value change, which a live reader
+    answers by reading it again, and one notified before the previous sweep
+    and not read since is released. A read whose value never changes thus
+    keeps its key path evaluated for a bounded number of passes, not for the
+    owner's life, and every reader is notified before a release. A liveness
     read (`isAlive`) observes the
     owner's liveness — the parent `Store`'s release, or the `ScopedStore`'s
     deactivation — and does not retain the selection; its reader is notified
@@ -395,6 +403,7 @@ throttle window, "Runtime completion and result mapping"),
 `ProjectionReleaseEvaluationTests` (contract 21 for released projections) and
 `ProjectionStateReadLivenessTests` with `CollectionRowRemovalTests` and
 `CollectionRowUnreadValueRemovalTests` (the state reads of contract 16),
+`KeyPathSelectionQuietRetentionTests` (the quiet-retention sweep of contract 16),
 `CollectionRowRemovedSendTests` (a send through a removed row, contract 22) and `CollectionScopeObservationTests` (what a
 body that scopes a collection depends on, contract 22). Run
 targeted local tests when changing them; the full release/runtime matrix

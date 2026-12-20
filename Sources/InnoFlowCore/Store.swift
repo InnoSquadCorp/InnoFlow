@@ -414,6 +414,7 @@ public final class Store<R: Reducer> {
         }
         observerRegistry.refresh(from: previousState, to: storedState)
       }
+      selectionCache.ownerDidRefresh()
 
       executeEffect(
         effect,

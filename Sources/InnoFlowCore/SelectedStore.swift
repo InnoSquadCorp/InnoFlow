@@ -83,6 +83,16 @@ public final class SelectedStore<Value: Equatable & Sendable> {
 
   @ObservationIgnored private var observationPhase: ObservationPhase = .unobserved
   @ObservationIgnored private weak var observationRetainer: SelectionCacheEntry?
+  /// Whether this selection was read or notified since its owner's last
+  /// sweep (see ``sweepQuietRetention()``).
+  @ObservationIgnored private var wasActiveSinceSweep = false
+  /// Consecutive sweeps that found this selection read and unchanged.
+  @ObservationIgnored private var quietSweeps: UInt32 = 0
+  /// How many quiet sweeps pass before the owner asks the readers again.
+  /// Each answer doubles it, up to ``selectionMaximumQuietSweepLimit``.
+  @ObservationIgnored private var quietSweepLimit: UInt32 = 1
+  /// Whether the owner asked the readers and none has read since.
+  @ObservationIgnored private var awaitsReadAfterQuietNotification = false
   /// Set once this selection will never refresh again: when it deactivates,
   /// and when it is released.
   @ObservationIgnored private nonisolated let retirementMark = ProjectionRetirement()
@@ -102,6 +112,13 @@ public final class SelectedStore<Value: Equatable & Sendable> {
   }
 
   private func noteTrackedRead() {
+    wasActiveSinceSweep = true
+    if awaitsReadAfterQuietNotification {
+      // A reader is still there. Ask it again only after twice as many
+      // quiet sweeps, so a value that never changes costs it rarely.
+      awaitsReadAfterQuietNotification = false
+      quietSweepLimit = min(quietSweepLimit &* 2, selectionMaximumQuietSweepLimit)
+    }
     guard observationPhase != .observed else { return }
     observationPhase = .observed
     updateRetention()
@@ -112,7 +129,9 @@ public final class SelectedStore<Value: Equatable & Sendable> {
       // Deactivation fires every tracker and no later notification can
       // arrive.
       observationPhase = .unobserved
+      awaitsReadAfterQuietNotification = false
     } else {
+      wasActiveSinceSweep = true
       switch observationPhase {
       case .unobserved:
         break
@@ -123,6 +142,49 @@ public final class SelectedStore<Value: Equatable & Sendable> {
       }
     }
     updateRetention()
+  }
+
+  /// Bounds how long the owner retains this selection for readers that may
+  /// be gone. The owner's selection cache calls it every
+  /// ``selectionQuietSweepInterval`` refresh passes while it retains the
+  /// selection.
+  ///
+  /// A selection read or notified since the previous sweep is left alone.
+  /// One that went `quietSweepLimit` sweeps retained after a read, neither
+  /// read again nor changed, asks its readers once whether they still read
+  /// it: a notification without a value change. A live reader answers by
+  /// reading again, which keeps the selection and doubles the quiet sweeps
+  /// before the next ask; a reader that is gone does not, and a selection
+  /// notified before the previous sweep and not read since is released.
+  /// Every reader is notified before it is released, so none misses a
+  /// change.
+  package func sweepQuietRetention() {
+    switch observationPhase {
+    case .unobserved:
+      return
+    case .notified:
+      guard !wasActiveSinceSweep else {
+        wasActiveSinceSweep = false
+        return
+      }
+      observationPhase = .unobserved
+      awaitsReadAfterQuietNotification = false
+      updateRetention()
+    case .observed:
+      guard !wasActiveSinceSweep else {
+        wasActiveSinceSweep = false
+        quietSweeps = 0
+        return
+      }
+      quietSweeps &+= 1
+      guard quietSweeps >= quietSweepLimit else { return }
+      quietSweeps = 0
+      // The phase changes first, so a reader that reads again while it is
+      // notified re-arms retention and answers.
+      observationPhase = .notified
+      awaitsReadAfterQuietNotification = true
+      withMutation(keyPath: cachedValueKeyPath) {}
+    }
   }
 
   /// Lets the owner's selection cache keep this selection alive while a
@@ -260,6 +322,8 @@ public final class SelectedStore<Value: Equatable & Sendable> {
     return cachedValue[keyPath: keyPath]
   }
 }
+
+extension SelectedStore: QuietRetentionSweepable {}
 
 extension SelectedStore: ProjectionObserver {
   package nonisolated var retirement: ProjectionRetirement? {

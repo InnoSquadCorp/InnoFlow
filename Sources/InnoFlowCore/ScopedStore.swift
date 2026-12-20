@@ -712,6 +712,7 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
       cachedState = nextState
       hasUnreadValueNotification = true
       observerRegistry.refresh(from: previousState, to: nextState)
+      selectionCache.ownerDidRefresh()
       return true
     }
     return false

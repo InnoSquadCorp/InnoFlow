@@ -560,6 +560,9 @@ package final class SelectionCacheEntry {
 
   package var selection: AnyObject? { weakSelection }
 
+  /// The selection while this entry keeps it alive for a read.
+  package var retainedSelection: AnyObject? { strongSelection }
+
   package init(
     key: SelectionCacheKey,
     valueType: Any.Type,
@@ -581,6 +584,20 @@ package final class SelectionCacheEntry {
   }
 }
 
+/// The refresh passes of an owner between two sweeps of the key-path
+/// selections it retains for a read (see ``SelectionCache/ownerDidRefresh()``).
+package let selectionQuietSweepInterval: UInt64 = 64
+
+/// The most quiet sweeps a selection waits before its owner asks its readers
+/// again: about 65,000 refresh passes.
+package let selectionMaximumQuietSweepLimit: UInt32 = 1024
+
+/// A selection whose retention its owner's selection cache sweeps.
+@MainActor
+package protocol QuietRetentionSweepable: AnyObject {
+  func sweepQuietRetention()
+}
+
 /// SelectionCache gives a selection one identity per owner-local call site,
 /// signature, semantic ID and value type while that selection is alive.
 ///
@@ -593,6 +610,10 @@ package final class SelectionCacheEntry {
 /// - a key-path selection that is never read, or that is notified twice
 ///   without being read again, is released; the owner never keeps evaluating a
 ///   key path nobody can observe
+/// - a retained key-path selection that goes unread and unchanged for its
+///   quiet-sweep limit asks its readers once and is released unless one reads
+///   it again before the next sweep, so a read whose value never changes does
+///   not keep it for the owner's whole life
 /// - semantic closure selections are reused only while an external handle lives
 /// - keyless closures are never cached; because no entry retains a closure
 ///   selection, creating one records a read of the owner's state, so a reader
@@ -605,8 +626,25 @@ package final class SelectionCacheEntry {
 package final class SelectionCache {
   private var entries: [SelectionCacheKey: SelectionCacheEntry] = [:]
   private var accessCount: UInt64 = 0
+  private var refreshPasses: UInt64 = 0
 
   package init() {}
+
+  /// Counts a refresh pass of the owner and, every
+  /// ``selectionQuietSweepInterval`` passes, sweeps the selections the owner
+  /// retains for a read (see `SelectedStore.sweepQuietRetention()`).
+  package func ownerDidRefresh() {
+    refreshPasses &+= 1
+    guard refreshPasses.isMultiple(of: selectionQuietSweepInterval) else { return }
+    // A sweep notifies readers, whose callbacks can select again and change
+    // the entries, so it works on the retained selections it found first.
+    let retained = entries.values.compactMap {
+      $0.retainedSelection as? any QuietRetentionSweepable
+    }
+    for selection in retained {
+      selection.sweepQuietRetention()
+    }
+  }
 
   package func cached<Value>(
     for key: SelectionCacheKey,

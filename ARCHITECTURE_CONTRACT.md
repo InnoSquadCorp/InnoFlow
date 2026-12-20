@@ -199,7 +199,14 @@ expose the same tiered read contract:
   it, so a transient view-body read is still invalidated, and for one further
   notification so a reader that reads again keeps the same handle. A key-path
   selection that is never read, or that passes two notifications unread, is
-  released. A released projection — a selection or a scope — retires in its
+  released. Every 64 refresh passes the owner sweeps the selections it
+  retains: one read and then neither read nor changed for a bounded number
+  of sweeps (one at first, doubled after each read that answers, at most
+  1,024) is sent one notification without a value change — a live reader
+  reads it again and keeps it — and one notified before the previous sweep
+  and not read since is released. A read whose value never changes therefore
+  keeps its key path evaluated for a bounded number of passes, not for the
+  owner's life, and every reader is notified before a release. A released projection — a selection or a scope — retires in its
   deinitializer, which runs on the thread that released its last reference,
   right after that release, and a deactivated one retires too. No refresh
   pass that begins after a projection retired evaluates its key path on its
