@@ -25,14 +25,14 @@
     "Tests/InnoFlowCoreTests/CollectionScopeCacheRetentionTests.swift": "4a956ad921be92894ef9d112b2010fb311fda9d0ff93c1c0cd793154a62d9cf8",
     "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift": "eaccb74e515f122de78c53b2789c54353b3c4c6c75c59357240070144eed22ec",
     "Tests/InnoFlowCoreTests/CompletionRelayConsistencyTests.swift": "33f09c88171a71b7251f49950e00c3633546520f232f8993ea5e1bb4b6aa50ab",
-    "Tests/InnoFlowCoreTests/DeepEffectTraversalTests.swift": "d24e5ef5317adb4782eb568db952d4d5918ce306ef60361dfd0d0e1f990f4c3d",
-    "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift": "d2b876a827a7590cb327094a83ee0f7acd818c22f8beb25c5c44834883905ba1",
+    "Tests/InnoFlowCoreTests/DeepEffectTraversalTests.swift": "23577ee67f46021377dee4fb6a6cbfba846eddbbd9ea0ce9d3865d826dc4a5c6",
+    "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift": "4a176511721769af72c6e72525c76ff13653104ccc7835bd022e7060bb51d002",
     "Tests/InnoFlowCoreTests/DiagnosticsRingConsistencyTests.swift": "0605f6ac5c7e57e96a7d2d74b9887851cd2f0d2652a75a63976b5a4d6e7c548e",
     "Tests/InnoFlowCoreTests/EffectCancellationIndexTests.swift": "34a4d94a8fdb322ac1c1b1ce1d1fc122830b11f612092a8c2877c6eb5913b3ca",
     "Tests/InnoFlowCoreTests/EffectCancellationScalingTests.swift": "592420730a84e1489df18b00a48ef8617610269a43015b65e20f72f88267a09a",
     "Tests/InnoFlowCoreTests/EffectCancellationScopeTests.swift": "d3f90d0130b9c88ac55280293353bb4220e0719934501e91948dd06647ae80c5",
     "Tests/InnoFlowCoreTests/EffectFoldScalingTests.swift": "b91e8332d844721a16ab520cad587336168a2a78139b0f55e97fa1b9822ed9d3",
-    "Tests/InnoFlowCoreTests/EffectTraversalEquivalenceTests.swift": "b22e8e71aa393289a23fd1e2ea553161b731a7f2b19aeddbf25e48e49d378cfd",
+    "Tests/InnoFlowCoreTests/EffectTraversalEquivalenceTests.swift": "de2ce57a931e2104a9a3037084093ab680ee423b6ad373a156b91aa9dc8785e9",
     "Tests/InnoFlowCoreTests/FlowScopeTests.swift": "4701a6d1824a500e0c13438602e024166e2ae582fbaad8e2d795539908f54a51",
     "Tests/InnoFlowCoreTests/FlowTaskFinishCancellationTests.swift": "017e193b14cae66afbdd6bd2ef3a86abbb380a2ada38a96a7e7e4eeeecd1bdb0",
     "Tests/InnoFlowCoreTests/FlowTaskUnstartedActivityTests.swift": "718c552c6e4d7c1edbccd4172608a2b14596afb5ddf8e581174c75c1a849f501",
@@ -100,7 +100,7 @@
     "Tests/InnoFlowTestingTests/CollectionLifetimeConsistencyTests.swift": "b7d723ad575aed41a8c53fb88dd1a8db08a699b27dc496cf84f38925982b52e0",
     "Tests/InnoFlowTestingTests/CollectionMultiScopeReconciliationTests.swift": "d9b63a1f2eebf881b8f425e386b5a83c5e238b2c3da22307d10a7e31cb9382f4",
     "Tests/InnoFlowTestingTests/CollectionReconciliationBoundaryTests.swift": "8ec4a8f939effc4381a4c26c80676028846eb759bd62d0d3da7d62b541451c5b",
-    "Tests/InnoFlowTestingTests/DeepEffectTraversalTestStoreTests.swift": "5eab4313528e9d82c89ba7a31acceca7002b488329fcdbd7ef3152bdbf5d091a",
+    "Tests/InnoFlowTestingTests/DeepEffectTraversalTestStoreTests.swift": "7689233a832b8485db9b0dab558c2054e643e0c79bc7408c50cc716562767271",
     "Tests/InnoFlowTestingTests/DispatchDiagnosticsTests.swift": "b30a71d786ac7f378ad7ce44ced799a73c272146b14e43b6b84383a6a93653e4",
     "Tests/InnoFlowTestingTests/DispatchIdentityConsistencyTests.swift": "ff533b58a3ad604db8fbe339737e82127f57d44c495626140d5634d62c3cd145",
     "Tests/InnoFlowTestingTests/EffectIsolationConsistencyTests.swift": "cc18e57a223d1de5081d7ae172d744229755874fe086674b19e59839f679cbc7",
@@ -493,7 +493,7 @@
       "displayName": "A store accepts the cancellation in a deep fold and reduces every action",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTraversalTests.swift",
       "identifier": "DeepEffectTraversalTests/storeAcceptsCancellationInDeepFold(fold:)",
-      "line": 92,
+      "line": 102,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -502,7 +502,7 @@
       "displayName": "A store prepares the child lifetime of a deep fold and reduces every action",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTraversalTests.swift",
       "identifier": "DeepEffectTraversalTests/storePreparesChildLifetimeOfDeepFold(fold:)",
-      "line": 104,
+      "line": 114,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -511,7 +511,7 @@
       "displayName": "A deep tree collects the cancellation identifiers of every level",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
       "identifier": "DeepEffectTreeTests/deepTreeCollectsEveryIdentifier()",
-      "line": 253,
+      "line": 312,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -520,7 +520,7 @@
       "displayName": "A deep fold lifted through Scope reduces every action",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
       "identifier": "DeepEffectTreeTests/liftedDeepFoldReducesEveryAction(_:)",
-      "line": 218,
+      "line": 285,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -529,7 +529,7 @@
       "displayName": "Releasing a deep fold takes no native stack per level",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
       "identifier": "DeepEffectTreeTests/releasingDeepFold(_:)",
-      "line": 266,
+      "line": 325,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -538,16 +538,16 @@
       "displayName": "Releasing a deep tree keeps the deep subtrees another tree still holds",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
       "identifier": "DeepEffectTreeTests/releasingKeepsSharedSubtrees()",
-      "line": 277,
+      "line": 339,
       "target": "InnoFlowCoreTests"
     },
     {
-      "attribute": "@Test(\"map and mapOutput rebuild a tree node for node\", arguments: [8, liftedDepth])",
+      "attribute": "@Test(\"map and mapOutput rebuild a tree node for node\", arguments: [8, transformedDepth])",
       "conditionalContexts": [],
       "displayName": "map and mapOutput rebuild a tree node for node",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
       "identifier": "DeepEffectTreeTests/transformsRebuildTheSameTree(depth:)",
-      "line": 233,
+      "line": 300,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -781,7 +781,7 @@
       "displayName": "Both walks of optional-child preparation bind the same owners and build the same tree",
       "file": "Tests/InnoFlowCoreTests/EffectTraversalEquivalenceTests.swift",
       "identifier": "EffectTraversalEquivalenceTests/preparationWalksAgree()",
-      "line": 356,
+      "line": 360,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -799,7 +799,7 @@
       "displayName": "The reduction-turn pass walks a fold deeper than native recursion can go",
       "file": "Tests/InnoFlowCoreTests/EffectTraversalEquivalenceTests.swift",
       "identifier": "EffectTraversalEquivalenceTests/reductionTurnWalksFoldDeeperThanTheStack()",
-      "line": 341,
+      "line": 343,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -6832,12 +6832,21 @@
       "target": "InnoFlowTestingTests"
     },
     {
+      "attribute": "@Test(\"A test store prepares and accepts the cancellation of a fold deeper than native recursion\")",
+      "conditionalContexts": [],
+      "displayName": "A test store prepares and accepts the cancellation of a fold deeper than native recursion",
+      "file": "Tests/InnoFlowTestingTests/DeepEffectTraversalTestStoreTests.swift",
+      "identifier": "DeepEffectTraversalTestStoreTests/preparesAndAcceptsCancellationBeyondNativeRecursion()",
+      "line": 119,
+      "target": "InnoFlowTestingTests"
+    },
+    {
       "attribute": "@Test(\n    \"A test store prepares and accepts the cancellation of a deep fold and reduces every action\",\n    arguments: DeepTestStoreFold.allCases\n  )",
       "conditionalContexts": [],
       "displayName": "A test store prepares and accepts the cancellation of a deep fold and reduces every action",
       "file": "Tests/InnoFlowTestingTests/DeepEffectTraversalTestStoreTests.swift",
       "identifier": "DeepEffectTraversalTestStoreTests/preparesAndAcceptsCancellationOfDeepFold(fold:)",
-      "line": 87,
+      "line": 103,
       "target": "InnoFlowTestingTests"
     },
     {
