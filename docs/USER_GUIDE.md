@@ -436,6 +436,9 @@ The explicit-ID cache is weak; retain the `SelectedStore` when identity must
 survive repeated view evaluations. Key-path-only `select(\.phase)` keeps one
 identity while the selection is held or still observed: the owner retains it
 from a read until that read's notification and one more, then releases it.
+While the value does not change, the owner sends that notification itself, without a value
+change, after a growing number of state changes, so a reader that is gone does not keep the
+selection evaluated.
 See "Key-path selection lifetime" in [MIGRATION.md](../MIGRATION.md).
 
 Use `SelectedStore` for read-only projections. Keep mutable child flows on `ScopedStore`.
