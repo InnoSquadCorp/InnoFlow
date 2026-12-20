@@ -594,11 +594,22 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   }
 
   /// Runs effects concurrently.
+  ///
+  /// To combine many effects, pass them in one call or as one array instead
+  /// of folding them in one at a time (`effects.reduce(.none) { .merge($0, $1) }`):
+  /// one call adds one level, while a fold nests a level per effect, and the
+  /// runtime walks every level. Lifting and releasing a nested tree use no
+  /// native stack in proportion to its depth, but the pass that accepts the
+  /// cancellation a reducer requests and the preparation of optional-child
+  /// lifetimes still walk a tree that carries such work recursively, so a
+  /// deep enough nesting of it can exhaust the stack.
   public static func merge(_ effects: Self...) -> Self {
     merge(effects)
   }
 
   /// Runs effects concurrently from a collection.
+  ///
+  /// One call adds one level for all `effects`, however many there are.
   public static func merge(_ effects: [Self]) -> Self {
     let live = effects.filter { !$0.isNone }
     guard !live.isEmpty else { return .none }
@@ -611,6 +622,11 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// Cancellation is rechecked before every child, including children inside
   /// nested concatenations. Once cancellation is accepted, remaining effects
   /// are not started.
+  ///
+  /// To run many effects in order, pass them in one call or as one array
+  /// instead of folding them in one at a time: one call adds one level, while
+  /// a fold nests a level per effect. The variadic `merge` describes what a
+  /// deep nesting still costs.
   public static func concatenate(_ effects: Self...) -> Self {
     concatenate(effects)
   }
@@ -619,7 +635,8 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   ///
   /// Cancellation is rechecked before every child, including children inside
   /// nested concatenations. Once cancellation is accepted, remaining effects
-  /// are not started.
+  /// are not started. One call adds one level for all `effects`, however many
+  /// there are.
   public static func concatenate(_ effects: [Self]) -> Self {
     let live = effects.filter { !$0.isNone }
     guard !live.isEmpty else { return .none }
@@ -672,6 +689,10 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// Runs the first effect in a window and drops subsequent runs for the same id.
   ///
   /// Leading-only semantics: first event passes, in-window events are dropped.
+  /// The request that opens the window keeps the `FlowTask` of its dispatch
+  /// open until the window ends, so awaiting that task's `finish()` lasts at
+  /// least the whole `interval`, even when the leading effect returns sooner.
+  /// A request the window drops does not wait for it.
   public func throttle<ID: Hashable & Sendable>(_ id: EffectID<ID>, for interval: Duration) -> Self
   {
     throttle(id, for: interval, leading: true, trailing: false)
