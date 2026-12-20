@@ -360,20 +360,24 @@ a Swift package tag.
   shape with warnings as errors, with default isolation alone and with the
   approachable concurrency upcoming feature, and checks that an unmarked
   feature is rejected; Principle Gates builds it as an independent consumer.
-- Every wall-clock deadline that a package test states now follows
-  `INNOFLOW_TEST_WAIT_SCALE`. 46 deadlines bypassed it, among them the
-  one-second `receive` in `RuntimeConsistencyTests` that failed the documented
-  `--parallel` run under load. Two effect-timing wait helpers also computed
-  their own deadlines. All of these now go through `scaledTestDeadline(_:)`, or
-  through `consistencyWaitScale` in the suite that also compiles without the
-  support module. What the tests assert is unchanged.
-  `scripts/check-testing-contracts.py` rejects a fixed duration in a `timeout:`,
-  `effectTimeout:` or `waitTimeout:` argument or parameter default, in a
-  declaration named for a deadline or timeout, and in an instant computed from
-  `now`. Two cases are accepted: a value passed to a repository wait helper that
-  scales its timeout (the script checks every definition of those helpers), and
-  a value a reviewed list names as one the test depends on (31 sites, each with
-  its reason). Its selftest adds 13 rejected and 7 accepted controls.
+- Every wall-clock deadline that a package test states as a failure backstop
+  now follows `INNOFLOW_TEST_WAIT_SCALE`. 46 deadlines bypassed it, among them
+  the one-second `receive` in `RuntimeConsistencyTests` that failed the
+  documented `--parallel` run under load. Two effect-timing wait helpers also
+  computed their own deadlines. All of these now go through
+  `scaledTestDeadline(_:)`, or through `consistencyWaitScale` in the suite that
+  also compiles without the support module. What the tests assert is unchanged.
+  `scripts/check-testing-contracts.py` rejects a duration literal
+  (`.seconds(1)`, `.milliseconds(50)` and the like, or `.now() + 10`) in a
+  `timeout:`, `effectTimeout:` or `waitTimeout:` argument or parameter default,
+  in a declaration whose name contains `deadline` or `timeout`, and in an
+  instant computed from `now`, unless the expression scales it through
+  `scaledTestDeadline(_:)`, `testWaitScale` or `consistencyWaitScale`. It also
+  accepts a value passed as the `timeout:` of a repository wait helper that
+  scales it (the script checks every definition of those helpers), and a value
+  a reviewed list names as one the test depends on (31 sites, each with its
+  reason). A deadline written in another form is not checked. Its selftest adds
+  13 rejected and 7 accepted controls.
 - CI runs the documentation link check and the seven-language parity check
   for every pull request, in the always-run policy job. A pull request that
   changed only prose skipped Principle Gates, the only job that ran them, so a

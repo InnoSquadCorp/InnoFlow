@@ -791,7 +791,17 @@ test helpers scale their own deadlines with `INNOFLOW_TEST_WAIT_SCALE`; every
 other deadline a package test states goes through `scaledTestDeadline(_:)`,
 except a value the test depends on, which the reviewed list in
 `scripts/check-testing-contracts.py` names with its reason. Every suite in the
-package's test targets declares a `.timeLimit`. The script enforces both rules.
+package's test targets declares a `.timeLimit`. The script checks both rules
+in the source text: it rejects an `@Suite` attribute without a `.timeLimit`
+trait, and a duration literal (`.seconds(1)`, `.milliseconds(50)` and the
+like, or `.now() + 10`) in a `timeout:`, `effectTimeout:` or `waitTimeout:`
+argument or parameter default, in a declaration whose name contains
+`deadline` or `timeout`, or in an instant computed from `now`. It accepts
+such a literal in an expression scaled through `scaledTestDeadline(_:)`,
+`testWaitScale` or `consistencyWaitScale`, as the `timeout:` argument of a
+repository wait helper that scales it (the script checks every definition of
+those helpers), and at a site the reviewed list names; a deadline written in
+another form is not checked.
 
 Use `finish()` as the terminal assertion. Exhaustive stores fail on unreceived
 actions; non-exhaustive stores drain them and their follow-up effects until
