@@ -22,6 +22,7 @@
     "Tests/InnoFlowCoreTestSupport/EffectInstrumentationWitness.swift": "0914d12a12e556e819224395e3c454174ab808d5ce316812549797eefac3f951",
     "Tests/InnoFlowCoreTests/ActionPathIdentityTests.swift": "466519a11ff2e2560ff87a1b5c2c16468c1efcea21a17ea26521abe9e9257dee",
     "Tests/InnoFlowCoreTests/CollectionProjectionRefreshTests.swift": "3b51f98611427b83274939d50109aed05fd16d2f5b72a596fb5f82196ef725cd",
+    "Tests/InnoFlowCoreTests/CollectionScopeCacheRetentionTests.swift": "4a956ad921be92894ef9d112b2010fb311fda9d0ff93c1c0cd793154a62d9cf8",
     "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift": "eaccb74e515f122de78c53b2789c54353b3c4c6c75c59357240070144eed22ec",
     "Tests/InnoFlowCoreTests/CompletionRelayConsistencyTests.swift": "33f09c88171a71b7251f49950e00c3633546520f232f8993ea5e1bb4b6aa50ab",
     "Tests/InnoFlowCoreTests/DeepEffectTraversalTests.swift": "d24e5ef5317adb4782eb568db952d4d5918ce306ef60361dfd0d0e1f990f4c3d",
@@ -45,7 +46,7 @@
     "Tests/InnoFlowCoreTests/ProjectionLifetimeConsistencyTests.swift": "814b877a60d3734ebcd12e6beec5378cf648509e831bc4d92fb39f842abad504",
     "Tests/InnoFlowCoreTests/ProjectionObserverRegistryPerfTests.swift": "5d5b8d4d67266c0e06bd76eb86522ededa022e361a2887441bc36242a9b69faa",
     "Tests/InnoFlowCoreTests/ProjectionRegistrationBoundaryTests.swift": "af0de33dc011a489094e0ea59bfbb642fda8d0501a66840deb74d03e75841b73",
-    "Tests/InnoFlowCoreTests/ProjectionRegistrationScalingTests.swift": "99066e6f7ae500c3fb1a1b7163d6035481d0b077b65980e3ab93d4a4bd4f970c",
+    "Tests/InnoFlowCoreTests/ProjectionRegistrationScalingTests.swift": "4c74eeb32f8399d472b59fde1df97fa8a9f435993ca1e534b9fd4c20d6a578a9",
     "Tests/InnoFlowCoreTests/ProjectionReleaseEvaluationTests.swift": "b604ee48f3f0f776910b94fa809fc3235cbfee904608fb54f6e2ac9a58e94b2d",
     "Tests/InnoFlowCoreTests/ProjectionReleaseScalingTests.swift": "73da7cad57f25b4aa549f5ecfe6a74819091023854074e29e2f5d89b0b414989",
     "Tests/InnoFlowCoreTests/ProjectionRetentionTests.swift": "8be09c09c0a3d232607c1503a481759fad52533f8830ee09803bd9d25638d47b",
@@ -394,6 +395,24 @@
       "file": "Tests/InnoFlowCoreTests/CollectionProjectionRefreshTests.swift",
       "identifier": "CollectionProjectionRefreshTests/valueChangeRefreshesOnlyTheChangedRow()",
       "line": 279,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Scoping collections at many key paths and emptying them leaves no family or signal\")",
+      "conditionalContexts": [],
+      "displayName": "Scoping collections at many key paths and emptying them leaves no family or signal",
+      "file": "Tests/InnoFlowCoreTests/CollectionScopeCacheRetentionTests.swift",
+      "identifier": "CollectionScopeCacheRetentionTests/emptiedKeyPathsLeaveNoEntries()",
+      "line": 129,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"A reader that scopes again while it is notified is notified by the next change\")",
+      "conditionalContexts": [],
+      "displayName": "A reader that scopes again while it is notified is notified by the next change",
+      "file": "Tests/InnoFlowCoreTests/CollectionScopeCacheRetentionTests.swift",
+      "identifier": "CollectionScopeCacheRetentionTests/rescopingReaderIsNotifiedAgain()",
+      "line": 161,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -1680,7 +1699,7 @@
       "displayName": "Registering the rows of one collection costs time linear in their number",
       "file": "Tests/InnoFlowCoreTests/ProjectionRegistrationScalingTests.swift",
       "identifier": "ProjectionRegistrationScalingTests/registeringRowsIsLinear()",
-      "line": 149,
+      "line": 150,
       "target": "InnoFlowCoreTests"
     },
     {
