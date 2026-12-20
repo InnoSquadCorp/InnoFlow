@@ -360,11 +360,16 @@ change the element's id; doing so stops the program.
 ### `SelectedStore`
 
 `SelectedStore` is a read-only derived projection for expensive `Equatable` read models. A reader of
-a selection refreshes only when the selected value actually changes, provided it reads a selection
-it holds. Dynamic-member reads are SwiftUI view-body conveniences: they diagnose stale
-ownership in debug and use the last cached snapshot in optimized builds. Use
-`requireAlive()` when liveness is a precondition, or `optionalValue` when a
-released projection should be handled as absence.
+a selection refreshes when the selected value actually changes, provided it reads a selection it
+holds, and not on other state changes. Dynamic-member reads are SwiftUI view-body conveniences: they
+diagnose stale ownership in debug and use the last cached snapshot in optimized builds. Use
+`requireAlive()` when liveness is a precondition, or `optionalValue` when a released projection
+should be handled as absence.
+
+One notification carries no value change: while a key-path selection's value stays unchanged, its
+owner notifies the selection's readers now and then, at growing intervals, and releases the
+selection when none reads it again. A view that still shows the value evaluates its body once more
+and keeps the selection; see "Key-path selection lifetime" in [MIGRATION.md](../MIGRATION.md).
 
 A key-path selection, `store.select(\.phase)`, records no read of the parent when it is
 created, so a view body can create it. Creating a closure-based selection (`select { ... }`,
