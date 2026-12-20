@@ -82,7 +82,7 @@ extension Store {
           )
         },
         structureDidChange: { [weak collectionScopeCache] in
-          collectionScopeCache?.existingStructureSignal(for: anyKeyPath)?.structureDidChange()
+          collectionScopeCache?.structureDidChange(for: anyKeyPath)
         }
       )
     )
@@ -175,7 +175,6 @@ extension Store {
       for: anyKeyPath,
       signature: signature
     )
-    let structureSignal = collectionScopeCache.structureSignal(for: anyKeyPath)
     // An observation callback can scope the collection after a reduction and
     // before the refresh pass classified it. The rows' positions then belong
     // to the reduced collection, and that pass must not read them as
@@ -189,7 +188,7 @@ extension Store {
         as? CollectionScopeRows<ScopedStore<R, CollectionState.Element, ChildAction>>,
       scoped.indexRevision == bucket.revision
     {
-      structureSignal.recordAccess()
+      collectionScopeCache.structureSignal(for: anyKeyPath).recordAccess()
       return scoped.rows
     }
     bucket.beginIndexing(aheadOfRegistry: aheadOfRegistry)
@@ -201,9 +200,12 @@ extension Store {
       let elementID = AnyHashable(scopedElementID)
       let offsetBox = bucket.index(elementID, at: offset)
 
+      // Checked without an Observation access: the reader of this call
+      // depends on the collection's structure, which already covers a row
+      // that deactivates with its element.
       if let cached = bucket.storesByID[elementID]
         as? ScopedStore<R, CollectionState.Element, ChildAction>,
-        cached.isAlive
+        cached.untrackedIsAlive
       {
         stores.append(cached)
         continue
@@ -226,8 +228,9 @@ extension Store {
           collection: collection,
           elementID: elementID
         ),
-        onDeactivation: { [weak bucket] store in
-          bucket?.removeStore(store, for: elementID)
+        onDeactivation: { [weak bucket, weak collectionScopeCache] store in
+          guard let bucket else { return }
+          collectionScopeCache?.removeRow(store, for: elementID, from: bucket, keyPath: anyKeyPath)
         },
         actionTransform: { childAction in
           action(scopedElementID, childAction)
@@ -250,12 +253,13 @@ extension Store {
     // Each row notifies the readers of its element's value, so a reader of
     // this call depends only on which rows there are: on the collection's
     // structure, which the refresh pass classifies while rows exist. With no
-    // row nothing classifies it, so the reader depends on the state instead.
+    // row nothing classifies it, so the reader depends on the state instead,
+    // and the key path keeps no signal for it.
     if stores.isEmpty {
       recordStateAccess()
       bucket.scopedRows = nil
     } else {
-      structureSignal.recordAccess()
+      collectionScopeCache.structureSignal(for: anyKeyPath).recordAccess()
       bucket.scopedRows = CollectionScopeRows(indexRevision: bucket.revision, rows: stores)
     }
     return stores

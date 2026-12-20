@@ -180,7 +180,9 @@ package final class CollectionScopeOffsetBox {
 /// change: when a refresh pass classifies a structural change of the
 /// collection (its ids, their order or their number). A change of an
 /// element's value reaches only that element's row and notifies no reader of
-/// the scope. The signal reads no state, so it can outlive every row.
+/// the scope. The signal reads no state. ``CollectionScopeCache`` detaches it
+/// from its collection when it notifies, so it lives only while a reader can
+/// still be waiting for it.
 @MainActor
 package final class CollectionStructureSignal: Observable {
   private let registrar = ObservationRegistrar()
@@ -455,14 +457,19 @@ package func projectionElementsAreBitwiseEqual<Element>(
 /// - changing the child types or action-path identity replaces it
 /// - `storesByID` and `offsetsByID` are pruned to currently live collection ids
 /// - a row deactivation evicts its matching cache entry during the same parent refresh
+/// - a key path keeps an entry only while it has a row or a reader waiting
+///   for a structural change: a family is dropped with its last row, and a
+///   structure signal when it notifies. A store can scope collections at
+///   ever new key paths — one per section through an identity subscript —
+///   and each stops costing memory once it has no row.
 @MainActor
 package final class CollectionScopeCache {
   private var buckets: [AnyKeyPath: CollectionScopeCacheBucket] = [:]
   private var structureSignals: [AnyKeyPath: CollectionStructureSignal] = [:]
 
-  /// The structure signal of a collection key path, created by its first
-  /// scope and kept with the store: it outlives the row families, so a
-  /// reader of one family is notified after another replaced it.
+  /// The structure signal of a collection key path, created by a scope that
+  /// returns rows and shared by every family of the key path, so a reader of
+  /// one family is notified after another replaced it.
   package func structureSignal(for keyPath: AnyKeyPath) -> CollectionStructureSignal {
     if let signal = structureSignals[keyPath] { return signal }
     let signal = CollectionStructureSignal()
@@ -470,8 +477,20 @@ package final class CollectionScopeCache {
     return signal
   }
 
-  package func existingStructureSignal(for keyPath: AnyKeyPath) -> CollectionStructureSignal? {
-    structureSignals[keyPath]
+  /// Notifies the readers of a key path's scope that its rows changed.
+  ///
+  /// The signal is detached before it notifies. Every reader that recorded
+  /// it is notified now, and a notification ends that reader's tracking, so
+  /// nothing can still wait for it; a reader that scopes the collection
+  /// again while it is notified records the next signal instead of this
+  /// one, which no change would notify again.
+  package func structureDidChange(for keyPath: AnyKeyPath) {
+    structureSignals.removeValue(forKey: keyPath)?.structureDidChange()
+  }
+
+  /// How many row families and structure signals the cache holds.
+  package var entryCounts: (families: Int, structureSignals: Int) {
+    (buckets.count, structureSignals.count)
   }
 
   package init() {}
@@ -487,11 +506,43 @@ package final class CollectionScopeCache {
     return bucket
   }
 
+  /// Makes `bucket` the row family of `keyPath` when it has a row.
+  ///
+  /// A family without rows — the scope of an empty collection — is not kept,
+  /// and replaces no family: a family that still holds rows of removed
+  /// elements, which a scope between a reduction and the registry's refresh
+  /// can find, stays active so that refresh deactivates them.
   package func store(_ bucket: CollectionScopeCacheBucket, for keyPath: AnyKeyPath) {
+    guard !bucket.storesByID.isEmpty else {
+      if buckets[keyPath] === bucket {
+        buckets.removeValue(forKey: keyPath)
+      }
+      return
+    }
     if let replaced = buckets[keyPath], replaced !== bucket {
       bucket.adoptElements(of: replaced)
     }
     buckets[keyPath] = bucket
+  }
+
+  /// Removes a deactivated row from its family, and the family from the
+  /// cache with its last row.
+  ///
+  /// Rows deactivate while the registry refreshes them, after it reindexed
+  /// the family for the change that removed their elements, so the family
+  /// owes no later refresh anything. A row of a family another replaced can
+  /// outlive the active family; the registry then refreshes every row of the
+  /// collection at the next structural change.
+  package func removeRow(
+    _ store: AnyObject,
+    for id: AnyHashable,
+    from bucket: CollectionScopeCacheBucket,
+    keyPath: AnyKeyPath
+  ) {
+    bucket.removeStore(store, for: id)
+    if bucket.storesByID.isEmpty, buckets[keyPath] === bucket {
+      buckets.removeValue(forKey: keyPath)
+    }
   }
 
   /// The row family currently cached for a collection key path, if any.
