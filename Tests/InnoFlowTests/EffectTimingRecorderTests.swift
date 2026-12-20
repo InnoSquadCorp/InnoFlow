@@ -334,7 +334,7 @@ struct EffectTimingRecorderTests {
     timeout: Duration = .seconds(60)
   ) async -> Bool {
     let clock = ContinuousClock()
-    let deadline = clock.now + timeout
+    let deadline = clock.now + scaledTestDeadline(timeout)
     var observedCount = 0
     while clock.now < deadline {
       observedCount = await counter.value

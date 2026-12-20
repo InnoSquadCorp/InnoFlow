@@ -5,6 +5,7 @@
 import Testing
 
 @testable import InnoFlowCore
+@testable import InnoFlowCoreTestSupport
 @testable import InnoFlowTesting
 
 @Suite("TestStore Exhaustivity Tests", .serialized, .timeLimit(.minutes(5)))
@@ -487,7 +488,7 @@ struct TestStoreExhaustivityTests {
     store.assertionFailureReporter = { message, _, _ in failures.append(message) }
     store.deliverAction(.unexpectedWithFollowUp, context: nil)
 
-    await store.receive(.followUp, timeout: .seconds(1)) {
+    await store.receive(.followUp, timeout: scaledTestDeadline(.seconds(1))) {
       $0.events = ["unexpected", "followUp"]
     }
 
@@ -532,7 +533,7 @@ struct TestStoreExhaustivityTests {
     store.deliverAction(.child(.noise), context: nil)
     store.deliverAction(.child(.target), context: nil)
 
-    await child.receive(.target, timeout: .seconds(1)) {
+    await child.receive(.target, timeout: scaledTestDeadline(.seconds(1))) {
       $0.events = ["noise", "target"]
     }
 
@@ -603,7 +604,7 @@ struct TestStoreExhaustivityTests {
     store.deliverAction(.row(id: 2, action: .noise), context: nil)
     store.deliverAction(.row(id: 1, action: .target), context: nil)
 
-    await firstRow.receive(.target, timeout: .seconds(1)) {
+    await firstRow.receive(.target, timeout: scaledTestDeadline(.seconds(1))) {
       $0.events = ["target"]
     }
 
@@ -619,7 +620,7 @@ struct TestStoreExhaustivityTests {
 
     await store.send(.beginPending)
 
-    #expect(await store.finishResult(timeout: .seconds(1)) == .success)
+    #expect(await store.finishResult(timeout: scaledTestDeadline(.seconds(1))) == .success)
     #expect(store.state.events == ["unexpected", "followUp"])
   }
 
@@ -632,7 +633,7 @@ struct TestStoreExhaustivityTests {
     store.deliverAction(.unexpected, context: nil)
     store.deliverAction(.target, context: nil)
 
-    await store.receive(.target, timeout: .seconds(1)) {
+    await store.receive(.target, timeout: scaledTestDeadline(.seconds(1))) {
       $0.events = ["unexpected", "target"]
     }
 

@@ -358,7 +358,7 @@ struct EffectTaskTests {
       reducer: AsyncSequenceConsumerFeature(),
       initialState: .init(),
       clock: clock,
-      effectTimeout: .milliseconds(50)
+      effectTimeout: scaledTestDeadline(.milliseconds(50))
     )
 
     await store.send(.startTransformed(id: id, values: [1, 2, 3]))
@@ -372,7 +372,7 @@ struct EffectTaskTests {
     await store.send(.cancel(id))
     await clock.advance(by: .milliseconds(30))
 
-    await store.finish(timeout: .seconds(1))
+    await store.finish(timeout: scaledTestDeadline(.seconds(1)))
   }
 
   @Test(
@@ -400,7 +400,7 @@ struct EffectTaskTests {
         winnerEmitted: winnerEmitted
       ),
       initialState: .init(),
-      effectTimeout: .milliseconds(300)
+      effectTimeout: scaledTestDeadline(.milliseconds(300))
     )
 
     for (index, request) in requests.enumerated() {

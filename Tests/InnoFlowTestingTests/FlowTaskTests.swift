@@ -135,7 +135,8 @@ struct FlowTaskTests {
       },
       onCancel: { dispatchID in
         publishing.signal()
-        _ = resume.wait(timeout: .now() + 10)
+        _ = resume.wait(
+          timeout: .now() + Double(scaledTestDeadline(.seconds(10)).components.seconds))
         diagnostics.recordCancellationRequested(dispatchID)
         events.withLock { $0.append("cancel") }
       }

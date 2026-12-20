@@ -41,7 +41,7 @@ struct TestStoreReceiveTests {
       store.deliverAction(.increment, context: nil)
     }
 
-    await store.receive(.increment, timeout: .seconds(1)) {
+    await store.receive(.increment, timeout: scaledTestDeadline(.seconds(1))) {
       $0.count = 1
     }
     await delivery.value
@@ -168,7 +168,7 @@ struct TestStoreReceiveTests {
 
     _ = await child.receive(
       ReceiveFeature.ChildAction.valueCasePath,
-      timeout: .seconds(1)
+      timeout: scaledTestDeadline(.seconds(1))
     ) { state, payload in
       state.values = [payload]
     }
@@ -229,7 +229,7 @@ struct TestStoreReceiveTests {
   func receiveCancellationCleansUpWaiterAndPreservesLateAction() async {
     let store = TestStore(reducer: ReceiveFeature(), initialState: .init())
     let pendingReceive = Task { @MainActor in
-      let result = await store.receiveResult(timeout: .seconds(60)) { action in
+      let result = await store.receiveResult(timeout: scaledTestDeadline(.seconds(60))) { action in
         TestStoreActionMatch.matched(action)
       }
       if case .cancelled = result { return true }
@@ -306,7 +306,7 @@ struct TestStoreReceiveTests {
       potentialCancellationIDs: [cancellationID],
       flowTaskTracker: dispatch
     )
-    let totalTimeout = Duration.seconds(5)
+    let totalTimeout = scaledTestDeadline(.seconds(5))
     let minimumConsumedBudget = Duration.milliseconds(50)
     var observedTimeouts: [Duration] = []
     var receiveResult: TestStoreReceiveResult<ReceiveFeature.Action, Void>?

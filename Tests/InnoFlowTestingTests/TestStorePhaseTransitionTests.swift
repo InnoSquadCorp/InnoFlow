@@ -7,6 +7,8 @@ import InnoFlowTesting
 import Testing
 import os
 
+@testable import InnoFlowCoreTestSupport
+
 // A phase helper — `send` or `receive` with `tracking:through:`, or with
 // `through:` a `PhaseMap` — checks the transition its action makes: from the
 // phase right before that action is reduced to the phase right after.
@@ -265,7 +267,7 @@ struct TestStorePhaseTransitionTests {
     // connecting → loading, then loading → loaded: the map declares both,
     // and no connecting → loaded.
     if usesTimeout {
-      await store.receive(._loaded, through: map, timeout: .seconds(60))
+      await store.receive(._loaded, through: map, timeout: scaledTestDeadline(.seconds(60)))
     } else {
       await store.receive(._loaded, through: map)
     }
@@ -363,7 +365,8 @@ struct TestStorePhaseTransitionTests {
     usesTimeout: Bool
   ) async {
     if usesTimeout {
-      await store.receive(action, tracking: \.phase, through: graph, timeout: .seconds(60))
+      await store.receive(
+        action, tracking: \.phase, through: graph, timeout: scaledTestDeadline(.seconds(60)))
     } else {
       await store.receive(action, tracking: \.phase, through: graph)
     }

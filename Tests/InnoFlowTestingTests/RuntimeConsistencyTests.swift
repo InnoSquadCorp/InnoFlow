@@ -125,7 +125,7 @@ struct RuntimeConsistencyTests {
 
     let testing = TestStore(reducer: PerformConsistencyFeature(outcome: outcome))
     await testing.send(.start)
-    await testing.receive(.result(outcome.expected), timeout: .seconds(1)) {
+    await testing.receive(.result(outcome.expected), timeout: .seconds(1) * consistencyWaitScale) {
       $0.results = [outcome.expected]
     }
     await testing.finish()

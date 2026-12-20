@@ -3,6 +3,7 @@ import InnoFlowCore
 import Testing
 import os
 
+@testable import InnoFlowCoreTestSupport
 @testable import InnoFlowTesting
 
 #if canImport(XCTest)
@@ -202,7 +203,9 @@ struct TestingLocationConsistencyTests {
     var failures: [String] = []
     store.issueReporter = { message, _ in failures.append(message) }
     store.finishActivity.waitTimeoutObserver = { _ in waiting.continuation.yield(()) }
-    let receiving = Task { await scoped.receiveOutput(where: { $0 == 1 }, timeout: .seconds(60)) }
+    let receiving = Task {
+      await scoped.receiveOutput(where: { $0 == 1 }, timeout: scaledTestDeadline(.seconds(60)))
+    }
     var waits = waiting.stream.makeAsyncIterator()
     _ = await waits.next()
     receiving.cancel()

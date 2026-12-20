@@ -2,6 +2,8 @@ import InnoFlowCore
 import InnoFlowTesting
 import Testing
 
+@testable import InnoFlowCoreTestSupport
+
 @Suite("TestStore output matching", .timeLimit(.minutes(5)))
 @MainActor
 struct TestStoreOutputMatchingTests {
@@ -150,7 +152,8 @@ struct TestStoreOutputMatchingTests {
 
   @Test("cancelling output reception does not produce a false timeout")
   func cancellationDoesNotReportTimeout() async {
-    let store = TestStore(reducer: IntegerOutputFeature(), effectTimeout: .seconds(60))
+    let store = TestStore(
+      reducer: IntegerOutputFeature(), effectTimeout: scaledTestDeadline(.seconds(60)))
     var failures: [String] = []
     store.assertionFailureReporter = { message, _, _ in failures.append(message) }
     let ready = AsyncStream<Void>.makeStream()

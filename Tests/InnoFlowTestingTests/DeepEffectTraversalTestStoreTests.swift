@@ -6,6 +6,8 @@ import InnoFlowCore
 import InnoFlowTesting
 import Testing
 
+@testable import InnoFlowCoreTestSupport
+
 /// How deep the folds whose every action a test store reduces nest: deep
 /// enough that the passes take their explicit-stack walks. A test store
 /// delivers the actions of one deep fold in time linear in their number
@@ -107,7 +109,8 @@ struct DeepEffectTraversalTestStoreTests {
   func preparesAndAcceptsCancellationOfDeepFold(fold: DeepTestStoreFold) async {
     // The timeout is a failure backstop for a slow sanitizer build, not pacing.
     let store = TestStore(
-      reducer: DeepLifetimeParent(), initialState: .init(), effectTimeout: .seconds(120))
+      reducer: DeepLifetimeParent(), initialState: .init(),
+      effectTimeout: scaledTestDeadline(.seconds(120)))
     store.exhaustivity = .off
 
     await store.send(.child(.start(fold)))
@@ -119,7 +122,8 @@ struct DeepEffectTraversalTestStoreTests {
   @Test("A test store prepares and accepts the cancellation of a fold deeper than native recursion")
   func preparesAndAcceptsCancellationBeyondNativeRecursion() async {
     let store = TestStore(
-      reducer: DeepLifetimeParent(), initialState: .init(), effectTimeout: .seconds(120))
+      reducer: DeepLifetimeParent(), initialState: .init(),
+      effectTimeout: scaledTestDeadline(.seconds(120)))
     store.exhaustivity = .off
 
     await store.send(.child(.startBeyondNativeRecursion))

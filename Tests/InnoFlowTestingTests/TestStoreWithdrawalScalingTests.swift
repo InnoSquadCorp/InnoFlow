@@ -7,6 +7,8 @@ import InnoFlowCore
 import InnoFlowTesting
 import Testing
 
+@testable import InnoFlowCoreTestSupport
+
 // Locks the cost of a cancellation that a walk the test store follows deep
 // inside a `merge` fold interprets: for a buffered value it does not cover, it
 // must not cost in proportion to how deep the walk is nested. The check
@@ -80,7 +82,8 @@ private func threadSeconds() -> Double {
 @MainActor
 private func foldCost(sends: Bool) async -> (seconds: Double, reducedAll: Bool) {
   let store = TestStore(
-    reducer: WithdrawalFold(), initialState: .init(), effectTimeout: .seconds(60))
+    reducer: WithdrawalFold(), initialState: .init(),
+    effectTimeout: scaledTestDeadline(.seconds(60)))
   store.exhaustivity = .off
   let start = threadSeconds()
   await store.send(.start(sends: sends))

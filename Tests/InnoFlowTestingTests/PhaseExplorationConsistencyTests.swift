@@ -4,6 +4,8 @@ import InnoFlowTesting
 import Testing
 import os
 
+@testable import InnoFlowCoreTestSupport
+
 @Suite("Observed phase coverage and seeded exploration", .timeLimit(.minutes(5)))
 @MainActor
 struct PhaseExplorationConsistencyTests {
@@ -198,7 +200,9 @@ struct PhaseExplorationConsistencyTests {
     let explorer = TestStoreExplorer(
       seed: 1,
       makeStore: {
-        TestStore(reducer: BugFixture(), clock: ManualTestClock(), effectTimeout: .seconds(30))
+        TestStore(
+          reducer: BugFixture(), clock: ManualTestClock(),
+          effectTimeout: scaledTestDeadline(.seconds(30)))
       },
       choices: { _ in
         continuation.yield(())

@@ -99,7 +99,7 @@ struct PhaseTransitionGraphTests {
       ._loaded("done"),
       tracking: \.phase,
       through: PhaseDrivenFeature.graph,
-      timeout: .seconds(60)
+      timeout: scaledTestDeadline(.seconds(60))
     ) {
       $0.phase = .loaded
       $0.value = "done"
