@@ -81,6 +81,129 @@ a Swift package tag.
   in a view body. Creating one there reads the parent's state, so that body is
   invalidated by any change (contract 16). The guide now says so and tells the
   reader to hold the selection; key-path selections are unaffected.
+- **Swift**: `PhaseMap.validationReport(expectedTriggersByPhase:)` lists
+  missing triggers in a stable order. It followed the dictionary's iteration
+  order, so `missingTriggers` and the `PhaseMapValidationError` message
+  differed from one process to the next. Source phases are now ordered by their
+  description (ties by their reflection), and the triggers of a phase keep the
+  order given.
+- **Swift**: the signpost adapters of `StoreInstrumentation`,
+  `PhaseMapDiagnostics` and `PhaseValidationDiagnostics` mark every rendered
+  value public, as the `osLog` adapters already did. They interpolated without
+  a privacy argument, so OSLog's default hid them: phase names and the payloads
+  opted into with `includeActions` and similar options appeared as `<private>`
+  in captured traces. Values not opted into still render as `<redacted>`. A
+  test checks that every logger and signposter interpolation in the adapter
+  sources declares its privacy.
+- **Swift** (docs): the `onChange(of:)` and `phaseMap(_:)` documentation says
+  that `onChange` compares only the reducer it wraps, so it does not see the
+  transitions of a phase map applied outside it, or outside `body` under
+  `phaseManaged: true`; a test locks this. The `ForEachIdentifiedReducer`
+  comment said that a row action changing its element's id could move the
+  element; in fact `IdentifiedArray[id:]` ignores that write, so the action's
+  state change is lost and only its effects run.
+- **Swift**: the phase totality check of `@InnoFlow` reads every spelling of
+  `From` and `On`. A rule written `From<…>(…)`, `From.init(…)` or
+  `InnoFlowCore.From(…)` was not read, so a phase referenced only by such a
+  rule was reported as never referenced, a warning that is an error under
+  `strictPhaseTotality: true`. The macro now reads these calls as it reads
+  `Scope`; a phase that no rule references is still reported.
+- **Swift**: `@InnoFlow` no longer rejects every helper named
+  `reduce(into:action:)` as an explicit reducer. It looked only at the name and
+  argument labels, so a static helper or an overload taking other types was
+  rejected too. Only an instance method that takes the feature's own `inout
+  State` and `Action` is an explicit reducer (contract 2), and it is still
+  rejected; next to any other such function the macro adds its synthesized
+  witness.
+- **Swift**: the optional-payload warning of `@InnoFlow` is decided from the
+  syntax tree. It matched the end of the payload's spelling, so it also warned
+  for a closure that returns an optional, a container of `.Optional<…>` and
+  another module's type named `Optional`. It now warns only when the payload
+  itself is optional, in the spellings 6.0.x warned for, so no declaration
+  gains a warning (`(Int?)` stays silent in 6.x).
+- **Swift**: the `@InnoFlow` Fix-Its keep what precedes the declaration they
+  rewrite. The `BindableProperty` Fix-It removed the line break, indentation
+  and doc comment before the property and joined it to the previous line, and
+  the explicit-`reduce` Fix-It dropped access levels such as `public` and
+  attributes. The access level now moves to `body`, and, as `innoflow-migrate`
+  does, no Fix-It is offered for a method with attributes or other modifiers
+  (the error stays).
+- **Swift**: a synthesized `Output` case path compiles when a payload label is
+  `self` or a declaration keyword such as `init`, `class` or `func`, and when
+  `Output` declares its own `Void` type. A `self` label read the whole tuple
+  instead of its element, a keyword label did not parse in the generated value
+  type, and a nested `Void` replaced the value type of payload-free cases.
+  Elements are now read by position, keyword labels are escaped in the value
+  type and a payload-free case's value type is written `()`; the paths' types
+  are unchanged. `MacroAcceptedShapeTests` compiles these declarations and the
+  phase rule and `reduce` helper shapes above. The macro target now also uses
+  swift-syntax's `SwiftParser`, which every supported swift-syntax version
+  provides.
+- **Swift**: an effect ID cancellation (such as `.cancel`, `cancelInFlight:
+  true` or a newer debounce request) no longer visits every effect, pending
+  debounce and throttle window alive in the store. The cancellation registry,
+  pending debounces and throttle windows are indexed by the IDs their work
+  carries, so a cancellation no longer costs more as work under other IDs
+  grows. Results, order and the throttle fallback rules are unchanged. A
+  throttle window that retains trailing requests is still visited by every
+  cancellation, which drops the requests that can no longer proceed.
+- **Swift**: registering an effect with its dispatch no longer prunes the
+  dispatch's earlier effects on every registration. Released entries are pruned
+  once the list has doubled, so a dispatch that starts many effects no longer
+  takes quadratic time.
+- **Swift**: removing an element of a collection no longer traps a debug build
+  whose row view shows the row's state. A state read of a projection —
+  `ScopedStore.state`, a dynamic member, `requireAlive()`, a `SelectedStore`
+  dynamic member or `requireAlive()` — recorded an Observation access on the
+  projection's liveness, so the removal invalidated the removed row's body,
+  SwiftUI evaluated it once more after the list body had dropped the row, and
+  that read reached the stale-read `assertionFailure`. A state read now
+  observes only the value; the removal notifies liveness readers (`isAlive`,
+  `optionalState`, `optionalValue`) as before. A SwiftUI binding made from a
+  `ScopedStore`, which a control reads while SwiftUI removes it, returns the
+  last snapshot instead of asserting. Releasing the store likewise no longer
+  notifies a reader of a single scope's or a selection's state.
+- **Swift**: the first `scope(collection:)` of a large collection, and creating
+  many selections at once, no longer take quadratic time. The projection
+  registry compacted every entry at each 64th registration; it now waits for as
+  many registrations as the last compaction left entries (at least 64), so
+  registering n projections costs O(n) in total, while the entries of released
+  projections stay bounded.
+- **Swift**: a view body that calls `scope(collection:)` is no longer evaluated
+  again by every action. The call read the whole parent state; it now depends
+  only on the collection's structure (ids, their order and their number) — each
+  row already reports its own element's value — and on the parent state only
+  while the collection is empty. Repeating the call without a structural change
+  returns the same rows without reading the collection, instead of costing
+  O(n).
+- **Swift**: lifting, rebuilding and releasing a deeply nested effect no longer
+  overflows the stack. An effect folded in one child at a time
+  (`effects.reduce(.none) { .merge($0, $1) }`) nests a level per child, and
+  `map` (which every `Scope`, `IfLet`, `IfCaseLet` and `ForEach` lift calls),
+  `mapOutput` and the release of the tree each took a native stack frame per
+  level: a fold of about 1,800 `.send` effects lifted through `Scope` crashed a
+  debug build on the main thread (about 10,000 in a release build), and
+  releasing a fold of about 30,000 crashed any build. A deeply nested tree is
+  now rebuilt and released with a worklist on the heap, into the same tree as
+  before, node for node, with its values transformed in the same order; shallow
+  trees keep the recursive paths. The pass that accepts the cancellation a
+  reducer requests in the reduction turn, and the preparation of optional-child
+  lifetimes, walk a tree nested 32 or more levels deep with an explicit stack
+  too: in Store and TestStore both accept the same cancellations in the same
+  order, leave the same work to admission and prepare the same tree.
+- **Swift**: folding in, one at a time, effects that carry distinct
+  cancellation identifiers no longer takes time quadratic in their number:
+  every step copied the identifiers of all the effects folded before it (about
+  two seconds for 4,000 effects in a release build, 13 ms now). The identifiers
+  are collected once, when the runtime reads them at dispatch, and building or
+  lifting an effect allocates no identifier set.
+- **Swift**: `merge` and `concatenate` recommend passing many effects in one
+  call instead of folding them, and the leading-only `throttle(_:for:)` says
+  that the request opening a window keeps its dispatch's `FlowTask` open until
+  the window ends, as the leading/trailing overload already did.
+- **Swift**: `merge` documents that, for a fold that requests cancellation, the
+  reduction-turn acceptance pass takes time in proportion to the square of the
+  fold's depth; pass the effects to one `merge` call instead.
 - Validate Kotlin store capacity before attaching its owned Job, so rejected
   construction leaves the parent and existing siblings unchanged.
 - Preserve generic owner/inner type arguments in KSP factories, including
@@ -108,6 +231,30 @@ a Swift package tag.
 
 ### Changed
 
+- **Swift**: the documentation of `FlowTask.finish()` and
+  `OutputFlowTask.finish()` states that cancelling the task that awaits
+  `finish()` cancels the dispatch.
+- **Swift** (docs): the user guide covers more of the runtime's behavior.
+  Cancelling the task that awaits `finish()` cancels the dispatch (the seven
+  READMEs say so too), and a task that is already cancelled cancels it when it
+  calls `finish()`. A throttle window keeps the `FlowTask` of every request it
+  holds open until the window ends, with the leading-only `throttle(_:for:)` as
+  well. Many effects go to `.merge` or `.concatenate` as one array instead of a
+  pairwise fold. Inside `CombineReducers`, `IfLet` comes before a parent
+  `Reduce` that sets the child to `nil`; the guide also describes the
+  `onMissing:` policy and the silent drop of a `ForEach` row action whose row
+  is gone. An `onChange(of:)` inside a `phaseManaged: true` body does not see
+  phase-map transitions (also in `PHASE_DRIVEN_MODELING.md` and the DocC
+  catalog).
+- **Swift** (docs): the user guide and the seven READMEs say how to declare a
+  feature in a target built in the Swift 6 language mode with
+  `.defaultIsolation(MainActor.self)`: as `@InnoFlow nonisolated struct
+  Feature`, since otherwise the nested `State`, `Action` and `Phase` are main
+  actor-isolated and `Scope`, `IfLet`, `onChange(of:)` and `static let
+  phaseMap` do not compile. The `DefaultIsolationConsumer` fixture builds that
+  shape with warnings as errors, with default isolation alone and with the
+  approachable concurrency upcoming feature, and checks that an unmarked
+  feature is rejected; Principle Gates builds it as an independent consumer.
 - CI runs the documentation link check and the seven-language parity check
   for every pull request, in the always-run policy job. A pull request that
   changed only prose skipped Principle Gates, the only job that ran them, so a
