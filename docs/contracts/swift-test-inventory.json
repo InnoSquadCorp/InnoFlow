@@ -109,7 +109,7 @@
     "Tests/InnoFlowSwiftUITests/CollectionRowRemovalTests.swift": "ef8afcba8b72a78e137ce61a154603ece80c5e896b78595e17fb10787e69b41e",
     "Tests/InnoFlowSwiftUITests/CollectionRowRemovedSendTests.swift": "f2e55977cc69b707fc71e1c31d1d5e2a39d08f1471fd639b2f47c037a99b7bc6",
     "Tests/InnoFlowSwiftUITests/CollectionRowUnreadValueRemovalTests.swift": "6b4c741a512de2cb570f06fe3a203f8e77af0b9432dbe94afae00abf05aa7792",
-    "Tests/InnoFlowSwiftUITests/CollectionRowViewedRemovalTests.swift": "179006ff26deb8e1434acfb10cecda313de2000ef3c73d31616d033f9e8483e5",
+    "Tests/InnoFlowSwiftUITests/CollectionRowViewedRemovalTests.swift": "afbfd551ed277976a38e549fc4f73b5046063970f583b6782d0f62eab7f17b10",
     "Tests/InnoFlowSwiftUITests/StorePresentationTests.swift": "b3a2a50cc9066f01862f015a9fd830fa9fb848ea327e611990124764a5404eb0",
     "Tests/InnoFlowSwiftUITests/StoreSwiftUIBindingTests.swift": "bf2638238ecbcd23717fa55dcc5e7a9f5848576820994dd6107d4f845418a06a",
     "Tests/InnoFlowTestingTestSupport/TimingScenarioSupport.swift": "9e629462abe2cdb039970faf85f4e2d75aaccbba750f5783f1821f5805f88c84",
@@ -190,11 +190,11 @@
     "Tests/InnoFlowTests/ReducerCompositionPerfComparisonScriptTests.swift": "a902fd81edaf194a20b96f71f136f11dcaba572544f6fedbbda3bb1809cc5fbf",
     "Tests/InnoFlowTests/ReducerOutputTests.swift": "5f8c1e3868b71f195c96abf1b5a60f8ca909e24f5177083ebfe6fccda7fe09b1",
     "Tests/InnoFlowTests/SingleScopeCacheTests.swift": "a27e969a6c53f6c04c695f4b62b655f29d9db0585036d38eaf00f5cd401e2426",
-    "Tests/InnoFlowTests/SubprocessContractTests.swift": "80c40e350c5f1f148c403f7a2d9f31ed862a35368cf043d0704a4d132128e073",
+    "Tests/InnoFlowTests/SubprocessContractTests.swift": "5a754d88882a179bacfcdef14d4dbd4315fa0ff92cf06c728075fc17640ef414",
     "Tests/InnoFlowTests/Support/CompiledHarnessCache.swift": "1d0fb071fabc4f06a61544bf7536edd6761421c046762c86abb134e03df87c98",
     "Tests/InnoFlowTests/Support/EffectTimingBaselineSupport.swift": "57ea54e88c05ee16e35c47f6a95be65292ee740b72474a2469918cf0c29ade2e",
     "Tests/InnoFlowTests/TestStoreFinishTests.swift": "fe1f80563e8a0acc159bcfa37568981f40b5e17fb81f567ba223f9e2dc38a6fe",
-    "Tests/InnoFlowTests/TestSupport.swift": "94a5a1d816dc5f46e18b5641cb1c253659b5df2c9b9507f793687790da31b7a1"
+    "Tests/InnoFlowTests/TestSupport.swift": "4ef4b082ceba73be4e27915e0361aa48a1c2d8ded7c3c27d7713e16863a4e1b6"
   },
   "tests": [
     {
@@ -6998,6 +6998,17 @@
       "target": "InnoFlowSwiftUITests"
     },
     {
+      "attribute": "@Test(\n      \"A hosted row read only through a selection shows its last value after its removal\",\n      arguments: Invalidation.allCases, SelectionKind.allCases\n    )",
+      "conditionalContexts": [
+        "#if canImport(AppKit)"
+      ],
+      "displayName": "A hosted row read only through a selection shows its last value after its removal",
+      "file": "Tests/InnoFlowSwiftUITests/CollectionRowViewedRemovalTests.swift",
+      "identifier": "CollectionRowViewedRemovalTests/hostedRowReadThroughASelectionRemovedWhileAnotherValueInvalidatesIt(invalidation:kind:)",
+      "line": 256,
+      "target": "InnoFlowSwiftUITests"
+    },
+    {
       "attribute": "@Test(\n      \"A hosted row removed while another value invalidates its body shows its last snapshot\",\n      arguments: Container.allCases, Invalidation.allCases\n    )",
       "conditionalContexts": [
         "#if canImport(AppKit)"
@@ -7005,7 +7016,16 @@
       "displayName": "A hosted row removed while another value invalidates its body shows its last snapshot",
       "file": "Tests/InnoFlowSwiftUITests/CollectionRowViewedRemovalTests.swift",
       "identifier": "CollectionRowViewedRemovalTests/hostedRowRemovedWhileAnotherValueInvalidatesIt(container:invalidation:)",
-      "line": 123,
+      "line": 206,
+      "target": "InnoFlowSwiftUITests"
+    },
+    {
+      "attribute": "@Test(\n    \"Selections of a row that views read before its removal answer their last value\",\n    arguments: SelectionKind.allCases, ViewRead.allCases\n  )",
+      "conditionalContexts": [],
+      "displayName": "Selections of a row that views read before its removal answer their last value",
+      "file": "Tests/InnoFlowSwiftUITests/CollectionRowViewedRemovalTests.swift",
+      "identifier": "CollectionRowViewedRemovalTests/selectionReadsOfAViewedRemovedRow(kind:viewRead:)",
+      "line": 157,
       "target": "InnoFlowSwiftUITests"
     },
     {
@@ -7014,7 +7034,7 @@
       "displayName": "A row read before a value change and its removal answers the last value it had",
       "file": "Tests/InnoFlowSwiftUITests/CollectionRowViewedRemovalTests.swift",
       "identifier": "CollectionRowViewedRemovalTests/stateReadsOfARowChangedAndRemovedAfterARead()",
-      "line": 95,
+      "line": 131,
       "target": "InnoFlowSwiftUITests"
     },
     {
@@ -7023,7 +7043,7 @@
       "displayName": "State reads of a row removed after a state read return its last snapshot from then on",
       "file": "Tests/InnoFlowSwiftUITests/CollectionRowViewedRemovalTests.swift",
       "identifier": "CollectionRowViewedRemovalTests/stateReadsOfAViewedRemovedRow()",
-      "line": 79,
+      "line": 115,
       "target": "InnoFlowSwiftUITests"
     },
     {
@@ -12866,7 +12886,7 @@
       "displayName": "IfCaseLet drops child actions as a release-safe no-op when the case does not match",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "ConditionalReducerReleaseContractTests/ifCaseLetReleaseNoOpWhenCaseMismatches()",
-      "line": 245,
+      "line": 291,
       "target": "InnoFlowTests"
     },
     {
@@ -12875,7 +12895,7 @@
       "displayName": "IfLet drops child actions as a release-safe no-op when optional state is nil",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "ConditionalReducerReleaseContractTests/ifLetReleaseNoOpWhenStateAbsent()",
-      "line": 238,
+      "line": 284,
       "target": "InnoFlowTests"
     },
     {
@@ -13532,7 +13552,7 @@
       "displayName": "PhaseMap direct phase mutations crash in a subprocess with contextual diagnostics",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "PhaseMapCrashContractTests/phaseMapDirectMutationCrashContract()",
-      "line": 184,
+      "line": 230,
       "target": "InnoFlowTests"
     },
     {
@@ -13541,7 +13561,7 @@
       "displayName": "PhaseMap ignores undeclared dynamic targets while preserving non-phase reducer work in release-like execution",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "PhaseMapCrashContractTests/phaseMapRejectsUndeclaredDynamicTargetsInReleaseLikeExecution()",
-      "line": 221,
+      "line": 267,
       "target": "InnoFlowTests"
     },
     {
@@ -13550,7 +13570,7 @@
       "displayName": "PhaseMap restores the previous phase before applying declared transitions in release-like execution",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "PhaseMapCrashContractTests/phaseMapRestoresDirectMutationInReleaseLikeExecution()",
-      "line": 212,
+      "line": 258,
       "target": "InnoFlowTests"
     },
     {
@@ -13559,7 +13579,7 @@
       "displayName": "PhaseMap undeclared dynamic targets crash in a subprocess with contextual diagnostics",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "PhaseMapCrashContractTests/phaseMapUndeclaredTargetCrashContract()",
-      "line": 198,
+      "line": 244,
       "target": "InnoFlowTests"
     },
     {
@@ -13910,7 +13930,7 @@
       "displayName": "ScopedStore requireAlive traps after source removal in optimized execution",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "StaleScopeCrashContractTests/inactiveScopedStoreRequireAliveReleaseContract()",
-      "line": 134,
+      "line": 180,
       "target": "InnoFlowTests"
     },
     {
@@ -13959,6 +13979,15 @@
       "target": "InnoFlowTests"
     },
     {
+      "attribute": "@Test(\"A selection read only through liveness-aware reads still asserts after its row's removal\")",
+      "conditionalContexts": [],
+      "displayName": "A selection read only through liveness-aware reads still asserts after its row's removal",
+      "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
+      "identifier": "StaleScopeCrashContractTests/staleRowSelectionDynamicMemberAfterOptionalReadContract()",
+      "line": 132,
+      "target": "InnoFlowTests"
+    },
+    {
       "attribute": "@Test(\"Stale ScopedStore parent-release contract crashes in a subprocess\")",
       "conditionalContexts": [],
       "displayName": "Stale ScopedStore parent-release contract crashes in a subprocess",
@@ -13982,7 +14011,7 @@
       "displayName": "ScopedStore requireAlive traps after parent release in optimized execution",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "StaleScopeCrashContractTests/staleScopedStoreRequireAliveReleaseContract()",
-      "line": 123,
+      "line": 169,
       "target": "InnoFlowTests"
     },
     {
@@ -14013,12 +14042,48 @@
       "target": "InnoFlowTests"
     },
     {
+      "attribute": "@Test(\"A selection of a released row that views read still asserts in debug\")",
+      "conditionalContexts": [],
+      "displayName": "A selection of a released row that views read still asserts in debug",
+      "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
+      "identifier": "StaleScopeCrashContractTests/viewedRowReleasedSelectionDynamicMemberContract()",
+      "line": 151,
+      "target": "InnoFlowTests"
+    },
+    {
+      "attribute": "@Test(\"Selections of a removed row that views read answer their last value in debug\")",
+      "conditionalContexts": [],
+      "displayName": "Selections of a removed row that views read answer their last value in debug",
+      "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
+      "identifier": "StaleScopeCrashContractTests/viewedRowSelectionDynamicMemberContract()",
+      "line": 123,
+      "target": "InnoFlowTests"
+    },
+    {
+      "attribute": "@Test(\"requireAlive() of a selection of a removed row that views read still traps in debug\")",
+      "conditionalContexts": [],
+      "displayName": "requireAlive() of a selection of a removed row that views read still traps in debug",
+      "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
+      "identifier": "StaleScopeCrashContractTests/viewedRowSelectionRequireAliveContract()",
+      "line": 142,
+      "target": "InnoFlowTests"
+    },
+    {
+      "attribute": "@Test(\"A selection of a viewed removed row asserts in debug once its store is released\")",
+      "conditionalContexts": [],
+      "displayName": "A selection of a viewed removed row asserts in debug once its store is released",
+      "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
+      "identifier": "StaleScopeCrashContractTests/viewedRowStoreReleasedSelectionDynamicMemberContract()",
+      "line": 160,
+      "target": "InnoFlowTests"
+    },
+    {
       "attribute": "@Test(\"Stale collection-scoped ScopedStore tolerates removed entry in release-like execution\")",
       "conditionalContexts": [],
       "displayName": "Stale collection-scoped ScopedStore tolerates removed entry in release-like execution",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "StaleScopeReleaseContractTests/staleCollectionScopeReleaseNoCrash()",
-      "line": 160,
+      "line": 206,
       "target": "InnoFlowTests"
     },
     {
@@ -14027,7 +14092,7 @@
       "displayName": "Stale ScopedStore returns cached state after parent release in release-like execution",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "StaleScopeReleaseContractTests/staleScopedStoreReleaseNoCrash()",
-      "line": 153,
+      "line": 199,
       "target": "InnoFlowTests"
     },
     {
@@ -14036,7 +14101,7 @@
       "displayName": "Stale SelectedStore exposes nil optionalValue and cached dynamic members in release-like execution",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "StaleScopeReleaseContractTests/staleSelectedStoreReleaseNoCrash()",
-      "line": 167,
+      "line": 213,
       "target": "InnoFlowTests"
     },
     {
