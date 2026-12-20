@@ -92,7 +92,10 @@ private func reconciliationReducer() -> Reduce<ReconciliationState, Reconciliati
   func finish() async { if let testing { await testing.finish() } }
 }
 
-@Suite("Collection reconciliation boundaries", .timeLimit(.minutes(5)))
+// Each case reconciles up to a thousand rows on the MainActor before its first
+// suspension. The cases run one at a time, so in a parallel run other MainActor
+// tests wait for one case's work at startup, not for every case's.
+@Suite("Collection reconciliation boundaries", .serialized, .timeLimit(.minutes(5)))
 @MainActor struct CollectionReconciliationBoundaryTests {
   @Test(arguments: [false, true], [1, 32, 128, 512, 1_000])
   func denseOwnersPreserveLifetimeAcrossActions(testing: Bool, count: Int) async {
