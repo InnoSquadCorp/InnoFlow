@@ -103,7 +103,7 @@
     "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift": "668584c2247b44edf123cefa1c62274731ccc923b2577a320c58022588b43262",
     "Tests/InnoFlowSwiftUITestSupport/SwiftUIFixtures.swift": "522184701af6e22c482716ba8bfc90c841496952902af7781227b353cb8494bb",
     "Tests/InnoFlowSwiftUITests/CollectionRowRemovalTests.swift": "ef8afcba8b72a78e137ce61a154603ece80c5e896b78595e17fb10787e69b41e",
-    "Tests/InnoFlowSwiftUITests/CollectionRowRemovedSendTests.swift": "7bec759a7a043c5c185d03a5c9b74c6d62179529327b40b04633b5164213dec4",
+    "Tests/InnoFlowSwiftUITests/CollectionRowRemovedSendTests.swift": "f2e55977cc69b707fc71e1c31d1d5e2a39d08f1471fd639b2f47c037a99b7bc6",
     "Tests/InnoFlowSwiftUITests/CollectionRowUnreadValueRemovalTests.swift": "a37b5240c5c3a47a3fefaa3243018f16d4281a4e338d2631ce9e806261873790",
     "Tests/InnoFlowSwiftUITests/StorePresentationTests.swift": "b3a2a50cc9066f01862f015a9fd830fa9fb848ea327e611990124764a5404eb0",
     "Tests/InnoFlowSwiftUITests/StoreSwiftUIBindingTests.swift": "bf2638238ecbcd23717fa55dcc5e7a9f5848576820994dd6107d4f845418a06a",
@@ -6856,7 +6856,7 @@
       "displayName": "A control bound through a removed hosted row has its edit dropped",
       "file": "Tests/InnoFlowSwiftUITests/CollectionRowRemovedSendTests.swift",
       "identifier": "CollectionRowRemovedSendTests/bindingSetterOfRemovedRow(container:)",
-      "line": 161,
+      "line": 226,
       "target": "InnoFlowSwiftUITests"
     },
     {
@@ -6867,7 +6867,16 @@
       "displayName": "A removed hosted row that sends from onDisappear has the action dropped",
       "file": "Tests/InnoFlowSwiftUITests/CollectionRowRemovedSendTests.swift",
       "identifier": "CollectionRowRemovedSendTests/onDisappearSendOfRemovedRow(container:)",
-      "line": 137,
+      "line": 202,
+      "target": "InnoFlowSwiftUITests"
+    },
+    {
+      "attribute": "@Test(\"Under ForEachReducer, a removed row's send and a row action for it are each reported once\")",
+      "conditionalContexts": [],
+      "displayName": "Under ForEachReducer, a removed row's send and a row action for it are each reported once",
+      "file": "Tests/InnoFlowSwiftUITests/CollectionRowRemovedSendTests.swift",
+      "identifier": "CollectionRowRemovedSendTests/removedRowSendUnderForEachIsReportedOnce()",
+      "line": 165,
       "target": "InnoFlowSwiftUITests"
     },
     {
@@ -6876,7 +6885,7 @@
       "displayName": "Control: a send through a live row reaches the parent and reports no drop",
       "file": "Tests/InnoFlowSwiftUITests/CollectionRowRemovedSendTests.swift",
       "identifier": "CollectionRowRemovedSendTests/sendThroughLiveRowIsReduced()",
-      "line": 120,
+      "line": 153,
       "target": "InnoFlowSwiftUITests"
     },
     {
@@ -6885,7 +6894,7 @@
       "displayName": "A send through a removed row is dropped, reported and returns a finished task",
       "file": "Tests/InnoFlowSwiftUITests/CollectionRowRemovedSendTests.swift",
       "identifier": "CollectionRowRemovedSendTests/sendThroughRemovedRowIsDropped()",
-      "line": 100,
+      "line": 133,
       "target": "InnoFlowSwiftUITests"
     },
     {
