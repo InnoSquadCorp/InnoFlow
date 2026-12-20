@@ -12,6 +12,9 @@ import Testing
 // out and back, so while the copy is mutated the stored element still shares
 // the array and every append copies all of it; before `modify(id:_:)` that
 // was the only id-keyed mutation, and it measured a ratio of about 35 here.
+// The array here is shared with no other value. In a store's reducer the
+// state from before the action shares it, so the first write in each action
+// copies either way and only the later writes in that action are saved.
 
 // MARK: - Measurement
 //

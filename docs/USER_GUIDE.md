@@ -354,8 +354,11 @@ ForEachReducer(
 To change one element of an `IdentifiedArray` in a reducer, use `modify(id:_:)`, as in
 `state.todos.modify(id: id) { $0.isDone.toggle() }`. It mutates the stored element in place and
 returns `nil` when no element has the id. A write through `state.todos[id: id]` copies the element
-out and back, so the arrays and strings the element holds are copied too. The closure must not
-change the element's id; doing so stops the program.
+out and back, so every write copies the arrays and strings the element holds. The store keeps the
+state from before the action, which shares that storage, so the first change to it in an action
+copies it either way; `modify(id:_:)` saves the copies of later changes in the same action, and of
+every change to a value that nothing else shares. The closure must not change the element's id;
+doing so stops the program.
 
 ### `SelectedStore`
 

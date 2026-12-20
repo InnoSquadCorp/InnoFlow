@@ -131,15 +131,19 @@ where Element: Sendable {
     }
   }
 
-  /// O(1). Calls `body` with the element identified by `id` and returns its
+  /// Calls `body` with the element identified by `id` and returns its
   /// result, or returns `nil` without calling `body` when no element has
-  /// that id.
+  /// that id. Finding the element is O(1).
   ///
   /// `body` mutates the stored element itself. A write through
   /// ``subscript(id:)`` copies the element out and writes the copy back, so
-  /// storage the element holds, such as an array or a string, is copied when
-  /// the copy mutates it; here it is mutated in place. Mutations that `body`
-  /// makes before it throws are kept.
+  /// every write copies the storage the element holds, such as an array or
+  /// a string; here that storage is mutated in place unless another value
+  /// shares it. A `Store` or `TestStore` keeps the state from before each
+  /// action, which shares the array's storage and the element's, so in a
+  /// reducer the first mutation in each action still copies them, as any
+  /// copy-on-write mutation does; later mutations in the same action do
+  /// not. Mutations that `body` makes before it throws are kept.
   ///
   /// `body` must not change the element's id: the identity projection must
   /// stay stable for each stored element. Changing it stops the program in
