@@ -211,7 +211,10 @@ package final class ProjectionObserverRegistry<Snapshot> {
   private var compactionPassCount: UInt64 = 0
   private var livenessSearches: UInt64 = 0
   private var staleObserverHints: Int = 0
-  private var registrationCount: UInt64 = 0
+  /// Registrations since the last compaction, and the entries that
+  /// compaction left; see ``register(_:registration:)``.
+  private var registrationsSinceCompaction: UInt64 = 0
+  private var entriesAfterCompaction: UInt64 = 0
   /// Whether ``refresh(from:to:)`` is running, the collections it has
   /// classified so far, and those first scoped during it, which it does not
   /// classify.
@@ -243,11 +246,16 @@ package final class ProjectionObserverRegistry<Snapshot> {
     _ observer: any ProjectionObserver,
     registration: ProjectionObserverRegistration<Snapshot> = .alwaysRefresh
   ) {
-    registrationCount &+= 1
     // A read-only view can create and release many independent selections
     // without ever dispatching an action. Refresh-only maintenance would keep
-    // their weak registry metadata until the Store itself was released.
-    if registrationCount.isMultiple(of: periodicCompactionInterval) {
+    // their weak registry metadata until the Store itself was released. A
+    // compaction visits every entry, so it waits for as many registrations
+    // as the last one left entries, and at least for the periodic interval:
+    // registering n projections, such as the rows of a first collection scope,
+    // stays O(n) in total, and the entries of released projections stay
+    // bounded by the live ones and that interval.
+    registrationsSinceCompaction &+= 1
+    if registrationsSinceCompaction >= max(periodicCompactionInterval, entriesAfterCompaction) {
       compactDeadObservers()
     }
     let observerID = ObjectIdentifier(observer)
@@ -653,6 +661,8 @@ package final class ProjectionObserverRegistry<Snapshot> {
     collectionBuckets.removeAll(keepingCapacity: true)
     collectionMembershipByObserver.removeAll(keepingCapacity: true)
     staleObserverHints = 0
+    registrationsSinceCompaction = 0
+    entriesAfterCompaction = 0
   }
 
   /// The observers the registry still serves: a retired one is not counted,
@@ -940,6 +950,11 @@ package final class ProjectionObserverRegistry<Snapshot> {
       _ = collectCollectionObservers(in: collection, elementIDs: nil)
     }
     staleObserverHints = 0
+    registrationsSinceCompaction = 0
+    entriesAfterCompaction = UInt64(
+      dependencyBuckets.values.reduce(alwaysObservers.count) { $0 + $1.observers.count }
+        + collectionMembershipByObserver.count
+    )
   }
 
   /// Returns the live subset of a detached observer snapshot: without the

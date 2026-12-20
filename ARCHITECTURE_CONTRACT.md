@@ -199,10 +199,11 @@ expose the same tiered read contract:
   owner prunes a retired projection's entry when a pass finds no live
   observer left in its bucket, when a pass would refresh the projection
   (its dependency changed or, for a row, the collection change reaches its
-  row), or at the next compaction (at every 64th registration or refresh
-  pass, and at the end of a pass once passes have pruned 16 stale entries
-  since the last one); an owner that runs no pass, such as a scope whose
-  state does not change, keeps the entry until a compaction on
+  row), or at the next compaction (once the registrations since the last
+  compaction reach the number of entries it left, and at least 64, at every
+  64th refresh pass, and at the end of a pass once passes have pruned 16
+  stale entries since the last one); an owner that runs no pass, such as a
+  scope whose state does not change, keeps the entry until a compaction on
   registration, its deactivation or its release. Releasing a single scope
   notifies no one; the
   selections it retained after a read are released with it. A liveness read (`isAlive`)
