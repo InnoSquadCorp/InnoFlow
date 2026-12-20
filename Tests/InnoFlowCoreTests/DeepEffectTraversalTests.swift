@@ -8,11 +8,10 @@ import Testing
 @testable import InnoFlowCore
 
 /// How deep the fold whose cancellation a store accepts nests: deep enough
-/// that the reduction-turn pass takes its explicit-stack walk. Over a merge
-/// fold that requests cancellation the pass costs time in the square of the
-/// depth, so this stays shallow. A recursive pass fitted a debug build's main
-/// thread at 5,000 levels; `EffectTraversalEquivalenceTests` walks the pass
-/// beyond that depth.
+/// that the reduction-turn pass takes its explicit-stack walk. A recursive
+/// pass fitted a debug build's main thread at 5,000 levels, so this test
+/// checks what the pass accepts, not the stack;
+/// `EffectTraversalEquivalenceTests` walks the pass beyond that depth.
 private let acceptedDepth = 1_000
 
 /// How deep the fold whose child lifetime a store prepares nests. Before the
@@ -21,7 +20,7 @@ private let acceptedDepth = 1_000
 /// a margin.
 private let preparedDepth = 4_000
 
-/// Returns `traversedDepth` sends folded one at a time around a `.cancel`,
+/// Returns `acceptedDepth` sends folded one at a time around a `.cancel`,
 /// so a store runs the reduction-turn acceptance pass over the whole fold.
 private struct DeepCancellationFeature: Reducer {
   struct State: Equatable, Sendable {
