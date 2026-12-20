@@ -289,23 +289,6 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// walks it with an explicit stack rather than native recursion.
   package var isDeep: Bool { nesting == Self.deepNesting }
 
-  /// What this tree keeps of the footprint the reduction-turn pass derived
-  /// from it. Only a deep tree keeps anything.
-  var footprintMemo: EffectFootprintMemo {
-    deepStorage?.footprint.withLock { $0 } ?? .unknown
-  }
-
-  /// Keeps `memo`, which must describe this tree's footprint, with a deep tree.
-  func memoizeFootprint(_ memo: EffectFootprintMemo) {
-    deepStorage?.footprint.withLock { $0 = memo }
-  }
-
-  /// The identity of a deep tree's storage, which every copy of the tree
-  /// shares. A shallow tree has none.
-  var deepIdentity: ObjectIdentifier? {
-    deepStorage.map(ObjectIdentifier.init)
-  }
-
   package init(operation: Operation) {
     switch operation {
     case .optionalChild, .lifetimeScope:
@@ -644,11 +627,8 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// one call adds one level, while a fold nests a level per effect, and the
   /// runtime walks every level. It walks a deep tree without native stack in
   /// proportion to its depth, and so does the pass that accepts the
-  /// cancellation a reducer requests when the fold nests its earlier effects
-  /// in the first branch, as the fold above does. A fold that nests them in a
-  /// later branch costs that pass time in proportion to the depth while it
-  /// holds few cancellation identifiers, and otherwise in proportion to the
-  /// square of the depth.
+  /// cancellation a reducer requests, wherever the fold nests its earlier
+  /// effects.
   public static func merge(_ effects: Self...) -> Self {
     merge(effects)
   }
@@ -1153,9 +1133,6 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// releases to a worklist and releases them one at a time.
   private final class DeepStorage: Sendable {
     private let state: Mutex<Operation>
-    /// What the tree keeps of its footprint, once a reduction-turn pass
-    /// derived it.
-    let footprint = Mutex<EffectFootprintMemo>(.unknown)
 
     init(_ operation: Operation) {
       state = Mutex(operation)

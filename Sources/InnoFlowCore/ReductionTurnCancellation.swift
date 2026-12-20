@@ -166,10 +166,22 @@ extension ReductionTurnCancellationAcceptor {
   ///
   /// Instead of the branches of every enclosing `merge`, it counts what the
   /// other branches touch: a branch it walked by the touches it found there,
-  /// a branch it has yet to walk by that branch's footprint. A `merge` it
-  /// finishes hands the touches it counted to the enclosing `merge`, so a
-  /// fold that nests its earlier effects in its first branch costs the same
-  /// at every level, however many IDs it holds.
+  /// a branch it has yet to walk by the touches in it. A `merge` it finishes
+  /// hands the touches it counted to the enclosing `merge`, so a fold that
+  /// nests its earlier effects in its first branch costs the same at every
+  /// level, however many IDs it holds.
+  ///
+  /// A later branch that nests deeply would be counted again at every
+  /// `merge` level it nests. At the first `merge` with such a branch, the
+  /// walk indexes that `merge`'s subtree in pre-order, and inside it the
+  /// largest branch of a `merge`, when it is a later one, is not counted:
+  /// the siblings look up what it touches in the index instead. So a fold
+  /// that nests its earlier effects in a later branch costs the same at
+  /// every level as well. Every branch counted there is smaller than half its
+  /// `merge`, and every shallow branch counted elsewhere is fewer levels
+  /// above its nodes than a deep tree nests, so the walk counts a node for a
+  /// bounded or logarithmic number of `merge` levels, and looks up a
+  /// logarithmic number of branches at once at most.
   private func acceptSynchronousCancellationsWithoutRecursion(
     in effect: ReducerEffect<Action, Output>,
     context: EffectExecutionContext,
@@ -177,25 +189,19 @@ extension ReductionTurnCancellationAcceptor {
   ) -> Bool {
     var siblings = MergeSiblings.counting()
     var frames: [ReductionTurnFrame<Action, Output>] = []
-    var visiting: (effect: ReducerEffect<Action, Output>, context: EffectExecutionContext)? = (
-      effect, context
-    )
+    // The subtree the walk indexed, while it is in it, and the frame of the
+    // `merge` at its root.
+    var index: EffectTouchIndex?
+    var indexRoot = 0
+    // The node the walk decides next, with its position in the pre-order of
+    // the indexed subtree when it is in one.
+    var visiting:
+      (effect: ReducerEffect<Action, Output>, context: EffectExecutionContext, position: Int?)? =
+        (effect, context, nil)
     // Whether the subtree walked last completes without asynchronous work,
     // and what it touches.
     var completes = true
     var finished = FinishedTouches()
-    // The footprint of the deep branch counted last. A `merge` counts a later
-    // branch when the walk enters the `merge` and stops counting it when the
-    // walk moves into it, so a fold nesting its earlier effects in a later
-    // branch finds that branch here instead of collecting it twice.
-    var counted: (identity: ObjectIdentifier, footprint: EffectFootprint)?
-    func footprint(of branch: ReducerEffect<Action, Output>) -> EffectFootprint {
-      guard let identity = branch.deepIdentity else { return .of(branch) }
-      if let counted, counted.identity == identity { return counted.footprint }
-      let footprint = EffectFootprint.of(branch)
-      counted = (identity, footprint)
-      return footprint
-    }
     while true {
       while let node = visiting {
         visiting = nil
@@ -209,25 +215,57 @@ extension ReductionTurnCancellationAcceptor {
           if !frames.isEmpty {
             frames[frames.count - 1].nestingTouches.addOwnTouches(of: node.effect.operation)
           }
-          visiting = (nested, nestedContext)
+          // A nested effect follows its parent in the pre-order.
+          visiting = (nested, nestedContext, node.position.map { $0 + 1 })
         case .merge(let children):
           guard let first = children.first else {
             completes = true
             finished = FinishedTouches()
             break
           }
+          var position = node.position
+          // A key path would be instantiated for the generic arguments at
+          // every level.
+          if position == nil, children.dropFirst().contains(where: { $0.isDeep }) {
+            let subtree = EffectTouchIndex(node.effect)
+            siblings.lookUp(in: subtree)
+            index = subtree
+            indexRoot = frames.count
+            position = 0
+          }
           // The branches after the one the walk is in are siblings it has
-          // yet to walk.
-          for child in children.dropFirst() {
-            siblings.count(footprint(of: child), sign: 1)
+          // yet to walk: in an indexed subtree the largest one by its place
+          // in the pre-order when it is one of them, the others by their
+          // touches.
+          guard let index, let position else {
+            for child in children.dropFirst() {
+              siblings.count(.of(child), sign: 1)
+            }
+            frames.append(
+              ReductionTurnFrame(
+                children: children, context: node.context, isMerge: true, next: 1))
+            visiting = (first, node.context, nil)
+            break
+          }
+          let largest = index.largestSubtree(from: position + 1, count: children.count)
+          for (branch, child) in children.enumerated().dropFirst() where branch != largest.offset {
+            siblings.count(.of(child), sign: 1)
+          }
+          if largest.offset > 0 {
+            siblings.lookUp(largest.range)
           }
           frames.append(
-            ReductionTurnFrame(children: children, context: node.context, isMerge: true, next: 1))
-          visiting = (first, node.context)
+            ReductionTurnFrame(
+              children: children, context: node.context, isMerge: true, next: 1,
+              nextPosition: index.end(of: position + 1),
+              lookedUpBranch: largest.offset > 0 ? largest.offset : nil))
+          visiting = (first, node.context, position + 1)
         case .concatenate(let children):
           // The frame checks the context before the first child as well.
           frames.append(
-            ReductionTurnFrame(children: children, context: node.context, isMerge: false, next: 0))
+            ReductionTurnFrame(
+              children: children, context: node.context, isMerge: false, next: 0,
+              nextPosition: node.position.map { $0 + 1 }))
           completes = true
           finished = FinishedTouches()
         }
@@ -246,6 +284,11 @@ extension ReductionTurnCancellationAcceptor {
             child.counted.absorb(&frame.touches)
             finished = child
             completes = frame.completes
+            if index != nil, frames.count == indexRoot {
+              // The walk leaves the subtree it indexed.
+              siblings.stopLookingUpInIndex()
+              index = nil
+            }
             continue
           }
           // The finished branch is a sibling of the next one, which no
@@ -253,7 +296,11 @@ extension ReductionTurnCancellationAcceptor {
           siblings.count(child.uncounted, sign: 1)
           frame.touches.absorb(&child.counted)
           frame.touches.absorb(&child.uncounted)
-          siblings.count(footprint(of: frame.children[frame.next]), sign: -1)
+          if frame.next == frame.lookedUpBranch {
+            siblings.stopLookingUp()
+          } else {
+            siblings.count(.of(frame.children[frame.next]), sign: -1)
+          }
         } else {
           // The children of a `concatenate` are not siblings.
           siblings.count(child.counted, sign: -1)
@@ -273,7 +320,10 @@ extension ReductionTurnCancellationAcceptor {
             continue
           }
         }
-        visiting = (frame.children[frame.next], frame.context)
+        visiting = (frame.children[frame.next], frame.context, frame.nextPosition)
+        if let index, let position = frame.nextPosition {
+          frame.nextPosition = index.end(of: position)
+        }
         frame.next += 1
         frames.append(frame)
       }
@@ -464,6 +514,12 @@ private struct ReductionTurnFrame<Action: Sendable, Output: Sendable> {
   let isMerge: Bool
   /// The child the walk visits next.
   var next: Int
+  /// The position of that child in the pre-order of the indexed subtree,
+  /// when the walk is in one.
+  var nextPosition: Int?
+  /// The child of a `merge` whose touches the siblings look up instead of
+  /// counting them, until the walk moves into it.
+  var lookedUpBranch: Int?
   /// Whether every child of a `merge` visited so far completes without
   /// asynchronous work.
   var completes = true
@@ -516,24 +572,15 @@ struct EffectTouchCounts {
   mutating func addOwnTouches<Action, Output>(
     of operation: ReducerEffect<Action, Output>.Operation
   ) {
-    switch operation {
-    case .scheduledRun(let id, let policy, _, _, _):
-      lanes[id, default: 0] += 1
-      if case .latest = policy {
-        released[id, default: 0] += 1
-      }
-    case .cancel(let id):
-      cancelled[id, default: 0] += 1
-      released[id, default: 0] += 1
-    case .cancellable(_, let id, let cancelInFlight):
-      if cancelInFlight {
-        released[id, default: 0] += 1
-      }
-    case .debounce(_, let id, _):
-      released[id, default: 0] += 1
-    case .none, .send, .output, .run, .throttle, .merge, .concatenate, .animation, .owned,
-      .lifetimeScope, .optionalChild, .diagnosticDrop:
-      break
+    guard let touch = operation.ownTouch else { return }
+    if touch.requestsLane {
+      lanes[touch.id, default: 0] += 1
+    }
+    if touch.cancels {
+      cancelled[touch.id, default: 0] += 1
+    }
+    if touch.releases {
+      released[touch.id, default: 0] += 1
     }
   }
 
@@ -560,20 +607,9 @@ struct EffectTouchCounts {
   }
 }
 
-/// What a deep tree keeps of the footprint the reduction-turn pass derived
-/// from it.
-enum EffectFootprintMemo: Sendable {
-  /// Not derived yet.
-  case unknown
-  /// The footprint, small enough to keep.
-  case kept(EffectFootprint)
-  /// Too large to keep; the pass collects it again when it needs it.
-  case tooLarge
-}
-
 /// The IDs one subtree touches anywhere: work the interpreter reaches only
 /// after awaiting, and delayed work, count as much as work it reaches at once.
-struct EffectFootprint: Sendable {
+private struct EffectFootprint {
   /// Lanes the subtree requests.
   var laneIDs: Set<AnyEffectID> = []
   /// IDs the subtree cancels, its own sequence included (`.cancel`).
@@ -584,129 +620,185 @@ struct EffectFootprint: Sendable {
   /// only its own window and releases nothing.
   var releasedIDs: Set<AnyEffectID> = []
 
-  /// The most IDs the footprint of a deep subtree keeps, counted once in each
-  /// set. A fold that adds an ID at every level would otherwise keep a copy of
-  /// a growing set at every level; above the limit the pass collects the
-  /// footprint again whenever it needs it.
-  static let keptIDLimit = 64
-
-  private var idCount: Int {
-    laneIDs.count + cancelledIDs.count + releasedIDs.count
-  }
-
-  /// The footprint of `effect`.
-  ///
-  /// A deep subtree keeps its footprint while it holds at most
-  /// `keptIDLimit` IDs, computed nested subtrees first and sharing a nested
-  /// subtree's sets when its level adds no new ID, so that every enclosing
-  /// `merge` level reads it instead of walking the subtree again.
+  /// The footprint of `effect`, walked with an explicit stack, since a branch
+  /// can nest deeper than native recursion can go. The sets do not depend on
+  /// the order it visits nodes in.
   static func of<Action, Output>(_ effect: ReducerEffect<Action, Output>) -> EffectFootprint {
-    if effect.isDeep, case .unknown = effect.footprintMemo {
-      keepFootprints(in: effect)
-    }
-    if case .kept(let footprint) = effect.footprintMemo {
-      return footprint
-    }
     var footprint = EffectFootprint()
-    footprint.collect(effect)
-    return footprint
-  }
-
-  /// Decides, nested subtrees first, what every deep subtree of `effect` that
-  /// has not decided yet keeps of its footprint.
-  private static func keepFootprints<Action, Output>(in effect: ReducerEffect<Action, Output>) {
-    var pending: [(effect: ReducerEffect<Action, Output>, nestedDone: Bool)] = [(effect, false)]
-    while let entry = pending.popLast() {
-      guard case .unknown = entry.effect.footprintMemo else { continue }
-      let operation = entry.effect.operation
-      let nested = operation.nestedEffects
-      guard entry.nestedDone else {
-        pending.append((entry.effect, true))
-        for child in nested where child.isDeep {
-          pending.append((child, false))
-        }
-        continue
-      }
-      entry.effect.memoizeFootprint(memo(of: operation, nested: nested))
-    }
-  }
-
-  /// What a deep subtree whose deep nested subtrees decided keeps.
-  private static func memo<Action, Output>(
-    of operation: ReducerEffect<Action, Output>.Operation,
-    nested: [ReducerEffect<Action, Output>]
-  ) -> EffectFootprintMemo {
-    // Starting from a kept nested footprint shares its sets, so a level that
-    // adds no new ID copies none.
-    var footprint: EffectFootprint?
-    var shallow: [ReducerEffect<Action, Output>] = []
-    for child in nested {
-      guard child.isDeep else {
-        shallow.append(child)
-        continue
-      }
-      // A subtree touches at least what a nested subtree does.
-      guard case .kept(let childFootprint) = child.footprintMemo else { return .tooLarge }
-      if footprint == nil {
-        footprint = childFootprint
-      } else {
-        footprint?.formUnion(childFootprint)
-      }
-    }
-    var kept = footprint ?? EffectFootprint()
-    kept.insertOwnIDs(of: operation)
-    for child in shallow {
-      kept.collect(child)
-    }
-    return kept.idCount <= keptIDLimit ? .kept(kept) : .tooLarge
-  }
-
-  /// Adds the IDs `effect` touches anywhere, reading the footprint a deep
-  /// subtree kept instead of walking it. The walk uses an explicit stack,
-  /// since a branch can nest deeper than native recursion can go; the sets do
-  /// not depend on the order it visits nodes in.
-  mutating func collect<Action, Output>(_ effect: ReducerEffect<Action, Output>) {
     var pending = [effect]
     while let current = pending.popLast() {
-      if case .kept(let kept) = current.footprintMemo {
-        formUnion(kept)
-        continue
-      }
       let operation = current.operation
-      insertOwnIDs(of: operation)
+      if let touch = operation.ownTouch {
+        if touch.requestsLane {
+          footprint.laneIDs.insert(touch.id)
+        }
+        if touch.cancels {
+          footprint.cancelledIDs.insert(touch.id)
+        }
+        if touch.releases {
+          footprint.releasedIDs.insert(touch.id)
+        }
+      }
       operation.appendNestedEffects(to: &pending)
     }
+    return footprint
   }
+}
 
-  /// Adds the IDs `operation` itself touches, not those of its nested effects.
-  mutating func insertOwnIDs<Action, Output>(
-    of operation: ReducerEffect<Action, Output>.Operation
-  ) {
-    switch operation {
+/// The ID one node touches itself, and how.
+private struct EffectOwnTouch {
+  let id: AnyEffectID
+  /// A scheduled run requests the lane of its ID.
+  var requestsLane = false
+  /// A `.cancel` cancels its ID, its own sequence included.
+  var cancels = false
+  /// The node requests a cancellation of its ID, which can release work
+  /// another effect owns under it: `.cancel`, `cancelInFlight: true`, a
+  /// `latest` lane request or a debounce request. A throttle request decides
+  /// only its own window and releases nothing.
+  var releases = false
+}
+
+extension ReducerEffect.Operation {
+  /// What this operation touches itself, not what its nested effects do.
+  fileprivate var ownTouch: EffectOwnTouch? {
+    switch self {
     case .scheduledRun(let id, let policy, _, _, _):
-      laneIDs.insert(id)
       if case .latest = policy {
-        releasedIDs.insert(id)
+        return EffectOwnTouch(id: id, requestsLane: true, releases: true)
       }
+      return EffectOwnTouch(id: id, requestsLane: true)
     case .cancel(let id):
-      cancelledIDs.insert(id)
-      releasedIDs.insert(id)
+      return EffectOwnTouch(id: id, cancels: true, releases: true)
     case .cancellable(_, let id, let cancelInFlight):
-      if cancelInFlight {
-        releasedIDs.insert(id)
-      }
+      return cancelInFlight ? EffectOwnTouch(id: id, releases: true) : nil
     case .debounce(_, let id, _):
-      releasedIDs.insert(id)
+      return EffectOwnTouch(id: id, releases: true)
     case .none, .send, .output, .run, .throttle, .merge, .concatenate, .animation, .owned,
       .lifetimeScope, .optionalChild, .diagnosticDrop:
-      break
+      return nil
+    }
+  }
+}
+
+/// Which IDs one kind of touch concerns.
+private enum EffectTouchKind {
+  /// Lane requests.
+  case lane
+  /// `.cancel` requests.
+  case cancel
+  /// Requests that can release work another effect owns.
+  case release
+}
+
+/// The pre-order of a subtree the explicit-stack walk decides, and which of
+/// its nodes touch each ID, so the siblings can tell whether a branch the
+/// walk has yet to walk touches an ID without counting that branch's
+/// touches first.
+private struct EffectTouchIndex {
+  /// For the node at each position of the pre-order, the position after its
+  /// subtree.
+  private var ends: [Int] = []
+  /// For each kind of touch and ID, the positions of the nodes that touch
+  /// it, in increasing order.
+  private var lanes: [AnyEffectID: [Int]] = [:]
+  private var cancelled: [AnyEffectID: [Int]] = [:]
+  private var released: [AnyEffectID: [Int]] = [:]
+  /// The positions of the nodes that release work under any ID, in
+  /// increasing order.
+  private var releasing: [Int] = []
+
+  /// Numbers the nodes of `effect` in the order the walk reaches them: a
+  /// node, then the subtrees of its nested effects in their order.
+  init<Action, Output>(_ effect: ReducerEffect<Action, Output>) {
+    // An entry without an effect ends the subtree of the node at its position.
+    var pending: [(effect: ReducerEffect<Action, Output>?, position: Int)] = [(effect, 0)]
+    var nested: [ReducerEffect<Action, Output>] = []
+    while let entry = pending.popLast() {
+      guard let node = entry.effect else {
+        ends[entry.position] = ends.count
+        continue
+      }
+      let position = ends.count
+      ends.append(position)
+      let operation = node.operation
+      if let touch = operation.ownTouch {
+        record(touch, at: position)
+      }
+      pending.append((nil, position))
+      operation.appendNestedEffects(to: &nested)
+      // The first nested effect is numbered first.
+      while let child = nested.popLast() {
+        pending.append((child, 0))
+      }
     }
   }
 
-  mutating func formUnion(_ other: EffectFootprint) {
-    laneIDs.formUnion(other.laneIDs)
-    cancelledIDs.formUnion(other.cancelledIDs)
-    releasedIDs.formUnion(other.releasedIDs)
+  private mutating func record(_ touch: EffectOwnTouch, at position: Int) {
+    if touch.requestsLane {
+      lanes[touch.id, default: []].append(position)
+    }
+    if touch.cancels {
+      cancelled[touch.id, default: []].append(position)
+    }
+    if touch.releases {
+      released[touch.id, default: []].append(position)
+      releasing.append(position)
+    }
+  }
+
+  /// The position after the subtree of the node at `position`.
+  func end(of position: Int) -> Int {
+    ends[position]
+  }
+
+  /// The largest of `count` consecutive subtrees, the first of which starts at
+  /// `position`: its offset among them, the first of equal ones, and its
+  /// positions.
+  func largestSubtree(from position: Int, count: Int) -> (offset: Int, range: Range<Int>) {
+    var largest = (offset: 0, range: position..<ends[position])
+    var start = ends[position]
+    for offset in 1..<max(count, 1) {
+      let range = start..<ends[start]
+      if range.count > largest.range.count {
+        largest = (offset, range)
+      }
+      start = range.upperBound
+    }
+    return largest
+  }
+
+  /// Whether a node at a position in `range` touches `id` that way.
+  func touches(_ kind: EffectTouchKind, _ id: AnyEffectID, in range: Range<Int>) -> Bool {
+    let positions =
+      switch kind {
+      case .lane: lanes[id]
+      case .cancel: cancelled[id]
+      case .release: released[id]
+      }
+    guard let positions else { return false }
+    return Self.contains(positions, in: range)
+  }
+
+  /// Whether a node at a position in `range` releases work under any ID.
+  func releasesAnyWork(in range: Range<Int>) -> Bool {
+    Self.contains(releasing, in: range)
+  }
+
+  /// Whether `positions`, in increasing order, hold one in `range`.
+  private static func contains(_ positions: [Int], in range: Range<Int>) -> Bool {
+    // The first position at or after the start of the range.
+    var low = 0
+    var high = positions.count
+    while low < high {
+      let middle = (low + high) / 2
+      if positions[middle] < range.lowerBound {
+        low = middle + 1
+      } else {
+        high = middle
+      }
+    }
+    return low < positions.count && positions[low] < range.upperBound
   }
 }
 
@@ -777,18 +869,15 @@ private struct MergeSiblings {
   /// The levels of the recursive walk: each `merge` with the branch the walk
   /// is in.
   private var levels: [(branches: MergeBranches, branch: Int)] = []
-  /// For the explicit-stack walk instead of levels: how many times the
-  /// other branches of the enclosing `merge` levels touch each ID. A branch
-  /// the walk finished counts every touch, a branch it has yet to walk one
-  /// for each ID it touches, so an ID is touched elsewhere exactly when it
-  /// has a count.
-  private var counts: EffectTouchCounts?
+  /// For the explicit-stack walk instead of levels: what the other branches
+  /// of the enclosing `merge` levels touch.
+  private var counted: CountedSiblings?
 
   /// Siblings the walk counts as it enters, moves through and leaves
   /// branches.
   static func counting() -> MergeSiblings {
     var siblings = MergeSiblings()
-    siblings.counts = EffectTouchCounts()
+    siblings.counted = CountedSiblings()
     return siblings
   }
 
@@ -804,40 +893,36 @@ private struct MergeSiblings {
   /// Counts `touches` as touches of another branch, or stops counting them
   /// with a `sign` of -1.
   mutating func count(_ touches: EffectTouchCounts, sign: Int) {
-    guard counts != nil else { return }
-    Self.count(touches.lanes, sign: sign, into: &counts!.lanes)
-    Self.count(touches.cancelled, sign: sign, into: &counts!.cancelled)
-    Self.count(touches.released, sign: sign, into: &counts!.released)
+    counted?.count(touches, sign: sign)
   }
 
-  /// Counts one touch of every ID in `footprint`, or stops counting it with a
-  /// `sign` of -1.
-  mutating func count(_ footprint: EffectFootprint, sign: Int) {
-    guard counts != nil else { return }
-    for id in footprint.laneIDs { Self.count(id, by: sign, into: &counts!.lanes) }
-    for id in footprint.cancelledIDs { Self.count(id, by: sign, into: &counts!.cancelled) }
-    for id in footprint.releasedIDs { Self.count(id, by: sign, into: &counts!.released) }
+  /// Looks up branches in `index` from now on, until
+  /// `stopLookingUpInIndex()`.
+  mutating func lookUp(in index: EffectTouchIndex) {
+    counted?.index = index
   }
 
-  private static func count(
-    _ table: [AnyEffectID: Int], sign: Int, into counts: inout [AnyEffectID: Int]
-  ) {
-    for (id, count) in table {
-      Self.count(id, by: sign * count, into: &counts)
-    }
+  /// Looks up the touches of the branch at `range` of the indexed pre-order
+  /// as touches of another branch, until `stopLookingUp()`.
+  mutating func lookUp(_ range: Range<Int>) {
+    counted?.lookedUp.append(range)
   }
 
-  private static func count(
-    _ id: AnyEffectID, by delta: Int, into counts: inout [AnyEffectID: Int]
-  ) {
-    let total = counts[id, default: 0] + delta
-    assert(total >= 0, "the walk stopped counting a touch it did not count")
-    counts[id] = total == 0 ? nil : total
+  /// Stops looking up the touches of the branch looked up last.
+  mutating func stopLookingUp() {
+    counted?.lookedUp.removeLast()
+  }
+
+  /// Stops looking up branches in the index, once the walk has moved into
+  /// every branch it looked up there.
+  mutating func stopLookingUpInIndex() {
+    assert(counted?.lookedUp.isEmpty ?? true, "the walk left a branch it looks up")
+    counted?.index = nil
   }
 
   /// Whether another branch of an enclosing `merge` cancels `id`.
   func cancel(_ id: AnyEffectID) -> Bool {
-    if let counts { return counts.cancelled[id] != nil }
+    if let counted { return counted.touches(.cancel, id) }
     return levels.contains { $0.branches.otherBranch(than: $0.branch, cancels: id) }
   }
 
@@ -845,8 +930,9 @@ private struct MergeSiblings {
   /// cancels one of `cancellationIDs`, so that the order of the `merge`
   /// children can change what the lane admits.
   func mayReorder(laneRequest lane: AnyEffectID, cancellationIDs: [AnyEffectID]) -> Bool {
-    if let counts {
-      return counts.lanes[lane] != nil || cancellationIDs.contains { counts.cancelled[$0] != nil }
+    if let counted {
+      return counted.touches(.lane, lane)
+        || cancellationIDs.contains { counted.touches(.cancel, $0) }
     }
     return levels.contains { level in
       level.branches.otherBranch(than: level.branch, requestsLane: lane)
@@ -857,7 +943,7 @@ private struct MergeSiblings {
   /// Whether another branch of an enclosing `merge` can release work under
   /// `id`.
   func releaseWork(under id: AnyEffectID) -> Bool {
-    if let counts { return counts.released[id] != nil }
+    if let counted { return counted.touches(.release, id) }
     return levels.contains { $0.branches.otherBranch(than: $0.branch, releasesWorkUnder: id) }
   }
 
@@ -865,7 +951,7 @@ private struct MergeSiblings {
   /// Without one, no holder of a lane is released and its admission cannot
   /// change.
   private var mayReleaseAnyWork: Bool {
-    if let counts { return !counts.released.isEmpty }
+    if let counted { return counted.releasesAnyWork }
     return !levels.isEmpty
   }
 
@@ -881,5 +967,56 @@ private struct MergeSiblings {
       .hasSameOutcome(
         as: EffectRunScheduler.decide(
           policy: policy, sequence: sequence, lane: laneWithoutCancelledHolders))
+  }
+}
+
+/// What the other branches of the `merge` levels enclosing the node the
+/// explicit-stack walk decides touch.
+private struct CountedSiblings {
+  /// How many times the branches counted touch each ID. A branch the walk
+  /// finished counts every touch, a branch it has yet to walk every touch in
+  /// it, so an ID is touched there exactly when it has a count.
+  private var counts = EffectTouchCounts()
+  /// The pre-order of the subtree the walk indexed, while it is in it.
+  var index: EffectTouchIndex?
+  /// The positions of the branches the walk has yet to walk whose touches are
+  /// looked up in `index` instead of counted, the innermost last.
+  var lookedUp: [Range<Int>] = []
+
+  /// Whether another branch touches `id` that way.
+  func touches(_ kind: EffectTouchKind, _ id: AnyEffectID) -> Bool {
+    let count =
+      switch kind {
+      case .lane: counts.lanes[id]
+      case .cancel: counts.cancelled[id]
+      case .release: counts.released[id]
+      }
+    guard count == nil else { return true }
+    guard let index else { return false }
+    return lookedUp.contains { index.touches(kind, id, in: $0) }
+  }
+
+  /// Whether another branch releases work under any ID.
+  var releasesAnyWork: Bool {
+    guard counts.released.isEmpty else { return true }
+    guard let index else { return false }
+    return lookedUp.contains { index.releasesAnyWork(in: $0) }
+  }
+
+  /// Counts `touches`, or stops counting them with a `sign` of -1.
+  mutating func count(_ touches: EffectTouchCounts, sign: Int) {
+    Self.count(touches.lanes, sign: sign, into: &counts.lanes)
+    Self.count(touches.cancelled, sign: sign, into: &counts.cancelled)
+    Self.count(touches.released, sign: sign, into: &counts.released)
+  }
+
+  private static func count(
+    _ table: [AnyEffectID: Int], sign: Int, into counts: inout [AnyEffectID: Int]
+  ) {
+    for (id, count) in table {
+      let total = counts[id, default: 0] + sign * count
+      assert(total >= 0, "the walk stopped counting a touch it did not count")
+      counts[id] = total == 0 ? nil : total
+    }
   }
 }

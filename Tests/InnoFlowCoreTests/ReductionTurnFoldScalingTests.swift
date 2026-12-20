@@ -28,7 +28,7 @@ import Testing
 // short folds, and every fold length keeps its fastest time over the rounds.
 // Rounds after `minimumRounds` run only while the ratio has not come below the
 // limit. The trees are built outside the timed part, and every pass gets a
-// tree of its own, since a deep tree keeps what a pass derived from it.
+// tree of its own.
 private let shortFoldLength = 250
 private let lengthFactor = 8
 private let minimumRounds = 3
