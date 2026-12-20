@@ -15,8 +15,11 @@ a Swift package tag.
 ### Added
 
 - **Swift**: `IdentifiedArray.modify(id:_:)` mutates a stored element in place
-  without copying the storage the element holds. It returns `nil` for a missing
-  id, and a closure that changes the id stops the program. (A public addition:
+  and returns the closure's result, or `nil` for a missing id. A write through
+  `subscript(id:)` copies the element's arrays and strings on every write.
+  `modify(id:_:)` copies them only while another value shares them, as the state
+  a store keeps from before each action does for the first change in that
+  action. A closure that changes the id stops the program. (A public addition:
   the next release is a minor version.)
 - Kotlin/Android `1.0.0` packages for the core runtime, KSP `@InnoFlow`
   generation, testing, ViewModel lifecycle ownership, and Compose lifecycle
@@ -175,8 +178,21 @@ a Swift package tag.
   when it takes a new trailing request, or when it ends. Before, every ID
   cancellation also dropped them from every window, so a window's behavior
   depended on cancellations of IDs it does not carry. For example, a request
-  joining later could lose the awaited completion it inherits from them.
-  `TestStore` applies ID cancellations to windows the same way.
+  joining later could lose the awaited completion it inherits from them. Closing
+  an optional child lifetime that contains another one cancelled the inner
+  lifetime's ID first. That dropped the outer lifetime's superseded throttle
+  requests before the outer lifetime's own cancellation could release them.
+  Their `FlowTask`s then waited for the window to end instead of finishing at
+  once. `TestStore` applies ID cancellations to windows the same way.
+- **Swift**: work after an awaited trailing throttle request (such as the next
+  step of a `concatenate`) could continue before the work its window fired had
+  returned. A window keeps a bounded number of trailing requests. Once it pushed
+  an awaited request out, only the requests that followed carried that request's
+  wait. When all of them had left the window (removed by an ID cancellation, or
+  dropped because their dispatch was cancelled), the window ran a later
+  request's work without awaiting it. A window now keeps the wait for every
+  awaiting frame it still holds, whichever requests carry it. 6.1.0 had this
+  defect; `TestStore` had it too and is fixed the same way.
 - **Swift**: registering an effect with its dispatch no longer prunes the
   dispatch's earlier effects on every registration. Released entries are pruned
   once the list has doubled, so a dispatch that starts many effects no longer
@@ -193,10 +209,13 @@ a Swift package tag.
   `ScopedStore`, which a control reads while SwiftUI removes it, returns the
   last snapshot instead of asserting. Releasing the store likewise no longer
   notifies a reader of a single scope's or a selection's state.
-- **Swift**: a collection row whose value changes and whose element is removed
-  before SwiftUI's next update no longer traps a debug build when SwiftUI
-  evaluates the notified row body. The row answers `state` and dynamic-member
-  reads with its last snapshot; other stale reads keep the diagnostic.
+- **Swift**: a collection row whose element is removed no longer traps a debug
+  build when SwiftUI evaluates the row's body after dropping the row, whatever
+  invalidated that body: the row's own value, a selection, `@State` or the
+  environment. A row that was read through `state` or a dynamic member while it
+  was alive answers those reads with its last snapshot from then on. A row that
+  was not read before its removal keeps the stale-read diagnostic, and
+  `requireAlive()` still traps.
 - **Swift**: a send through a removed collection row, from its `onDisappear` or
   a control's binding setter, no longer traps a debug build. It returns a
   finished task, reaches no reducer, and is reported through `didDropAction`
@@ -256,6 +275,13 @@ a Swift package tag.
   checks whether it covers a buffered value before comparing delivery order. A
   deep fold that sends and cancels no longer takes time cubic in its depth; it
   took 122 s at 3,200 levels. The values withdrawn are unchanged.
+- **Swift**: `TestStore` now buffers and reduces the actions of a deep effect in
+  time linear in their number. A chain of 4,000 concatenated sends took 12.4 s
+  in a debug build, 12.1 s of it in one MainActor job; it now takes about 0.2 s,
+  with no MainActor job longer than about 0.1 s. A deep `merge` fold no longer
+  pays, at every level, time in proportion to its depth (1,000 levels: 1.4 s,
+  now 0.27 s). Which values a test store buffers, and their order, are
+  unchanged.
 - **Swift**: `merge` and `concatenate` recommend passing many effects in one
   call instead of folding them, and the leading-only `throttle(_:for:)` says
   that the request opening a window keeps its dispatch's `FlowTask` open until
@@ -289,13 +315,21 @@ a Swift package tag.
 
 - **Swift**: a drop report (from `IfLet`/`IfCaseLet`, and now
   `ForEachReducer`/`ForEachIdentifiedReducer`) is recorded with `didDropAction`
-  while the store handles the action, and leaves the effect before the store
-  classifies it. An effect beside it, as in `.merge(.send(x), report)`, is
-  handled as if the report were `.none`: `x` is reduced with the action, where
-  6.1.0 reduced it in a later MainActor job. `TestStore` delivers in the same
-  order. `ForEachReducer` and `ForEachIdentifiedReducer` report a row action
-  whose row is gone with reason `.missingChildState`, without an assertion,
-  instead of dropping it silently.
+  while the store handles the action, before any work of its effect, and leaves
+  the effect before the store classifies it. An effect beside it, as in
+  `.merge(.send(x), report)`, is handled as if the report were `.none`: `x` is
+  reduced with the action, where 6.1.0 reduced it in a later MainActor job. The
+  report is now recorded before a sibling `.send` declared ahead of it is
+  emitted. A report inside a `debounce` or `throttle`, behind a `.run` in a
+  `concatenate`, or in a dispatch cancelled before its walk is recorded at once;
+  6.1.0 recorded such a report later or not at all. The event keeps the
+  cancellation ID 6.1.0 recorded: that of the innermost `cancellable`,
+  `debounce` or `throttle` around the report, or of the optional-child lifetime
+  that owns it. `TestStore` delivers in the same order. `ForEachReducer` and
+  `ForEachIdentifiedReducer` report a row action whose row is gone with reason
+  `.missingChildState`, without an assertion, instead of dropping it silently:
+  their `reduce` returns the report, an effect whose `isNone` is `false`, where
+  6.1.0 returned `.none`.
 - **Swift**: the documentation of `FlowTask.finish()` and
   `OutputFlowTask.finish()` states that cancelling the task that awaits
   `finish()` cancels the dispatch.
@@ -320,6 +354,20 @@ a Swift package tag.
   shape with warnings as errors, with default isolation alone and with the
   approachable concurrency upcoming feature, and checks that an unmarked
   feature is rejected; Principle Gates builds it as an independent consumer.
+- Every wall-clock deadline that a package test states now follows
+  `INNOFLOW_TEST_WAIT_SCALE`. 46 deadlines bypassed it, among them the
+  one-second `receive` in `RuntimeConsistencyTests` that failed the documented
+  `--parallel` run under load. Two effect-timing wait helpers also computed
+  their own deadlines. All of these now go through `scaledTestDeadline(_:)`, or
+  through `consistencyWaitScale` in the suite that also compiles without the
+  support module. What the tests assert is unchanged.
+  `scripts/check-testing-contracts.py` rejects a fixed duration in a `timeout:`,
+  `effectTimeout:` or `waitTimeout:` argument or parameter default, in a
+  declaration named for a deadline or timeout, and in an instant computed from
+  `now`. Two cases are accepted: a value passed to a repository wait helper that
+  scales its timeout (the script checks every definition of those helpers), and
+  a value a reviewed list names as one the test depends on (31 sites, each with
+  its reason). Its selftest adds 13 rejected and 7 accepted controls.
 - CI runs the documentation link check and the seven-language parity check
   for every pull request, in the always-run policy job. A pull request that
   changed only prose skipped Principle Gates, the only job that ran them, so a
