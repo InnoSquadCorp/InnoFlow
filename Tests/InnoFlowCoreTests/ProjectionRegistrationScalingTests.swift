@@ -32,7 +32,8 @@ private final class IdleObserver: ProjectionObserver {
 // a registration costs amortised constant time the larger registry costs
 // about `scaleFactor` times what the small one costs: a ratio of about 1. A
 // registry that compacts every entry at a fixed interval of registrations
-// measured a ratio above 4.
+// measured a ratio of about 18, six times the limit: its excess grows with
+// `scaleFactor`, which is chosen to keep that margin.
 //
 // As in `ProjectionReleaseScalingTests`, the time is the CPU time of the
 // measuring thread, the small registry is measured right before and right
@@ -43,7 +44,7 @@ private final class IdleObserver: ProjectionObserver {
 // same process are not starved past their own deadlines.
 
 private let smallCount = 1_000
-private let scaleFactor = 8
+private let scaleFactor = 32
 private let minimumRounds = 3
 private let maximumRounds = 8
 private let costRatioLimit = 3.0
