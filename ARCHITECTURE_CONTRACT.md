@@ -396,9 +396,14 @@ children, and derived `SelectedStore` projections.
 - `PhaseMap.requireComplete(...)` is an opt-in throwing gate over explicitly
   declared trigger expectations. It does not change partial runtime semantics.
 - `@InnoFlow(phaseManaged: true, strictPhaseTotality: true)` upgrades missing
-  direct `Phase` source/target references from warnings to compile-time errors.
-  The syntax-only macro does not claim arbitrary predicate, helper-built DSL,
-  or payload-domain exhaustiveness; those remain `requireComplete(...)` tests.
+  direct source/target references from warnings to compile-time errors. They
+  are checked for the enum the static `phaseMap` is typed over when the macro
+  finds it in the feature (directly, in a nested type or through a typealias
+  declared there); otherwise strict mode checks the nested `Phase` and the
+  warning reports nothing. Within 6.x a declaration 6.0.x accepted gains no
+  diagnostic. The syntax-only macro does not claim arbitrary predicate,
+  helper-built DSL, or payload-domain exhaustiveness; those remain
+  `requireComplete(...)` tests.
 - `PhaseTransitionGraph.mermaidDiagram()` and `dotGraph(name:)` export stable,
   deterministic documentation source from the same declared topology. Phases
   are numbered in `String(reflecting:)` order, phases that share that

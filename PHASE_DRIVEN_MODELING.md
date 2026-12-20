@@ -142,8 +142,9 @@ struct ProfileFeature {
 }
 ```
 
-The macro turns a missing direct `Phase` source or target reference into a
-compile-time error. This is intentionally syntax-level declaration coverage:
+The macro turns a missing direct source or target reference to the map's phase
+enum, the enum the static `phaseMap` is typed over, into a compile-time error.
+This is intentionally syntax-level declaration coverage:
 it does not execute `On(where:)` predicates, inspect helper-built DSL
 fragments, prove dynamic `resolve` results, or compute graph reachability.
 Keep `requireComplete(...)` tests for those semantic contracts. Without the

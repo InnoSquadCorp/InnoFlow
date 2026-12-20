@@ -193,8 +193,15 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     Cancelling the captured stream's awaiting task cancels only its dispatch;
     normal completion and broadcast subscriber cancellation must not do so.
 11. `strictPhaseTotality: true` is an opt-in compile-time declaration gate. It
-    requires `phaseManaged: true` and direct `Phase` source/target coverage;
-    dynamic trigger semantics remain verified through `requireComplete(...)`.
+    requires `phaseManaged: true` and direct source/target coverage of the
+    enum the static `phaseMap` is typed over, when its declaration names an
+    enum the feature declares, directly, in a nested type or through a
+    typealias declared there. When the macro cannot resolve that type, strict
+    mode checks the nested `Phase` and the default warning reports nothing.
+    Within 6.x the check of another enum reports only on a declaration the
+    check of `Phase` reports on, so a declaration 6.0.x accepted stays
+    accepted. Dynamic trigger semantics remain verified through
+    `requireComplete(...)`.
 12. Scheduled run lanes are Store-local and bounded. Handle admission
     rejection explicitly; serial execution is not a persistence transaction,
     retry, rollback, or exactly-once guarantee. A `latest` replacement must
@@ -665,8 +672,9 @@ Rules:
 - Use `requireComplete(...)` only when a feature opts into explicit trigger
   completeness. Runtime PhaseMap matching remains partial by default.
 - Use `@InnoFlow(phaseManaged: true, strictPhaseTotality: true)` when every
-  directly declared `Phase` case must be referenced as a source or target at
-  compile time. It does not prove predicate or payload-domain exhaustiveness.
+  directly declared case of the phase enum the map is typed over must be
+  referenced as a source or target at compile time. It does not prove
+  predicate or payload-domain exhaustiveness.
 - Mermaid and DOT exports must stay deterministic for documentation diffs:
   phases sort by `String(reflecting:)`, then `String(describing:)`, then the
   bytes of the two; phases that share both descriptions by the phases they
@@ -901,7 +909,7 @@ Use opt-in `OptionalChildLifetime` / `.optionalChild(state:action:instanceID:red
 
 ### Macro migration diagnostics
 
-Third-generic diagnostics offer source Fix-Its using the feature's actual Output or Never. Swift.Never is accepted as the same output-free type. Explicit-reduce repairs never silently discard typed output. Strict Phase totality evaluates active Phase and phaseMap conditional branches using the compiler build configuration; unavailable configuration is an explicit strict error, not fail-open coverage. An instance `reduce(into:action:)` over `State` and `Action` spelled through typealiases the feature declares directly is rejected with the explicit-reduce error, as in 6.0.x, and its Fix-It repairs it; the macro cannot see a typealias declared outside the feature, and the compiler then reports the redeclaration of the synthesized witness. Synthesized path helpers preserve availability but do not copy constructor-specific renamed metadata.
+Third-generic diagnostics offer source Fix-Its using the feature's actual Output or Never. Swift.Never is accepted as the same output-free type. Explicit-reduce repairs never silently discard typed output. Strict Phase totality evaluates active Phase and phaseMap conditional branches using the compiler build configuration; unavailable configuration is an explicit strict error, not fail-open coverage. Phase totality reads the phase type from the static `phaseMap` declaration: its `PhaseMap<State, Action, Phase>` annotation (also behind a typealias the feature declares) or, without one, the generic arguments or key path of its `PhaseMap` initializer. It checks that enum when the macro finds it in the feature, directly, in a nested type or through a non-generic typealias declared there outside `#if`, and otherwise checks the nested `Phase` in strict mode only; within 6.x it adds no diagnostic to a declaration 6.0.x accepted. An instance `reduce(into:action:)` over `State` and `Action` spelled through typealiases the feature declares directly is rejected with the explicit-reduce error, as in 6.0.x, and its Fix-It repairs it; the macro cannot see a typealias declared outside the feature, and the compiler then reports the redeclaration of the synthesized witness. Synthesized path helpers preserve availability but do not copy constructor-specific renamed metadata.
 
 ### Scheduler admission completeness
 

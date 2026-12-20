@@ -119,7 +119,7 @@ Rules:
 - A forbidden self-transition and a dynamic target outside the declared targets are reported
   like a direct phase mutation: an assertion in a debug build, a test failure while a `TestStore`
   reduces the action. A resolution to the source phase is never an undeclared target.
-- `@InnoFlow(phaseManaged: true)` applies `Self.phaseMap` automatically and warns for Phase cases never referenced by name from the static phase map.
+- `@InnoFlow(phaseManaged: true)` applies `Self.phaseMap` automatically and warns for cases of the map's phase enum, the enum the static phase map is typed over, never referenced by name from it.
 - `@InnoFlow(phaseManaged: true, strictPhaseTotality: true)` promotes that direct declaration-coverage diagnostic to an error. It does not evaluate predicates, helper-built DSL fragments, dynamic targets, or graph reachability.
 - `PhaseTransitionGraph` is a topology validation tool, not a general state-machine runtime.
 - Prefer `On(CasePath, ...)` when payload drives the phase decision, `On(.equatableAction, ...)`
@@ -179,8 +179,8 @@ precondition(totalityReport.isEmpty)
 ```
 
 The default phase-managed compile-time warning is intentionally name-based.
-Add `strictPhaseTotality: true` to promote missing direct `Phase` source/target
-coverage to an error. Both modes are syntax-level only: graph reachability,
+Add `strictPhaseTotality: true` to promote missing direct source/target
+coverage of the map's phase enum to an error. Both modes are syntax-level only: graph reachability,
 arbitrary predicate exhaustiveness, payload domains, and helper-built DSL
 remain runtime/test responsibilities.
 

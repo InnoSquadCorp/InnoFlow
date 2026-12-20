@@ -111,7 +111,7 @@ escape-hatch cases where the trigger cannot be expressed more directly.
 Use `requireComplete(...)` only for features that opt into explicit trigger
 coverage, and use `mermaidDiagram()` / `dotGraph(name:)` when the declared
 topology should also drive documentation.
-When every declared `Phase` case must appear directly in the static map, use
+When every declared case of the map's phase enum must appear directly in the static map, use
 `@InnoFlow(phaseManaged: true, strictPhaseTotality: true)`. This is a
 compile-time declaration-coverage gate, not a replacement for trigger samples:
 predicate evaluation, helper-built DSL fragments, dynamic target resolution,

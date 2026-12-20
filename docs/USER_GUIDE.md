@@ -830,9 +830,9 @@ Use these rules:
 - The first matching `On` rule wins. Returning `nil` from a guard means “consume the action, keep the current phase”.
 - `PhaseMap` remains partial by default. Unmatched phase/action pairs are legal no-ops unless a team opts into stricter validation in tests.
 - `@InnoFlow(phaseManaged: true, strictPhaseTotality: true)` makes every
-  directly declared `Phase` case appear as a static `From` source or `On`
-  target at compile time. Predicate and payload semantics still require
-  `requireComplete(...)` tests.
+  directly declared case of the map's phase enum appear as a static `From`
+  source or `On` target at compile time. Predicate and payload semantics still
+  require `requireComplete(...)` tests.
 - `PhaseTransitionGraph` remains a topology validation tool, not a general state-machine runtime.
 - `validatePhaseTransitions(...)` still exists for backward compatibility, but new examples should prefer `PhaseMap`.
 - Generated action path members strip one leading underscore, so `_loadedCasePath` becomes `loadedCasePath`.
@@ -845,9 +845,14 @@ Design rationale:
 - `PhaseMap` owns runtime phase movement and conditional resolution after the reducer has finished mutating non-phase state.
 - Guard-bearing graph metadata remains intentionally out of scope.
 - `@InnoFlow(phaseManaged: true)` keeps the name-based unreferenced-case
-  warning. Adding `strictPhaseTotality: true` promotes that declaration check
-  to an error; neither mode claims graph reachability, arbitrary predicate, or
-  payload-domain exhaustiveness.
+  warning for the map's phase enum: the enum the static `phaseMap` is typed
+  over, when the macro finds it in the feature (directly, in a nested type or
+  through a typealias declared there). For a phase type it cannot find, the
+  warning reports nothing. Adding `strictPhaseTotality: true` promotes that
+  declaration check to an error and checks the nested `Phase` when the type
+  cannot be found; neither mode claims graph reachability, arbitrary
+  predicate, or payload-domain exhaustiveness. Within 6.x a declaration that
+  6.0.x accepted gains no diagnostic from either mode.
 
 If you need the reasoning behind those boundaries, see
 [ADR-phase-transition-guards](../docs/adr/ADR-phase-transition-guards.md),
