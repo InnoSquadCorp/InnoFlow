@@ -249,13 +249,15 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     `requireAlive()` — observes the value but not the projection's liveness,
     so deactivation notifies only liveness readers (`isAlive`,
     `optionalState`, `optionalValue`), and a binding's getter returns the
-    last snapshot without the stale-read diagnostic. A collection row whose
-    element's removal deactivates it while a value notification to its state
-    readers is still unread — no `state`, dynamic-member, `optionalState` or
-    `requireAlive()` read since that change — answers `state` and
-    dynamic-member reads with its last snapshot without the diagnostic, since
-    SwiftUI can evaluate the notified row body after dropping the row; every
-    other stale read keeps the diagnostic, and `requireAlive()` still traps. A
+    last snapshot without the stale-read diagnostic. A collection row that
+    had view readers — a `state` or dynamic-member read while it was alive —
+    when the removal of its element deactivated it answers `state` and
+    dynamic-member reads with its last snapshot from then on, without the
+    diagnostic, since SwiftUI can evaluate a body that read the row after
+    dropping the row, whatever invalidated that body (the row's own value, a
+    selection, `@State`, the environment). A row without such a read before
+    its deactivation keeps the diagnostic, as does every other stale read,
+    and `requireAlive()` still traps. A
     `ScopedStore` that is released without being deactivated notifies no
     one, so a reader that needs that notification holds the scope.
     Creating a key-path selection never records an Observation access on the
@@ -418,8 +420,9 @@ owes the work it fires, the same section),
 `ThrottleLifetimeCloseReleaseTests` (a closing lifetime's windows, the same
 section),
 `ProjectionReleaseEvaluationTests` (contract 21 for released projections) and
-`ProjectionStateReadLivenessTests` with `CollectionRowRemovalTests` and
-`CollectionRowUnreadValueRemovalTests` (the state reads of contract 16),
+`ProjectionStateReadLivenessTests` with `CollectionRowRemovalTests`,
+`CollectionRowUnreadValueRemovalTests` and `CollectionRowViewedRemovalTests`
+(the state reads of contract 16),
 `KeyPathSelectionQuietRetentionTests` (the quiet-retention sweep of contract 16),
 `CollectionRowRemovedSendTests` (a send through a removed row, contract 22) and `CollectionScopeObservationTests` (what a
 body that scopes a collection depends on, contract 22). Run

@@ -347,6 +347,9 @@ enum StaleScopedStoreScenario: String {
     "collection-entry-removed-after-read-value-change"
   case collectionEntryRemovedAfterUnreadValueChange =
     "collection-entry-removed-after-unread-value-change"
+  case collectionEntryRemovedAfterOptionalRead = "collection-entry-removed-after-optional-read"
+  case collectionEntryRemovedAfterReadRequireAlive =
+    "collection-entry-removed-after-read-require-alive"
 }
 
 enum StaleScopeHarnessError: Error, CustomStringConvertible {
@@ -1058,8 +1061,8 @@ private let staleScopedStoreHarnessSource = #"""
         _ = selectedTitle[dynamicMember: \.count]
 
       case "collection-entry-removed-read":
-        // No value notification is pending when the row is removed, so the
-        // read is a stale read.
+        // Nothing read the row before its removal: it had no view readers,
+        // so the read is a stale read.
         let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
         let targetID = store.state.todos[0].id
         let row = store.scope(
@@ -1070,7 +1073,9 @@ private let staleScopedStoreHarnessSource = #"""
         _ = row.title
 
       case "collection-entry-removed-after-read-value-change":
-        // The value change was read before the removal: nothing is owed.
+        // A view read the row before its removal, so from then on its reads
+        // get the last snapshot, as when SwiftUI evaluates a body that read
+        // the row after dropping it.
         let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
         let targetID = store.state.todos[0].id
         let row = store.scope(
@@ -1079,25 +1084,56 @@ private let staleScopedStoreHarnessSource = #"""
         )[0]
         store.send(.todo(id: targetID, action: .rename("Updated")))
         _ = row.title
+        store.send(.remove(id: targetID))
+        for _ in 0..<3 {
+          guard row.title == "Updated", row.state.title == "Updated", !row.isAlive else {
+            print("unexpected removed row \(row.title) alive=\(row.isAlive)")
+            Foundation.exit(1)
+          }
+        }
+        print("ok")
+
+      case "collection-entry-removed-after-unread-value-change":
+        // A value change notified the row, but nothing read the row before
+        // its removal: it had no view readers, so the read is a stale read.
+        let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+        let targetID = store.state.todos[0].id
+        let row = store.scope(
+          collection: \.todos,
+          action: CollectionRemovedFeature.Action.todoActionPath
+        )[0]
+        store.send(.todo(id: targetID, action: .rename("Updated")))
         store.send(.remove(id: targetID))
         _ = row.title
 
-      case "collection-entry-removed-after-unread-value-change":
-        // The removal comes before any read of the value change, as when
-        // SwiftUI evaluates a notified row body after dropping the row.
+      case "collection-entry-removed-after-optional-read":
+        // `optionalState` reads the row without making it a view reader's
+        // row: it reports the removal itself, so a later state read is a
+        // stale read.
         let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
         let targetID = store.state.todos[0].id
         let row = store.scope(
           collection: \.todos,
           action: CollectionRemovedFeature.Action.todoActionPath
         )[0]
-        store.send(.todo(id: targetID, action: .rename("Updated")))
-        store.send(.remove(id: targetID))
-        guard row.title == "Updated", row.state.title == "Updated", !row.isAlive else {
-          print("unexpected removed row \(row.title) alive=\(row.isAlive)")
+        guard row.optionalState != nil else {
+          print("unexpected missing row")
           Foundation.exit(1)
         }
-        print("ok")
+        store.send(.remove(id: targetID))
+        _ = row.title
+
+      case "collection-entry-removed-after-read-require-alive":
+        // A row that views read still traps on `requireAlive()`.
+        let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+        let targetID = store.state.todos[0].id
+        let row = store.scope(
+          collection: \.todos,
+          action: CollectionRemovedFeature.Action.todoActionPath
+        )[0]
+        _ = row.title
+        store.send(.remove(id: targetID))
+        _ = row.requireAlive()
 
       default:
         fatalError("Unknown stale scope scenario")

@@ -469,14 +469,14 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
     set { withMutation(keyPath: isActiveKeyPath) { storedIsActive = newValue } }
   }
   @ObservationIgnored private var onDeactivation: (@MainActor (AnyObject) -> Void)?
-  /// Set when this projection notifies its state readers of a value change,
-  /// and cleared by a read through `state`, a dynamic member,
-  /// `optionalState` or `requireAlive()` while it is alive.
-  @ObservationIgnored private var hasUnreadValueNotification = false
-  /// Whether the removal of this row's element deactivated it while a value
-  /// notification was unread. Its readers were told to read again, and
-  /// SwiftUI can do that after the list body dropped the row, so `state`
-  /// answers with the last snapshot instead of the stale-read diagnostic.
+  /// Whether this projection's state was read through `state` or a dynamic
+  /// member while it was alive, as a view body reads it.
+  @ObservationIgnored private var hasViewReaders = false
+  /// Whether the removal of this row's element deactivated it after it had
+  /// view readers. SwiftUI can evaluate a body that read the row after the
+  /// list body dropped the row, whatever invalidated that body, so from then
+  /// on `state` answers with the last snapshot instead of the stale-read
+  /// diagnostic.
   @ObservationIgnored private var answersStaleReadsWithLastSnapshot = false
   @ObservationIgnored package let stableID: AnyHashable?
   @ObservationIgnored private nonisolated let stableIDDebugDescription: String?
@@ -500,10 +500,11 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
   /// ``optionalState`` only.
   ///
   /// A read of a projection that is no longer alive is diagnosed in debug
-  /// builds, except for a collection row whose element was removed while a
-  /// value change it notified its readers of was still unread: SwiftUI can
-  /// evaluate that notified row body after dropping the row, and the read
-  /// gets the last snapshot.
+  /// builds, except for a collection row that was read through `state` or a
+  /// dynamic member before the removal of its element deactivated it: a view
+  /// body read it, SwiftUI can evaluate that body after dropping the row,
+  /// whatever invalidated it, and from then on the read gets the last
+  /// snapshot.
   ///
   /// See ARCHITECTURE_CONTRACT.md — "Projection lifecycle contract".
   public var state: ChildState {
@@ -522,15 +523,15 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
       return cachedState
     }
     guard storedIsActive else {
-      // A row removed before its readers read the value change they were
-      // notified of: SwiftUI evaluates such a body after the list body
-      // dropped the row, and that read gets the snapshot it was notified of.
+      // A row that view readers were reading when its element was removed:
+      // SwiftUI can evaluate such a body after the list body dropped the
+      // row, whatever invalidated it, and that read gets the last snapshot.
       if !answersStaleReadsWithLastSnapshot {
         assertionFailure(staleMessage())
       }
       return cachedState
     }
-    hasUnreadValueNotification = false
+    hasViewReaders = true
     return cachedState
   }
 
@@ -587,7 +588,6 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
   /// property and treat `nil` as "regenerate the projection."
   public var optionalState: ChildState? {
     guard isAlive else { return nil }
-    hasUnreadValueNotification = false
     return cachedState
   }
 
@@ -608,7 +608,6 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
     guard storedIsActive else {
       preconditionFailure(staleMessage(), file: file, line: line)
     }
-    hasUnreadValueNotification = false
     return cachedState
   }
 
@@ -698,7 +697,7 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
       // refreshes again, so it no longer vouches for its key path either: a
       // caller that still holds a removed row does not keep its collection's
       // key path evaluated.
-      answersStaleReadsWithLastSnapshot = hasUnreadValueNotification
+      answersStaleReadsWithLastSnapshot = hasViewReaders
       isActive = false
       retirementMark.retire()
       let onDeactivation = onDeactivation
@@ -710,7 +709,6 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
     }
     if nextState != previousState {
       cachedState = nextState
-      hasUnreadValueNotification = true
       observerRegistry.refresh(from: previousState, to: nextState)
       selectionCache.ownerDidRefresh()
       return true

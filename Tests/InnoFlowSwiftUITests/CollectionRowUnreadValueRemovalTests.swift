@@ -16,11 +16,13 @@ import Testing
 // Locks that a collection row whose value changes and whose element is then
 // removed before SwiftUI's next update survives that update. The value change
 // notifies the row's body, the removal deactivates the row, and SwiftUI
-// evaluates the notified body once more after the list body has dropped the
-// row. That read gets the row's last snapshot instead of the stale-read
-// diagnostic, which traps in a debug build. A stale read of a row that was
-// removed with no unread value notification keeps the diagnostic; the
-// subprocess contract tests lock that control, because it traps.
+// evaluates the notified body after the list body has dropped the row. The
+// row had view readers, so that read gets the row's last snapshot instead of
+// the stale-read diagnostic, which traps in a debug build.
+// `CollectionRowViewedRemovalTests` covers the bodies that something else
+// invalidates; a stale read of a row that was not read before its removal
+// keeps the diagnostic, and the subprocess contract tests lock that control,
+// because it traps.
 
 private struct UnreadRow: Equatable, Identifiable, Sendable {
   let id: Int
@@ -81,6 +83,8 @@ struct CollectionRowUnreadValueRemovalTests {
   func stateReadAfterUnreadValueChangeAndRemoval() {
     let store = Store(reducer: UnreadFeature(), initialState: .init())
     let row = store.scope(collection: \.rows, action: unreadRowPath)[1]
+    // The row's view reads it, as a row body does.
+    #expect(row.title == "t1")
 
     store.send(.row(id: 1, action: .rename("renamed")))
     store.send(.remove(1))
@@ -132,8 +136,8 @@ struct CollectionRowUnreadValueRemovalTests {
       pump(host) { log.entries.contains("list: [0, 2, 3]") }
 
       #expect(log.entries.contains("list: [0, 2, 3]"))
-      // SwiftUI evaluates the notified row once more after dropping it; the
-      // row shows the value it was notified of.
+      // SwiftUI evaluates the notified row after dropping it; the row shows
+      // the value it was notified of.
       #expect(log.entries.contains("row 1: renamed"))
       #expect(log.entries.filter { $0.hasPrefix("row 1:") }.allSatisfy { $0 == "row 1: renamed" })
       #expect(store.state.rows.map(\.id) == [0, 2, 3])

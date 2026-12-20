@@ -53,22 +53,40 @@ struct StaleScopeCrashContractTests {
     #expect(result.normalizedOutput.contains("CollectionRemovedFeature") == true)
   }
 
-  @Test("A stale read of a removed row whose value change was already read still asserts")
-  func staleCollectionRowReadAfterReadValueChangeContract() throws {
+  @Test("A row that views read before its removal answers its last snapshot in debug")
+  func collectionRowReadAfterViewReadContract() throws {
     let result = try runStaleScopedStoreHarness(
       scenario: .collectionEntryRemovedAfterReadValueChange)
+
+    #expect(result.status == 0)
+    #expect(result.normalizedOutput == "ok")
+  }
+
+  @Test("A row removed after an unread value change but never read still asserts in debug")
+  func staleCollectionRowReadAfterUnreadValueChangeContract() throws {
+    let result = try runStaleScopedStoreHarness(
+      scenario: .collectionEntryRemovedAfterUnreadValueChange)
 
     #expect(result.status != 0)
     #expect(result.normalizedOutput.contains("source collection entry") == true)
   }
 
-  @Test("A row removed after an unread value change answers its last snapshot in debug")
-  func collectionRowReadAfterUnreadValueChangeContract() throws {
+  @Test("A row read only through optionalState before its removal still asserts in debug")
+  func staleCollectionRowReadAfterOptionalReadContract() throws {
     let result = try runStaleScopedStoreHarness(
-      scenario: .collectionEntryRemovedAfterUnreadValueChange)
+      scenario: .collectionEntryRemovedAfterOptionalRead)
 
-    #expect(result.status == 0)
-    #expect(result.normalizedOutput == "ok")
+    #expect(result.status != 0)
+    #expect(result.normalizedOutput.contains("source collection entry") == true)
+  }
+
+  @Test("requireAlive() of a removed row that views read still traps in debug")
+  func viewedCollectionRowRequireAliveContract() throws {
+    let result = try runStaleScopedStoreHarness(
+      scenario: .collectionEntryRemovedAfterReadRequireAlive)
+
+    #expect(result.status != 0)
+    #expect(result.normalizedOutput.contains("source collection entry") == true)
   }
 
   @Test("Stale SelectedStore parent-release contract crashes in a subprocess")
