@@ -42,8 +42,9 @@ class SwiftTestConditionsTests(unittest.TestCase):
                   "conditionalContexts": conditions} for identifier, conditions in (
             ("EffectTimingBaselineGate/timing()", []), ("CommonTests/parameterized(value:)", []),
             ("CompiledHarnessCacheTests/preservesProcessIsolation()", ["#if os(macOS) || os(Linux)"]),
+            ("CollectionRowRemovalTests/hostedRowSurvivesRemoval(container:content:)", ["#if canImport(AppKit)"]),
             ("ConditionalTests/didSet()", ["#if compiler(>=6.4)"]))]
-        self.assertEqual(host_counts({"tests": tests}), {"6.3": 3, "6.4": 4, "full-principle": 9})
+        self.assertEqual(host_counts({"tests": tests}), {"6.3": 4, "6.4": 5, "full-principle": 11})
         tests[-1]["conditionalContexts"] = ["#if os(macOS)"]
         with self.assertRaises(ValueError):
             host_counts({"tests": tests})
@@ -92,9 +93,20 @@ class SwiftTestConditionsTests(unittest.TestCase):
     def test_nested_unknown_or_alternative_branches_fail_closed(self):
         for contexts in (["#else "], ["#elseif compiler(>=6.4)"],
                          ["#if compiler(>=6.4)", "#if CUSTOM"], ["#if swift(>=6.4)"],
-                         ["#if os(macOS) || os(Linux)"], None, {}):
+                         ["#if os(macOS) || os(Linux)"], ["#if canImport(AppKit)"], None, {}):
             with self.subTest(contexts=contexts), self.assertRaises(ValueError):
                 active(contexts, "6.4", host=True, identifier="Other/test()")
+        # A reviewed host-only declaration keeps exactly its own condition, and
+        # only a host run selects it.
+        for identifier, contexts in (
+                ("CompiledHarnessCacheTests/preservesProcessIsolation()", ["#if canImport(AppKit)"]),
+                ("CollectionRowRemovalTests/hostedRowSurvivesRemoval(container:content:)",
+                 ["#if os(macOS) || os(Linux)"])):
+            with self.subTest(identifier=identifier), self.assertRaises(ValueError):
+                active(contexts, "6.4", host=True, identifier=identifier)
+        with self.assertRaises(ValueError):
+            active(["#if canImport(AppKit)"], "6.4",
+                   identifier="CollectionRowRemovalTests/hostedRowSurvivesRemoval(container:content:)")
 
     def test_runtime_preserves_union_and_selects_diagnostics_exactly(self):
         inventory = {"expectedTestIdentifiers": ["A/common()", "B/new()"],
