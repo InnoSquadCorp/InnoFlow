@@ -182,6 +182,10 @@ a Swift package tag.
   while the collection is empty. Repeating the call without a structural change
   returns the same rows without reading the collection, instead of costing
   O(n).
+- **Swift**: a store that scopes collections at ever new key paths, such as one
+  per section through an identity subscript, no longer keeps a row family and a
+  structure signal for each of them; a key path keeps them only while it has
+  rows.
 - **Swift**: lifting, rebuilding and releasing a deeply nested effect no longer
   overflows the stack. An effect folded in one child at a time
   (`effects.reduce(.none) { .merge($0, $1) }`) nests a level per child, and
