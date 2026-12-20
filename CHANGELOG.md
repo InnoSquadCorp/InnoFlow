@@ -207,13 +207,24 @@ a Swift package tag.
   two seconds for 4,000 effects in a release build, 13 ms now). The identifiers
   are collected once, when the runtime reads them at dispatch, and building or
   lifting an effect allocates no identifier set.
+- **Swift**: accepting, in the reduction turn, the cancellation that a deep
+  `merge` fold requests no longer walks everything below each level again. When
+  the fold's levels add few new identifiers, the time is now proportional to the
+  depth instead of its square. Which cancellations are accepted, their order,
+  and what is left to admission are unchanged.
+- **Swift**: a `.cancel` that a `TestStore` runs deep inside a `merge` fold now
+  checks whether it covers a buffered value before comparing delivery order. A
+  deep fold that sends and cancels no longer takes time cubic in its depth; it
+  took 122 s at 3,200 levels. The values withdrawn are unchanged.
 - **Swift**: `merge` and `concatenate` recommend passing many effects in one
   call instead of folding them, and the leading-only `throttle(_:for:)` says
   that the request opening a window keeps its dispatch's `FlowTask` open until
   the window ends, as the leading/trailing overload already did.
-- **Swift**: `merge` documents that, for a fold that requests cancellation, the
-  reduction-turn acceptance pass takes time in proportion to the square of the
-  fold's depth; pass the effects to one `merge` call instead.
+- **Swift**: `merge` documents what the reduction-turn acceptance pass costs for
+  a fold that requests cancellation: time in proportion to the fold's depth when
+  its levels add few new identifiers, and to the depth times the number of
+  identifiers when every level adds one; pass the effects to one `merge` call
+  instead.
 - Validate Kotlin store capacity before attaching its owned Job, so rejected
   construction leaves the parent and existing siblings unchanged.
 - Preserve generic owner/inner type arguments in KSP factories, including
