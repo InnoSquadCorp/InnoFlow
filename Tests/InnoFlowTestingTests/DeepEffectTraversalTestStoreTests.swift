@@ -7,9 +7,9 @@ import InnoFlowTesting
 import Testing
 
 /// How deep the folds whose every action a test store reduces nest: deep
-/// enough that the passes take their explicit-stack walks. A test store's
-/// cost of delivering the actions of one deep fold grows faster than their
-/// number, so this stays shallow.
+/// enough that the passes take their explicit-stack walks. A test store
+/// delivers the actions of one deep fold in time linear in their number
+/// (`TestStoreDeliveryScalingTests`), so this only bounds the test's time.
 private let deliveredDepth = 500
 
 /// How deep the fold that goes beyond native recursion nests. Before the

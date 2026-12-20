@@ -114,12 +114,12 @@ package import InnoFlowCore
 package struct TestStoreOrder: Comparable, Sendable {
   /// The MainActor event: the value's own delivery, or the run of the anchor
   /// marker of the walk that delivered it.
-  fileprivate let event: UInt64
+  let event: UInt64
   /// The place of the value among the ones handled at `event`; the origin
   /// for a value handled at its own delivery.
-  fileprivate let rank: TestStoreRank
+  let rank: TestStoreRank
   /// The delivery order, for values no rank tells apart.
-  fileprivate let order: UInt64
+  let order: UInt64
 
   package static func < (lhs: Self, rhs: Self) -> Bool {
     if lhs.event != rhs.event { return lhs.event < rhs.event }
@@ -148,22 +148,135 @@ package struct TestStoreOrder: Comparable, Sendable {
 /// before it has finished is queued when the job before it ends, and a walk
 /// that resumes is queued there at the earliest: they take that job's rank
 /// followed by ``TestStoreRank/last``, behind everything that job created.
+///
+/// Ranks compare as their paths do, lexicographically, a path ahead of every
+/// longer one it begins. A path grows one index for every task nested under
+/// the job before it, so a rank stores no copy of its path: it is a node of
+/// the tree of paths in use (``TestStoreRankNode``), in which appending an
+/// index takes constant time and comparing two ranks time in proportion to
+/// the logarithm of their length.
 package struct TestStoreRank: Comparable, Sendable {
   /// The index of a job queued when the job before it ends.
   static let last = UInt64.max
   /// The rank of the first job of an anchor chain, and of a value a `Store`
   /// handles at its own delivery.
-  static let origin = TestStoreRank(path: [])
+  static let origin = TestStoreRank(node: .origin)
 
-  private let path: [UInt64]
+  private let node: TestStoreRankNode
 
+  @MainActor
   func appending(_ index: UInt64) -> TestStoreRank {
-    TestStoreRank(path: path + [index])
+    TestStoreRank(node: node.child(at: index))
+  }
+
+  /// Whether the two ranks have the same path: the same node, since a path
+  /// in use has one node.
+  package static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.node === rhs.node
   }
 
   package static func < (lhs: Self, rhs: Self) -> Bool {
-    lhs.path.lexicographicallyPrecedes(rhs.path)
+    TestStoreRankNode.precedes(lhs.node, rhs.node)
   }
+}
+
+/// One path of indices of a ``TestStoreRank``, in the tree of the paths in
+/// use: a node holds its parent, the path without its last index, and the
+/// parent holds its children weakly, so a path in use has exactly one node,
+/// and a node lives while a rank or a longer path uses it.
+///
+/// Every node also holds a jump to an ancestor (Myers' skew-binary jump
+/// pointers): the jump of a node depends only on its depth, and any ancestor
+/// is a logarithmic number of jumps and parent steps away. Two ranks compare
+/// at the first index in which their paths differ, below the deepest node
+/// they share, which the jumps reach in logarithmic time.
+private final class TestStoreRankNode: @unchecked Sendable {
+  /// The empty path. It never ends.
+  static let origin = TestStoreRankNode()
+
+  /// The path without its last index; `nil` for the origin.
+  let parent: TestStoreRankNode?
+  /// The last index of the path.
+  let index: UInt64
+  /// The length of the path.
+  let depth: Int
+  /// An ancestor; `nil` for the origin, whose jump is itself.
+  private let jumpTarget: TestStoreRankNode?
+  /// The nodes of the paths one index longer, by that index. Only the
+  /// MainActor reads or changes them.
+  private var children: [UInt64: TestStoreRankChild] = [:]
+
+  private init() {
+    parent = nil
+    index = 0
+    depth = 0
+    jumpTarget = nil
+  }
+
+  private init(parent: TestStoreRankNode, index: UInt64) {
+    self.parent = parent
+    self.index = index
+    depth = parent.depth + 1
+    let parentJump = parent.jump
+    jumpTarget =
+      parent.depth - parentJump.depth == parentJump.depth - parentJump.jump.depth
+      ? parentJump.jump : parent
+  }
+
+  private var jump: TestStoreRankNode {
+    jumpTarget ?? self
+  }
+
+  /// The node of this path followed by `index`.
+  @MainActor
+  func child(at index: UInt64) -> TestStoreRankNode {
+    if let child = children[index]?.node { return child }
+    let child = TestStoreRankNode(parent: self, index: index)
+    children[index] = TestStoreRankChild(node: child)
+    return child
+  }
+
+  /// The node of the first `depth` indices of this path.
+  private func ancestor(atDepth depth: Int) -> TestStoreRankNode {
+    var node = self
+    while node.depth > depth {
+      let jump = node.jump
+      node = jump.depth >= depth ? jump : node.parent!
+    }
+    return node
+  }
+
+  /// Whether the path of `lhs` precedes the path of `rhs` lexicographically.
+  static func precedes(_ lhs: TestStoreRankNode, _ rhs: TestStoreRankNode) -> Bool {
+    var lhs = lhs
+    var rhs = rhs
+    if lhs.depth > rhs.depth {
+      lhs = lhs.ancestor(atDepth: rhs.depth)
+      // The shorter path begins the longer one: it comes first.
+      if lhs === rhs { return false }
+    } else if rhs.depth > lhs.depth {
+      rhs = rhs.ancestor(atDepth: lhs.depth)
+      if lhs === rhs { return true }
+    } else if lhs === rhs {
+      return false
+    }
+    // Two different nodes of one depth: their jumps are of one depth too.
+    // Climb to the two children of the deepest node both paths share.
+    while lhs.parent !== rhs.parent {
+      if lhs.jump !== rhs.jump {
+        lhs = lhs.jump
+        rhs = rhs.jump
+      } else {
+        lhs = lhs.parent!
+        rhs = rhs.parent!
+      }
+    }
+    return lhs.index < rhs.index
+  }
+}
+
+private struct TestStoreRankChild {
+  weak var node: TestStoreRankNode?
 }
 
 /// What a send prepares before it reduces the sent action. A `Store` reduces
@@ -1223,7 +1336,7 @@ extension TestStore {
       let isOwnDelivery = ownSequence != nil && entry.context?.sequence == ownSequence
       return !isOwnDelivery && entry.isCovered(byCancellationOf: id, upTo: boundary)
     }
-    // Coverage first: comparing orders walks ranks as long as the walk is nested deep.
+    // Coverage first: it costs less than comparing where a `Store` handles the value.
     queue.withdraw { entry, _ in isCovered(entry) && entry.delivery.storeOrder > threshold }
     outputQueue.withdraw { entry, _ in isCovered(entry) && entry.delivery.storeOrder > threshold }
   }
