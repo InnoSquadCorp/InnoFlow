@@ -19,6 +19,7 @@ APPKIT_HOST_TESTS = (
     "CollectionRowRemovedSendTests/onDisappearSendOfRemovedRow(container:)",
     "CollectionRowUnreadValueRemovalTests/hostedRowChangedThenRemoved(container:content:)",
     "CollectionRowViewedRemovalTests/hostedRowRemovedWhileAnotherValueInvalidatesIt(container:invalidation:)",
+    "CollectionRowViewedRemovalTests/hostedRowReadThroughASelectionRemovedWhileAnotherValueInvalidatesIt(invalidation:kind:)",
 )
 # Each reviewed host-only declaration keeps exactly its own condition.
 REVIEWED_HOST_CONDITIONS = {HOST_TEST: HOST_CONDITION,
