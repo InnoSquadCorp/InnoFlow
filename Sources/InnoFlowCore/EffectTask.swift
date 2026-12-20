@@ -285,16 +285,21 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// walks it with an explicit stack rather than native recursion.
   package var isDeep: Bool { nesting == Self.deepNesting }
 
-  /// The footprint the reduction-turn pass derived from this tree, kept with
-  /// a deep tree so that every enclosing `merge` level reads it instead of
-  /// walking the tree again. A shallow tree keeps none.
-  var memoizedFootprint: EffectFootprint? {
-    deepStorage?.footprint.withLock { $0 }
+  /// What this tree keeps of the footprint the reduction-turn pass derived
+  /// from it. Only a deep tree keeps anything.
+  var footprintMemo: EffectFootprintMemo {
+    deepStorage?.footprint.withLock { $0 } ?? .unknown
   }
 
-  /// Keeps `footprint`, which must be this tree's, with a deep tree.
-  func memoizeFootprint(_ footprint: EffectFootprint) {
-    deepStorage?.footprint.withLock { $0 = footprint }
+  /// Keeps `memo`, which must describe this tree's footprint, with a deep tree.
+  func memoizeFootprint(_ memo: EffectFootprintMemo) {
+    deepStorage?.footprint.withLock { $0 = memo }
+  }
+
+  /// The identity of a deep tree's storage, which every copy of the tree
+  /// shares. A shallow tree has none.
+  var deepIdentity: ObjectIdentifier? {
+    deepStorage.map(ObjectIdentifier.init)
   }
 
   package init(operation: Operation) {
@@ -620,12 +625,12 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// of folding them in one at a time (`effects.reduce(.none) { .merge($0, $1) }`):
   /// one call adds one level, while a fold nests a level per effect, and the
   /// runtime walks every level. It walks a deep tree without native stack in
-  /// proportion to its depth. The pass that accepts the cancellation a
-  /// reducer requests examines, at every `merge` level it reaches, the
-  /// cancellation identifiers nested below that level: for a fold whose
-  /// levels add few new identifiers it costs time in proportion to the depth
-  /// as well, and for a fold that adds a new identifier at every level, in
-  /// proportion to the depth times the number of identifiers.
+  /// proportion to its depth, and so does the pass that accepts the
+  /// cancellation a reducer requests when the fold nests its earlier effects
+  /// in the first branch, as the fold above does. A fold that nests them in a
+  /// later branch costs that pass time in proportion to the depth while it
+  /// holds few cancellation identifiers, and otherwise in proportion to the
+  /// square of the depth.
   public static func merge(_ effects: Self...) -> Self {
     merge(effects)
   }
@@ -1059,8 +1064,9 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// releases to a worklist and releases them one at a time.
   private final class DeepStorage: Sendable {
     private let state: Mutex<Operation>
-    /// The tree's footprint, once a reduction-turn pass derived it.
-    let footprint = Mutex<EffectFootprint?>(nil)
+    /// What the tree keeps of its footprint, once a reduction-turn pass
+    /// derived it.
+    let footprint = Mutex<EffectFootprintMemo>(.unknown)
 
     init(_ operation: Operation) {
       state = Mutex(operation)
@@ -1115,6 +1121,24 @@ extension ReducerEffect.Operation {
       return [child, parent]
     case .none, .send, .output, .run, .scheduledRun, .cancel, .diagnosticDrop:
       return []
+    }
+  }
+
+  /// Appends `nestedEffects` to `stack` without building an array of a
+  /// single nested effect first, for a walk that visits every node.
+  func appendNestedEffects(to stack: inout [ReducerEffect<Action, Output>]) {
+    switch self {
+    case .merge(let effects), .concatenate(let effects):
+      stack.append(contentsOf: effects)
+    case .cancellable(let effect, _, _), .debounce(let effect, _, _),
+      .throttle(let effect, _, _, _, _), .animation(let effect, _),
+      .lifetimeScope(_, let effect), .owned(_, let effect):
+      stack.append(effect)
+    case .optionalChild(_, _, _, let child, let parent):
+      stack.append(child)
+      stack.append(parent)
+    case .none, .send, .output, .run, .scheduledRun, .cancel, .diagnosticDrop:
+      break
     }
   }
 }
