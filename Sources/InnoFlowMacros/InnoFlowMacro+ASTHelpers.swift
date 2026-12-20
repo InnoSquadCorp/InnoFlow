@@ -117,8 +117,10 @@ extension InnoFlowMacro {
   ///
   /// Only an instance method over the requirement's parameters, the
   /// feature's `inout State` and `Action`, is one; it would also redeclare
-  /// the synthesized witness. Any other function of that name, a static one
-  /// or one over other types, is a helper, and the witness sits next to it.
+  /// the synthesized witness. The types may be spelled through typealiases
+  /// the feature declares (`namesFeatureMember`). Any other function of that
+  /// name, a static one or one over other types, is a helper, and the
+  /// witness sits next to it.
   static func findReduceFunction(in declaration: StructDeclSyntax) -> FunctionDeclSyntax? {
     declaration.memberBlock.members
       .compactMap { $0.decl.as(FunctionDeclSyntax.self) }
@@ -137,14 +139,14 @@ extension InnoFlowMacro {
         else {
           return false
         }
-        return namesNestedType("State", state, of: declaration)
-          && namesNestedType("Action", action, of: declaration)
+        return namesFeatureMember("State", state, of: declaration)
+          && namesFeatureMember("Action", action, of: declaration)
       }
   }
 
   /// A parameter's type without its specifiers, when the parameter is
   /// `inout` exactly if `isInout` says so.
-  private static func parameterType(_ type: TypeSyntax, isInout: Bool) -> TypeSyntax? {
+  static func parameterType(_ type: TypeSyntax, isInout: Bool) -> TypeSyntax? {
     guard let attributed = type.as(AttributedTypeSyntax.self) else {
       return isInout ? nil : type
     }
@@ -152,28 +154,6 @@ extension InnoFlowMacro {
       $0.as(SimpleTypeSpecifierSyntax.self)?.specifier.tokenKind == .keyword(.inout)
     }
     return declaresInout == isInout ? attributed.baseType : nil
-  }
-
-  /// Whether `type` names the feature's nested type `name`: `Name`,
-  /// `Self.Name` or `Feature.Name`, compared by logical name.
-  private static func namesNestedType(
-    _ name: String,
-    _ type: TypeSyntax,
-    of declaration: StructDeclSyntax
-  ) -> Bool {
-    if let identifier = type.as(IdentifierTypeSyntax.self) {
-      return identifier.genericArgumentClause == nil && logicalIdentifier(identifier.name) == name
-    }
-    guard let member = type.as(MemberTypeSyntax.self),
-      member.genericArgumentClause == nil,
-      logicalIdentifier(member.name) == name,
-      let owner = member.baseType.as(IdentifierTypeSyntax.self)?.name
-        ?? member.baseType.as(MemberTypeSyntax.self)?.name
-    else {
-      return false
-    }
-    return logicalIdentifier(owner) == "Self"
-      || logicalIdentifier(owner) == logicalIdentifier(declaration.name)
   }
 
   static func findBodyProperty(in declaration: StructDeclSyntax) -> VariableDeclSyntax? {

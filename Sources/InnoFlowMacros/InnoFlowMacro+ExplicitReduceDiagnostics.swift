@@ -21,6 +21,7 @@ extension InnoFlowMacro {
     let diagnostic = explicitReduceDiagnostic(
       anchoredAt: anchor,
       reduceFunction: reduceFunction,
+      in: declaration,
       hasBodyProperty: findBodyProperty(in: declaration) != nil,
       hasOutput: hasNestedType(named: "Output", in: declaration)
     )
@@ -31,6 +32,7 @@ extension InnoFlowMacro {
   private static func explicitReduceDiagnostic(
     anchoredAt anchor: some SyntaxProtocol,
     reduceFunction: FunctionDeclSyntax,
+    in declaration: StructDeclSyntax,
     hasBodyProperty: Bool,
     hasOutput: Bool
   ) -> Diagnostic {
@@ -38,9 +40,9 @@ extension InnoFlowMacro {
       outputName: hasOutput ? "Output" : "Never")
 
     guard !hasBodyProperty,
-      isCanonicalReduceFunction(reduceFunction),
+      isCanonicalReduceFunction(reduceFunction, in: declaration),
       let effectOutput = canonicalReduceOutput(
-        reduceFunction.signature.returnClause?.type, hasOutput: hasOutput),
+        reduceFunction.signature.returnClause?.type, hasOutput: hasOutput, in: declaration),
       let replacement = bodyReplacement(
         for: reduceFunction, hasOutput: hasOutput, effectOutput: effectOutput)?
         .with(\.leadingTrivia, reduceFunction.leadingTrivia)
@@ -66,7 +68,10 @@ extension InnoFlowMacro {
     .keyword(.private),
   ]
 
-  private static func isCanonicalReduceFunction(_ function: FunctionDeclSyntax) -> Bool {
+  private static func isCanonicalReduceFunction(
+    _ function: FunctionDeclSyntax,
+    in declaration: StructDeclSyntax
+  ) -> Bool {
     // Like `innoflow-migrate`, the repair keeps the access level and nothing
     // else. An attribute or another modifier (`@MainActor`, `nonisolated`,
     // `@inlinable`) describes the witness, which the macro synthesizes
@@ -84,8 +89,8 @@ extension InnoFlowMacro {
 
     let parameters = Array(function.signature.parameterClause.parameters)
     guard parameters.count == 2 else { return false }
-    guard isCanonicalIntoParameter(parameters[0]),
-      isCanonicalActionParameter(parameters[1])
+    guard isCanonicalIntoParameter(parameters[0], in: declaration),
+      isCanonicalActionParameter(parameters[1], in: declaration)
     else {
       return false
     }
@@ -93,49 +98,66 @@ extension InnoFlowMacro {
     return true
   }
 
-  private static func isCanonicalIntoParameter(_ parameter: FunctionParameterSyntax) -> Bool {
+  // The types may be spelled as `findReduceFunction` reads them: `State`,
+  // `Self.State`, `Feature.State` or a typealias the feature declares. The
+  // repaired `Reduce` closure takes the same types.
+  private static func isCanonicalIntoParameter(
+    _ parameter: FunctionParameterSyntax,
+    in declaration: StructDeclSyntax
+  ) -> Bool {
     guard logicalIdentifier(parameter.firstName) == "into",
-      parameter.secondName.map(logicalIdentifier) == "state"
+      parameter.secondName.map(logicalIdentifier) == "state",
+      let state = parameterType(parameter.type, isInout: true),
+      // `inout` and nothing else: no other specifier or attribute.
+      tokenCount(parameter.type) == tokenCount(state) + 1
     else {
       return false
     }
 
-    // `inout State`, compared token by token so the logical name decides and
-    // neither backticks nor comments between the tokens do.
-    let tokens = Array(parameter.type.tokens(viewMode: .sourceAccurate))
-    return tokens.count == 2
-      && tokens[0].tokenKind == .keyword(.inout)
-      && logicalIdentifier(tokens[1]) == "State"
+    return namesFeatureMember("State", state, of: declaration)
   }
 
-  private static func isCanonicalActionParameter(_ parameter: FunctionParameterSyntax) -> Bool {
+  private static func isCanonicalActionParameter(
+    _ parameter: FunctionParameterSyntax,
+    in declaration: StructDeclSyntax
+  ) -> Bool {
     guard logicalIdentifier(parameter.firstName) == "action",
-      parameter.secondName == nil,
-      let identifier = parameter.type.as(IdentifierTypeSyntax.self)
+      parameter.secondName == nil
     else {
       return false
     }
 
-    return logicalIdentifier(identifier.name) == "Action"
+    return namesFeatureMember("Action", parameter.type, of: declaration)
   }
 
-  private static func canonicalReduceOutput(_ type: TypeSyntax?, hasOutput: Bool) -> String? {
+  private static func tokenCount(_ node: some SyntaxProtocol) -> Int {
+    node.tokens(viewMode: .sourceAccurate).reduce(0) { count, _ in count + 1 }
+  }
+
+  private static func canonicalReduceOutput(
+    _ type: TypeSyntax?,
+    hasOutput: Bool,
+    in declaration: StructDeclSyntax
+  ) -> String? {
     guard let identifier = type?.as(IdentifierTypeSyntax.self),
       let genericArguments = identifier.genericArgumentClause
     else { return nil }
     let arguments = Array(genericArguments.arguments)
-    guard let first = arguments.first?.argument.as(IdentifierTypeSyntax.self),
-      logicalIdentifier(first.name) == "Action", first.genericArgumentClause == nil
+    guard let first = arguments.first?.argument.as(TypeSyntax.self),
+      namesFeatureMember("Action", first, of: declaration)
     else { return nil }
     if logicalIdentifier(identifier.name) == "EffectTask", arguments.count == 1 {
       return "Never"
     }
     guard logicalIdentifier(identifier.name) == "ReducerEffect", arguments.count == 2,
-      let output = arguments[1].argument.as(IdentifierTypeSyntax.self),
-      output.genericArgumentClause == nil
+      let output = arguments[1].argument.as(TypeSyntax.self)
     else { return nil }
-    let name = logicalIdentifier(output.name)
-    return name == "Never" || (hasOutput && name == "Output") ? name : nil
+    if let never = output.as(IdentifierTypeSyntax.self), never.genericArgumentClause == nil,
+      logicalIdentifier(never.name) == "Never"
+    {
+      return "Never"
+    }
+    return hasOutput && namesFeatureMember("Output", output, of: declaration) ? "Output" : nil
   }
 
   private static func bodyReplacement(

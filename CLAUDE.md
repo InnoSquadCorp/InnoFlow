@@ -901,7 +901,7 @@ Use opt-in `OptionalChildLifetime` / `.optionalChild(state:action:instanceID:red
 
 ### Macro migration diagnostics
 
-Third-generic diagnostics offer source Fix-Its using the feature's actual Output or Never. Swift.Never is accepted as the same output-free type. Explicit-reduce repairs never silently discard typed output. Strict Phase totality evaluates active Phase and phaseMap conditional branches using the compiler build configuration; unavailable configuration is an explicit strict error, not fail-open coverage. Synthesized path helpers preserve availability but do not copy constructor-specific renamed metadata.
+Third-generic diagnostics offer source Fix-Its using the feature's actual Output or Never. Swift.Never is accepted as the same output-free type. Explicit-reduce repairs never silently discard typed output. Strict Phase totality evaluates active Phase and phaseMap conditional branches using the compiler build configuration; unavailable configuration is an explicit strict error, not fail-open coverage. An instance `reduce(into:action:)` over `State` and `Action` spelled through typealiases the feature declares directly is rejected with the explicit-reduce error, as in 6.0.x, and its Fix-It repairs it; the macro cannot see a typealias declared outside the feature, and the compiler then reports the redeclaration of the synthesized witness. Synthesized path helpers preserve availability but do not copy constructor-specific renamed metadata.
 
 ### Scheduler admission completeness
 
