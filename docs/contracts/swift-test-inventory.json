@@ -54,6 +54,7 @@
     "Tests/InnoFlowCoreTests/ReducerCancellationAcceptanceTests.swift": "5242a0b1f807d1b1f55db03298d7ea155979979e8977b6a15fbe87e041d22b21",
     "Tests/InnoFlowCoreTests/ReducerCompositionPerfTests.swift": "24efa0ec44f6b760bd382fe71d4df54107d2294271431107f85e2ea25d2e1abb",
     "Tests/InnoFlowCoreTests/ReductionTurnFoldScalingTests.swift": "af659d91fd1fc1ac682b34e80f665556256dc13cd0ccc93f8901a5cfb34f943c",
+    "Tests/InnoFlowCoreTests/ReductionTurnFootprintTests.swift": "b39914cdafda7e4b1a385bbfa626793250d101ac88cad7bc7e500c9371b291ff",
     "Tests/InnoFlowCoreTests/RunLaneSnapshotConsistencyTests.swift": "e66c242be821db94376435d588b1ed891be1d3b0693d70b8e4fa3bf165cc708b",
     "Tests/InnoFlowCoreTests/SnapshotBoundaryConsistencyTests.swift": "aee8ab7d6bf54ec3e837c43c21f32efe53e6e447de395c067540388ea5145b12",
     "Tests/InnoFlowCoreTests/StoreActionQueueTests.swift": "2c203a51b05d390bf6e426ebec0cb1122d54b31413062021f16934d566e4ca74",
@@ -2359,6 +2360,33 @@
       "file": "Tests/InnoFlowCoreTests/ReductionTurnFoldScalingTests.swift",
       "identifier": "ReductionTurnFoldScalingTests/acceptingCancellationOfMergeFoldIsLinear()",
       "line": 156,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\n    \"A fold nesting its effects in its first branch costs the same per level with an ID per level\"\n  )",
+      "conditionalContexts": [],
+      "displayName": "A fold nesting its effects in its first branch costs the same per level with an ID per level",
+      "file": "Tests/InnoFlowCoreTests/ReductionTurnFootprintTests.swift",
+      "identifier": "ReductionTurnFootprintTests/firstBranchFoldWithAnIDPerLevelIsLinear()",
+      "line": 202,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"A fold nesting its effects in a later branch costs the same per level with one ID\")",
+      "conditionalContexts": [],
+      "displayName": "A fold nesting its effects in a later branch costs the same per level with one ID",
+      "file": "Tests/InnoFlowCoreTests/ReductionTurnFootprintTests.swift",
+      "identifier": "ReductionTurnFootprintTests/laterBranchFoldWithOneIDIsLinear()",
+      "line": 212,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\n    \"The pass keeps no copy of a growing set of IDs per level\",\n    arguments: [FootprintFoldShape.firstBranch, .laterBranch])",
+      "conditionalContexts": [],
+      "displayName": "The pass keeps no copy of a growing set of IDs per level",
+      "file": "Tests/InnoFlowCoreTests/ReductionTurnFootprintTests.swift",
+      "identifier": "ReductionTurnFootprintTests/passKeepsNoGrowingSetPerLevel(shape:)",
+      "line": 178,
       "target": "InnoFlowCoreTests"
     },
     {
