@@ -339,7 +339,7 @@ package struct EffectWalker<D: EffectDriver> {
     awaited: Bool,
     driver: D
   ) -> TrailingCompletion? {
-    let window = driver.throttleState.holdWindow(for: id, request: request)
+    let window = driver.throttleState.holdWindow(for: id, request: request, awaited: awaited)
     guard awaited else { return nil }
     guard let window else { return .drain(drain) }
     return .window(window, request: request.requestID)

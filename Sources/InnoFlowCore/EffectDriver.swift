@@ -68,10 +68,18 @@ package func shouldAdmitDelayedScope(
 ///   ended and the work it fired has completed (``complete()``), so an
 ///   awaited request keeps its order behind the window's trailing work, also
 ///   when that work is another request's: the frame keeps its own dispatch
-///   waiting for it. A frame stops waiting at once when its task is
+///   waiting for it. The window owes this to every frame it still holds,
+///   whichever of its requests carry the wait
+///   (``ThrottleStateMap/PendingTrailing/requiresAwaitedCompletion``): the
+///   frame of a request pushed out of the retained requests keeps it after
+///   every request that inherited it has left. When the window fires, it
+///   reports whether it still holds such a frame
+///   (``didFire(_:walkedBy:owner:)``), and its timer then walks the fired
+///   work awaited. A frame stops waiting at once when its task is
 ///   cancelled: the dispatch the task belongs to was cancelled — for a frame
 ///   inside the fired request's walk, the fired request's dispatch — or a
-///   cancellation stopped the composite it runs in.
+///   cancellation stopped the composite it runs in. The window owes such a
+///   frame nothing from then on.
 ///
 /// A request that an ID cancellation removes from the window is released at
 /// once (``release(_:)``), dispatch and frame, while the window keeps its
@@ -92,6 +100,11 @@ package final class ThrottleWindowCompletion: Sendable {
     var dispatchCompletion: FlowTaskCompletion?
     /// Interpreter frames of the request that await the window.
     var waiters: [Waiter] = []
+    /// Whether the request's interpreter frame awaits the window: from
+    /// ``hold(_:for:awaited:)``, also before the frame starts waiting, until
+    /// its task's cancellation stops its wait. One frame at most awaits a
+    /// request, its own.
+    var hasAwaitingFrame: Bool
   }
 
   private struct State {
@@ -126,12 +139,18 @@ package final class ThrottleWindowCompletion: Sendable {
 
   /// Makes the window hold `request`, and `tracker`'s dispatch wait for it
   /// on that request's behalf. A completed window holds nothing.
-  package func hold(_ request: UUID, for tracker: FlowTaskTracker?) {
+  ///
+  /// - Parameter awaited: whether the request's interpreter frame awaits the
+  ///   window (``waitForRelease(of:)``): the window then owes that frame the
+  ///   work it fires.
+  package func hold(_ request: UUID, for tracker: FlowTaskTracker?, awaited: Bool) {
     let dispatchCompletion = tracker.map { _ in FlowTaskCompletion() }
     let isHeld = state.withLock { state -> Bool in
       guard !state.isComplete, state.entries[request] == nil else { return false }
       state.nextOrder += 1
-      state.entries[request] = Entry(order: state.nextOrder, dispatchCompletion: dispatchCompletion)
+      state.entries[request] = Entry(
+        order: state.nextOrder, dispatchCompletion: dispatchCompletion,
+        hasAwaitingFrame: awaited)
       return true
     }
     // A completion the window completed in between is observed as complete.
@@ -183,9 +202,11 @@ package final class ThrottleWindowCompletion: Sendable {
 
   /// Resumes one frame of `request` that its task's cancellation releases,
   /// at most once: one still waiting, or one released but not in its turn yet.
+  /// The window owes a frame that stopped waiting nothing.
   private func stopWaiting(_ waiter: UInt64, for request: UUID) {
     let continuation = state.withLock { state -> CheckedContinuation<Bool, Never>? in
       if let index = state.entries[request]?.waiters.firstIndex(where: { $0.id == waiter }) {
+        state.entries[request]?.hasAwaitingFrame = false
         return state.entries[request]?.waiters.remove(at: index).continuation
       }
       if let index = state.releasing.firstIndex(where: { $0.id == waiter }) {
@@ -212,9 +233,15 @@ package final class ThrottleWindowCompletion: Sendable {
   /// that awaits another window, so that the frames waiting on this window
   /// continue. Without an owner or a timer, `fired`'s hold lasts until
   /// ``complete()``.
+  ///
+  /// - Returns: whether the window still holds an interpreter frame that
+  ///   awaits it, whichever request that frame belongs to. The frame waits
+  ///   until the work the window fires has returned, so the timer must
+  ///   await that work before ``complete()``.
+  @discardableResult
   package func didFire(
     _ fired: UUID?, walkedBy timer: Task<Void, Never>?, owner: FlowTaskTracker?
-  ) {
+  ) -> Bool {
     // The walk's activity begins before the hold ends, so the dispatch
     // never runs out of activity in between.
     let firedWalk = timer.flatMap { timer in
@@ -225,8 +252,8 @@ package final class ThrottleWindowCompletion: Sendable {
       }
     }
     let released = state.withLock {
-      state -> (completions: [FlowTaskCompletion], unowned: FiredWalk?) in
-      guard !state.isComplete else { return ([], firedWalk) }
+      state -> (completions: [FlowTaskCompletion], unowned: FiredWalk?, holdsAwaitingFrame: Bool) in
+      guard !state.isComplete else { return ([], firedWalk, false) }
       state.firedWalk = firedWalk
       var released: [(order: UInt64, completion: FlowTaskCompletion)] = []
       for request in Array(state.entries.keys) where request != fired || firedWalk != nil {
@@ -236,7 +263,10 @@ package final class ThrottleWindowCompletion: Sendable {
         state.entries[request]?.dispatchCompletion = nil
         released.append((order, completion))
       }
-      return (released.sorted { $0.order < $1.order }.map(\.completion), nil)
+      return (
+        released.sorted { $0.order < $1.order }.map(\.completion), nil,
+        state.entries.values.contains(where: \.hasAwaitingFrame)
+      )
     }
     for completion in released.completions {
       completion.complete()
@@ -244,6 +274,7 @@ package final class ThrottleWindowCompletion: Sendable {
     if let unowned = released.unowned {
       unowned.owner.endActivity(unowned.activity)
     }
+    return released.holdsAwaitingFrame
   }
 
   /// Ends the window and releases every request it still holds, in the
@@ -309,6 +340,11 @@ package final class ThrottleStateMap<Action: Sendable, Output: Sendable> {
   package struct PendingTrailing: Sendable {
     package let effect: ReducerEffect<Action, Output>
     package let context: EffectExecutionContext?
+    /// Whether the window's timer awaits the work it fires for the request:
+    /// the request is awaited, or the window took it while retaining a
+    /// request that required it. The request a window fires requires it also
+    /// while the window still holds the interpreter frame of an awaited
+    /// request, whichever requests carry that frame's wait (``fire(for:)``).
     package let requiresAwaitedCompletion: Bool
     /// The request's ownership metadata. A window whose owner an ID
     /// cancellation removes passes back to the newest remaining request
@@ -428,12 +464,24 @@ package final class ThrottleStateMap<Action: Sendable, Output: Sendable> {
   /// and the fired request's dispatch owns the timer's task from now on
   /// (``ThrottleWindowCompletion/didFire(_:walkedBy:owner:)``). The caller
   /// ends the window's state (``finishState(for:generation:)``).
+  ///
+  /// The fired request requires awaited completion also while the window
+  /// still holds an interpreter frame that awaits it, whichever requests
+  /// carry that frame's wait: the frame waits until the work the window
+  /// fires has returned.
   package func fire(for id: AnyEffectID) -> PendingTrailing? {
     let fired = pendingToFire(for: id)
-    trailingCompletionByID[id]?.didFire(
-      fired?.scope?.requestID, walkedBy: trailingTaskByID[id],
-      owner: fired?.context?.flowTaskTracker)
-    return fired
+    let holdsAwaitingFrame =
+      trailingCompletionByID[id]?.didFire(
+        fired?.scope?.requestID, walkedBy: trailingTaskByID[id],
+        owner: fired?.context?.flowTaskTracker) ?? false
+    guard let fired, holdsAwaitingFrame, !fired.requiresAwaitedCompletion else { return fired }
+    return PendingTrailing(
+      effect: fired.effect,
+      context: fired.context,
+      requiresAwaitedCompletion: true,
+      scope: fired.scope
+    )
   }
 
   package func setTrailingTask(
@@ -453,15 +501,19 @@ package final class ThrottleStateMap<Action: Sendable, Output: Sendable> {
   /// waits for the window until it ends, or until a cancellation removes
   /// the request from it (``ThrottleWindowCompletion``).
   ///
+  /// - Parameter awaited: whether the request's interpreter frame awaits the
+  ///   window: the window then owes it the work it fires (``fire(for:)``).
   /// - Returns: the window that now holds the request, for an awaited request
   ///   to wait on.
   @discardableResult
   package func holdWindow(
     for id: AnyEffectID,
-    request: DelayedEffectScope
+    request: DelayedEffectScope,
+    awaited: Bool
   ) -> ThrottleWindowCompletion? {
     guard let window = trailingCompletionByID[id] else { return nil }
-    window.hold(request.requestID, for: request.cancellationContext?.flowTaskTracker)
+    window.hold(
+      request.requestID, for: request.cancellationContext?.flowTaskTracker, awaited: awaited)
     return window
   }
 
