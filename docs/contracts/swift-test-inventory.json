@@ -15,30 +15,41 @@
     "InnoFlowTests"
   ],
   "sourceFiles": {
-    "Package.swift": "f3fb44347b04876e2ea6c3d48d7172d7ba98ba5466c83ba56a6572798f407f37",
+    "Package.swift": "4c4350c940a793d4a1f53f955c8a202b41bbdb7b888201bdad5a27ca56efe773",
     "Tests/InnoFlowAuthoringTestSupport/AuthoringFixtures.swift": "cfacb5307d306845a4c326fdb3f23fff9df5113555bad9d7b293db9f5844da14",
     "Tests/InnoFlowCoreTestSupport/AsyncAndEffectSupport.swift": "aa8d85837cc75610b2a488b68ed97709488ef81c9116b8066ac03e28d3fdc05e",
     "Tests/InnoFlowCoreTestSupport/CoreFixtures.swift": "5b13286ed778b0e2bc8f9fca70b699b21b1276edabb96ac523a862e893953136",
     "Tests/InnoFlowCoreTestSupport/EffectInstrumentationWitness.swift": "0914d12a12e556e819224395e3c454174ab808d5ce316812549797eefac3f951",
     "Tests/InnoFlowCoreTests/ActionPathIdentityTests.swift": "466519a11ff2e2560ff87a1b5c2c16468c1efcea21a17ea26521abe9e9257dee",
     "Tests/InnoFlowCoreTests/CollectionProjectionRefreshTests.swift": "3b51f98611427b83274939d50109aed05fd16d2f5b72a596fb5f82196ef725cd",
+    "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift": "eaccb74e515f122de78c53b2789c54353b3c4c6c75c59357240070144eed22ec",
     "Tests/InnoFlowCoreTests/CompletionRelayConsistencyTests.swift": "33f09c88171a71b7251f49950e00c3633546520f232f8993ea5e1bb4b6aa50ab",
+    "Tests/InnoFlowCoreTests/DeepEffectTraversalTests.swift": "d24e5ef5317adb4782eb568db952d4d5918ce306ef60361dfd0d0e1f990f4c3d",
+    "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift": "d2b876a827a7590cb327094a83ee0f7acd818c22f8beb25c5c44834883905ba1",
     "Tests/InnoFlowCoreTests/DiagnosticsRingConsistencyTests.swift": "0605f6ac5c7e57e96a7d2d74b9887851cd2f0d2652a75a63976b5a4d6e7c548e",
+    "Tests/InnoFlowCoreTests/EffectCancellationIndexTests.swift": "34a4d94a8fdb322ac1c1b1ce1d1fc122830b11f612092a8c2877c6eb5913b3ca",
+    "Tests/InnoFlowCoreTests/EffectCancellationScalingTests.swift": "592420730a84e1489df18b00a48ef8617610269a43015b65e20f72f88267a09a",
     "Tests/InnoFlowCoreTests/EffectCancellationScopeTests.swift": "d3f90d0130b9c88ac55280293353bb4220e0719934501e91948dd06647ae80c5",
+    "Tests/InnoFlowCoreTests/EffectFoldScalingTests.swift": "b91e8332d844721a16ab520cad587336168a2a78139b0f55e97fa1b9822ed9d3",
+    "Tests/InnoFlowCoreTests/EffectTraversalEquivalenceTests.swift": "b22e8e71aa393289a23fd1e2ea553161b731a7f2b19aeddbf25e48e49d378cfd",
     "Tests/InnoFlowCoreTests/FlowScopeTests.swift": "4701a6d1824a500e0c13438602e024166e2ae582fbaad8e2d795539908f54a51",
+    "Tests/InnoFlowCoreTests/FlowTaskFinishCancellationTests.swift": "017e193b14cae66afbdd6bd2ef3a86abbb380a2ada38a96a7e7e4eeeecd1bdb0",
     "Tests/InnoFlowCoreTests/FlowTaskUnstartedActivityTests.swift": "718c552c6e4d7c1edbccd4172608a2b14596afb5ddf8e581174c75c1a849f501",
     "Tests/InnoFlowCoreTests/IdentifiedArrayTests.swift": "9bfedf2ad4ad9db076fe40e04b6142789d6af50338cab21a2e02c604e963f57c",
     "Tests/InnoFlowCoreTests/ObservationConsistencyTests.swift": "6c37ae6ce17502e061942b1109d66a214063c8b7330b1d9b405f1bfa6e8d2a9b",
     "Tests/InnoFlowCoreTests/PerformanceSemanticsConsistencyTests.swift": "aff5ff49ea8001e3eaaa573ffc1922089992c7bcf018a93987be01090021efb6",
     "Tests/InnoFlowCoreTests/PhaseMapDiagnosticsAdaptersTests.swift": "01f4e6798002315c41df222ae7b1e8892b1b135576866118a563d5b11e5b9c7d",
     "Tests/InnoFlowCoreTests/PhaseMapPerfTests.swift": "4a1c83ac301ed4c55e8748c3be8eb4fedc6531c72a4d99cf9e1c325abf3e223d",
+    "Tests/InnoFlowCoreTests/PhaseMapValidationReportOrderTests.swift": "97cc71e1898b1c84454d4b252709f28c61b74a407725433d5c4ee5a3a5b11d2a",
     "Tests/InnoFlowCoreTests/PhaseValidationReducerDiagnosticsTests.swift": "6f81c43cd73c73a6b51bb1b3f7489d41d5b51c78e8b66b2ff106a1014fd7c339",
     "Tests/InnoFlowCoreTests/ProjectionLifetimeConsistencyTests.swift": "814b877a60d3734ebcd12e6beec5378cf648509e831bc4d92fb39f842abad504",
     "Tests/InnoFlowCoreTests/ProjectionObserverRegistryPerfTests.swift": "5d5b8d4d67266c0e06bd76eb86522ededa022e361a2887441bc36242a9b69faa",
     "Tests/InnoFlowCoreTests/ProjectionRegistrationBoundaryTests.swift": "af0de33dc011a489094e0ea59bfbb642fda8d0501a66840deb74d03e75841b73",
+    "Tests/InnoFlowCoreTests/ProjectionRegistrationScalingTests.swift": "99066e6f7ae500c3fb1a1b7163d6035481d0b077b65980e3ab93d4a4bd4f970c",
     "Tests/InnoFlowCoreTests/ProjectionReleaseEvaluationTests.swift": "b604ee48f3f0f776910b94fa809fc3235cbfee904608fb54f6e2ac9a58e94b2d",
     "Tests/InnoFlowCoreTests/ProjectionReleaseScalingTests.swift": "73da7cad57f25b4aa549f5ecfe6a74819091023854074e29e2f5d89b0b414989",
     "Tests/InnoFlowCoreTests/ProjectionRetentionTests.swift": "8be09c09c0a3d232607c1503a481759fad52533f8830ee09803bd9d25638d47b",
+    "Tests/InnoFlowCoreTests/ProjectionStateReadLivenessTests.swift": "5c799eb76ed32995975c592099d58939839247a61f33c0522581b5866bdf21e3",
     "Tests/InnoFlowCoreTests/ReducerCancellationAcceptanceTests.swift": "5242a0b1f807d1b1f55db03298d7ea155979979e8977b6a15fbe87e041d22b21",
     "Tests/InnoFlowCoreTests/ReducerCompositionPerfTests.swift": "24efa0ec44f6b760bd382fe71d4df54107d2294271431107f85e2ea25d2e1abb",
     "Tests/InnoFlowCoreTests/RunLaneSnapshotConsistencyTests.swift": "e66c242be821db94376435d588b1ed891be1d3b0693d70b8e4fa3bf165cc708b",
@@ -50,22 +61,28 @@
     "Tests/InnoFlowCoreTests/StoreRootTurnCancellationTests.swift": "b3809b4870633b471549e2895a7e9a8df832738e4e2d6f81195d06cbc22c0113",
     "Tests/InnoFlowCoreTests/ThrottleTrailingFallbackTests.swift": "655bce1c97e48cedc91a9a9e76a1682f5f756091756b77c667841ded90be61e8",
     "Tests/InnoFlowCoreTests/ThrottleWindowEndTests.swift": "35df954c446d23b38500059c9b7e2493f5ad4649c82e1b7a7bd5402e6959a456",
+    "Tests/InnoFlowCoreTests/ThrottleWindowIndexTests.swift": "449c698e4be891cdd53d9d4dc3aeedf29df16338f930ab81ce9ef0109afc0773",
     "Tests/InnoFlowCoreTests/ViewDispatchLifetimeConsistencyTests.swift": "b394bd9f9742e86e56d861aea705bdc29410713cdcb589e48cde5b095c9366eb",
     "Tests/InnoFlowInspectorTests/InspectorGraphConsistencyTests.swift": "d148769d0ff1f9f00fb48fe7881f0e1b9f9ec942d5270eab52ba5bb2188dd19d",
     "Tests/InnoFlowMacrosTests/ActionPathShapeMacroTests.swift": "6bcae763052694347a658f2436de1a7e882f92bed02df035fa10144b88650c21",
-    "Tests/InnoFlowMacrosTests/CasePathDeclarationSiteParityTests.swift": "8c21a7a21aeb67e6f4bc420b10b1638e2688c566a369b1e2368f0b4b887d2570",
+    "Tests/InnoFlowMacrosTests/CasePathDeclarationSiteParityTests.swift": "bec19bd2bfac5439100f571700a6a15cb603cda35017c181bb7a7661df56d1d5",
     "Tests/InnoFlowMacrosTests/ConditionTriviaMacroTests.swift": "3065e9fde67f840cd2fc774f34e98a9606e330dd44517c208315e6bc86ad3391",
     "Tests/InnoFlowMacrosTests/ConditionalMacroConsistencyTests.swift": "919fa1183ea9b3b624e777fd285f33b41fd81167d17dda347207c167d3bc722c",
     "Tests/InnoFlowMacrosTests/ExplicitReduceMigrationMacroTests.swift": "7e3b67b076784587e2f978398adb5c8df2100d2e8b1532de23800b7ba0e2ffd3",
+    "Tests/InnoFlowMacrosTests/FixItSourceFidelityMacroTests.swift": "cedba16e54a1450c706e830a8fb09037b5861524610e5b66936e00ced7a87803",
     "Tests/InnoFlowMacrosTests/IdentifierConsistencyMacroTests.swift": "38e8482f83d1df8be8a6d25fbd0869e5819d1fe9cb793eedbc39b8d9f7f18dd7",
     "Tests/InnoFlowMacrosTests/InnoFlowBindableFieldDiagnosticsTests.swift": "271950f401c2e4e247feae5187ee1c7af693d9a9bab16307103ac22b63be8e3a",
     "Tests/InnoFlowMacrosTests/InnoFlowBindablePropertyDirectUseDiagnosticsTests.swift": "34f0733e1715b1aab5c289d83f882fcb16c1119771711c53f6b0d0d64791777f",
-    "Tests/InnoFlowMacrosTests/InnoFlowMacrosTests.swift": "3b8ab8bc33349a6d3c8066386e4e3ddb708d90873e33a76ff6d7f80862918fd1",
+    "Tests/InnoFlowMacrosTests/InnoFlowMacrosTests.swift": "da2b53f9a36c7ff42bd77db97463e4c2f72d335c1d4b3aad59c318fb5bf180be",
     "Tests/InnoFlowMacrosTests/InnoFlowSharedContextDiagnosticsTests.swift": "a2eb7071f6d7c431e8897b320eaeecade505417f9b240f879552267c0a04c394",
-    "Tests/InnoFlowMacrosTests/LogicalNameMacroTests.swift": "90d448dcb19a6b6521b00e621fa8978b4019f7102dd72864086659aeec1bffc0",
+    "Tests/InnoFlowMacrosTests/LogicalNameMacroTests.swift": "492bc26f950831d58c0545522016994036327553fb99f18d876534fd4811ea42",
     "Tests/InnoFlowMacrosTests/MacroExpansionTesting.swift": "ccb8197ae7541b4f64449825f0697584022123325409de7d89a935fc8306aa47",
+    "Tests/InnoFlowMacrosTests/OptionalPayloadShapeMacroTests.swift": "21d85f47e775ab291caa0cbba7786a254140b7d8d9edc6c8420e3b2ff13deb3e",
     "Tests/InnoFlowMacrosTests/OutputGenericMigrationMacroTests.swift": "d20f6256ed2c798426b6db85bd85aa450b667c4aa5694a42e60781b0a46b5735",
-    "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift": "50fbabcb0b87c106132b9cdec2a0b0271ee9691e50806bc575b4c285c54372da",
+    "Tests/InnoFlowMacrosTests/OutputKeywordLabelMacroTests.swift": "48b2a49c07a764072f12d03f387ad6478c0e208d2adf7ed1758b2a9786af367f",
+    "Tests/InnoFlowMacrosTests/PhaseTotalityCalleeSpellingMacroTests.swift": "579b3d94706857917d65d0b12370ac928dc14123d8609c4d481b523247d497cb",
+    "Tests/InnoFlowMacrosTests/ReduceHelperMacroTests.swift": "f76853da1651d359bc83ba1ee04b0724bbf8f4c18398de3fbbdb0292ac1ba7e9",
+    "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift": "f5b4ecc76ab6d71334180a6c293a7273c1fc3b50bf14f7f822ae6cd92c19cbaa",
     "Tests/InnoFlowMacrosTests/StrictPhaseTotalityMacroTests.swift": "bcff11bda89ff43af4a4c75ffb9054fafe3e2b152b23d5bf2997777977614713",
     "Tests/InnoFlowSwiftUIIntegrationTests/EffectTaskTests.swift": "cc8c1de7c9bd46ff6718fa8daee9aa32de6004d00e226dedb6a3c8fc8c252bd2",
     "Tests/InnoFlowSwiftUIIntegrationTests/ScopedStoreIdentityTests.swift": "d6baf3d689d22915fe37080b31020c7a3d8d3dfc69b457d84f17f69889198c20",
@@ -74,6 +91,7 @@
     "Tests/InnoFlowSwiftUIIntegrationTests/StoreSwiftUIPreviewTests.swift": "0f2f2e756e71c296ceb08b02aa541a6a8605a0f6f224805476a979f1e626d3ee",
     "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift": "668584c2247b44edf123cefa1c62274731ccc923b2577a320c58022588b43262",
     "Tests/InnoFlowSwiftUITestSupport/SwiftUIFixtures.swift": "522184701af6e22c482716ba8bfc90c841496952902af7781227b353cb8494bb",
+    "Tests/InnoFlowSwiftUITests/CollectionRowRemovalTests.swift": "ef8afcba8b72a78e137ce61a154603ece80c5e896b78595e17fb10787e69b41e",
     "Tests/InnoFlowSwiftUITests/StorePresentationTests.swift": "b3a2a50cc9066f01862f015a9fd830fa9fb848ea327e611990124764a5404eb0",
     "Tests/InnoFlowSwiftUITests/StoreSwiftUIBindingTests.swift": "bf2638238ecbcd23717fa55dcc5e7a9f5848576820994dd6107d4f845418a06a",
     "Tests/InnoFlowTestingTestSupport/TimingScenarioSupport.swift": "9e629462abe2cdb039970faf85f4e2d75aaccbba750f5783f1821f5805f88c84",
@@ -81,6 +99,7 @@
     "Tests/InnoFlowTestingTests/CollectionLifetimeConsistencyTests.swift": "b7d723ad575aed41a8c53fb88dd1a8db08a699b27dc496cf84f38925982b52e0",
     "Tests/InnoFlowTestingTests/CollectionMultiScopeReconciliationTests.swift": "d9b63a1f2eebf881b8f425e386b5a83c5e238b2c3da22307d10a7e31cb9382f4",
     "Tests/InnoFlowTestingTests/CollectionReconciliationBoundaryTests.swift": "8ec4a8f939effc4381a4c26c80676028846eb759bd62d0d3da7d62b541451c5b",
+    "Tests/InnoFlowTestingTests/DeepEffectTraversalTestStoreTests.swift": "5eab4313528e9d82c89ba7a31acceca7002b488329fcdbd7ef3152bdbf5d091a",
     "Tests/InnoFlowTestingTests/DispatchDiagnosticsTests.swift": "b30a71d786ac7f378ad7ce44ced799a73c272146b14e43b6b84383a6a93653e4",
     "Tests/InnoFlowTestingTests/DispatchIdentityConsistencyTests.swift": "ff533b58a3ad604db8fbe339737e82127f57d44c495626140d5634d62c3cd145",
     "Tests/InnoFlowTestingTests/EffectIsolationConsistencyTests.swift": "cc18e57a223d1de5081d7ae172d744229755874fe086674b19e59839f679cbc7",
@@ -127,15 +146,18 @@
     "Tests/InnoFlowTests/CollectionScopeCacheTests.swift": "e0f0ea66edde0a710f4705a63633a46bb1fefc9be3cd4ed1299a2c88f60a33a3",
     "Tests/InnoFlowTests/CompileContractTests.swift": "7236f09031cb641a655b2c69be4e8943c1e4a1b6e20cdfc198d0a60c4e789c0e",
     "Tests/InnoFlowTests/CompiledHarnessCacheTests.swift": "ac6e8f0f3a74e896b9691206bd43cf1dc3f82ad7653150df8506caff969d01b6",
+    "Tests/InnoFlowTests/DiagnosticAdapterPrivacyTests.swift": "10d80477f4ea71b72f25a303746e28026a58b25800e435e1ec40cfad01c5a744",
     "Tests/InnoFlowTests/EffectTimingBaselineGate.swift": "a1c6976cb43fcf70a8786e81d03831439afd69ababb44e5ccd353bd66c1beedb",
     "Tests/InnoFlowTests/EffectTimingBaselineSupportTests.swift": "a4a1fedc52d8ee92a71a33e287918f711262856444b203b46bea7de67b42ef37",
     "Tests/InnoFlowTests/EffectTimingComparisonScriptTests.swift": "7cc1a26af40f04dbeefa44c41b755727a07a6acb7032619ba6c15afc5f185b3b",
     "Tests/InnoFlowTests/EffectTimingRecorderTests.swift": "5ee63b191b12e2c33ff083ca9573de25e5be6b97a9e8fa422b34b6c707ea377b",
     "Tests/InnoFlowTests/EffectTimingTrendScriptTests.swift": "8f13449f06bbf7627cc472c6b38fd91f209e3273ac916baeee8d03e223a01a3f",
     "Tests/InnoFlowTests/ForEachIdentifiedReducerTests.swift": "a0c66001e80a6d555030f067b1c307d09b839faa13671c7e358e48b0291ecf00",
+    "Tests/InnoFlowTests/MacroAcceptedShapeTests.swift": "7b497e22b27b8329b1a11523cf54f283de2d68f82c29de015f21dfdedc5f5ea9",
     "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift": "c96509ec1cad98fdd9d7f250f0150b50b2741686add4e5195f393a0036c23971",
     "Tests/InnoFlowTests/MacroIdentifierConsistencyTests.swift": "e6bc3f5ec0a0edad95d95cb0f01005c13982593a19fbc0e2863539e53ac7f85a",
     "Tests/InnoFlowTests/MacroMigrationConsistencyTests.swift": "ed0fa430b7516c5461943bae5245201fdd8923c0316b3bf303998ca847d3d339",
+    "Tests/InnoFlowTests/OnChangePhaseMapPlacementTests.swift": "8a0b467e9df38bc19c6c37793b31f75afbefa7239801a7b19edb98cf4e657e2a",
     "Tests/InnoFlowTests/OutputCasePathTests.swift": "dafb8c5ed4fd694d20cf712f9663f1ec13761d9338d0b4c107e7b107b9b44cf6",
     "Tests/InnoFlowTests/OutputPromotionTests.swift": "9bdf4b38af8ac92af28ae34b421237d6f699af54154462bf72ddf3872ac27c62",
     "Tests/InnoFlowTests/PhaseMapConstructionTests.swift": "962606066a524c950bee80775ce1b07e97e441575bfd34aa9cc168d5544d86d0",
@@ -375,6 +397,42 @@
       "target": "InnoFlowCoreTests"
     },
     {
+      "attribute": "@Test(\"Control: a body that scoped an empty collection is invalidated when an element is added\")",
+      "conditionalContexts": [],
+      "displayName": "Control: a body that scoped an empty collection is invalidated when an element is added",
+      "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
+      "identifier": "CollectionScopeObservationTests/emptyCollectionScopeIsInvalidatedByTheFirstElement()",
+      "line": 129,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\n    \"A change outside the collection or of an element's value does not invalidate the scoping body\")",
+      "conditionalContexts": [],
+      "displayName": "A change outside the collection or of an element's value does not invalidate the scoping body",
+      "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
+      "identifier": "CollectionScopeObservationTests/nonStructuralChangesDoNotInvalidate()",
+      "line": 92,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\n    \"Repeating the scope without a structural change returns the same rows without reading the collection\"\n  )",
+      "conditionalContexts": [],
+      "displayName": "Repeating the scope without a structural change returns the same rows without reading the collection",
+      "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
+      "identifier": "CollectionScopeObservationTests/repeatedScopeWithoutStructuralChangeIsFree()",
+      "line": 142,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"A structural change invalidates the scoping body\", arguments: StructuralChange.allCases)",
+      "conditionalContexts": [],
+      "displayName": "A structural change invalidates the scoping body",
+      "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
+      "identifier": "CollectionScopeObservationTests/structuralChangeInvalidates(change:)",
+      "line": 108,
+      "target": "InnoFlowCoreTests"
+    },
+    {
       "attribute": "@Test(\"cancellation removes only one observer without retaining a suspended task\")",
       "conditionalContexts": [],
       "displayName": "cancellation removes only one observer without retaining a suspended task",
@@ -408,6 +466,69 @@
       "file": "Tests/InnoFlowCoreTests/CompletionRelayConsistencyTests.swift",
       "identifier": "CompletionRelayConsistencyTests/retainedUntilCompletion()",
       "line": 7,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\n    \"A store accepts the cancellation in a deep fold and reduces every action\",\n    arguments: [DeepEffectFold.leftMerge, .rightConcatenate]\n  )",
+      "conditionalContexts": [],
+      "displayName": "A store accepts the cancellation in a deep fold and reduces every action",
+      "file": "Tests/InnoFlowCoreTests/DeepEffectTraversalTests.swift",
+      "identifier": "DeepEffectTraversalTests/storeAcceptsCancellationInDeepFold(fold:)",
+      "line": 92,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\n    \"A store prepares the child lifetime of a deep fold and reduces every action\",\n    arguments: [DeepEffectFold.leftMerge, .rightConcatenate]\n  )",
+      "conditionalContexts": [],
+      "displayName": "A store prepares the child lifetime of a deep fold and reduces every action",
+      "file": "Tests/InnoFlowCoreTests/DeepEffectTraversalTests.swift",
+      "identifier": "DeepEffectTraversalTests/storePreparesChildLifetimeOfDeepFold(fold:)",
+      "line": 104,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"A deep tree collects the cancellation identifiers of every level\")",
+      "conditionalContexts": [],
+      "displayName": "A deep tree collects the cancellation identifiers of every level",
+      "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
+      "identifier": "DeepEffectTreeTests/deepTreeCollectsEveryIdentifier()",
+      "line": 253,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"A deep fold lifted through Scope reduces every action\", arguments: DeepEffectFold.allCases)",
+      "conditionalContexts": [],
+      "displayName": "A deep fold lifted through Scope reduces every action",
+      "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
+      "identifier": "DeepEffectTreeTests/liftedDeepFoldReducesEveryAction(_:)",
+      "line": 218,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\n    \"Releasing a deep fold takes no native stack per level\",\n    arguments: [DeepEffectFold.leftMerge, .rightConcatenate]\n  )",
+      "conditionalContexts": [],
+      "displayName": "Releasing a deep fold takes no native stack per level",
+      "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
+      "identifier": "DeepEffectTreeTests/releasingDeepFold(_:)",
+      "line": 266,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Releasing a deep tree keeps the deep subtrees another tree still holds\")",
+      "conditionalContexts": [],
+      "displayName": "Releasing a deep tree keeps the deep subtrees another tree still holds",
+      "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
+      "identifier": "DeepEffectTreeTests/releasingKeepsSharedSubtrees()",
+      "line": 277,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"map and mapOutput rebuild a tree node for node\", arguments: [8, liftedDepth])",
+      "conditionalContexts": [],
+      "displayName": "map and mapOutput rebuild a tree node for node",
+      "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
+      "identifier": "DeepEffectTreeTests/transformsRebuildTheSameTree(depth:)",
+      "line": 233,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -471,6 +592,87 @@
       "file": "Tests/InnoFlowCoreTests/DiagnosticsRingConsistencyTests.swift",
       "identifier": "DiagnosticsRingConsistencyTests/singleActiveDispatchPreservesEveryValueAndLimit()",
       "line": 70,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Scopes released on other threads leave no index entry behind\")",
+      "conditionalContexts": [],
+      "displayName": "Scopes released on other threads leave no index entry behind",
+      "file": "Tests/InnoFlowCoreTests/EffectCancellationIndexTests.swift",
+      "identifier": "EffectCancellationIndexTests/concurrentReleaseLeavesNoIndexEntry()",
+      "line": 70,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"A debounce state leaves the index when it finishes\")",
+      "conditionalContexts": [],
+      "displayName": "A debounce state leaves the index when it finishes",
+      "file": "Tests/InnoFlowCoreTests/EffectCancellationIndexTests.swift",
+      "identifier": "EffectCancellationIndexTests/finishedDebounceStateLeavesTheIndex()",
+      "line": 120,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"An ID cancellation reaches every scope that declares the ID, up to its sequence\")",
+      "conditionalContexts": [],
+      "displayName": "An ID cancellation reaches every scope that declares the ID, up to its sequence",
+      "file": "Tests/InnoFlowCoreTests/EffectCancellationIndexTests.swift",
+      "identifier": "EffectCancellationIndexTests/idCancellationReachesEveryDeclaringScope()",
+      "line": 21,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"A replaced debounce state is cleared only through the IDs of its replacement\")",
+      "conditionalContexts": [],
+      "displayName": "A replaced debounce state is cleared only through the IDs of its replacement",
+      "file": "Tests/InnoFlowCoreTests/EffectCancellationIndexTests.swift",
+      "identifier": "EffectCancellationIndexTests/replacedDebounceStateFollowsItsReplacementIDs()",
+      "line": 99,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"A scope stays indexed under an ID while its token lives, and leaves every ID after\")",
+      "conditionalContexts": [],
+      "displayName": "A scope stays indexed under an ID while its token lives, and leaves every ID after",
+      "file": "Tests/InnoFlowCoreTests/EffectCancellationIndexTests.swift",
+      "identifier": "EffectCancellationIndexTests/scopeLeavesTheIndexOnceItCarriesNoID()",
+      "line": 41,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Restarting throttled work costs time independent of the windows open under other IDs\")",
+      "conditionalContexts": [],
+      "displayName": "Restarting throttled work costs time independent of the windows open under other IDs",
+      "file": "Tests/InnoFlowCoreTests/EffectCancellationScalingTests.swift",
+      "identifier": "EffectCancellationScalingTests/cancellationIgnoresThrottleWindowsOfOtherIDs()",
+      "line": 327,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"A debounce request costs time independent of the debounces pending under other IDs\")",
+      "conditionalContexts": [],
+      "displayName": "A debounce request costs time independent of the debounces pending under other IDs",
+      "file": "Tests/InnoFlowCoreTests/EffectCancellationScalingTests.swift",
+      "identifier": "EffectCancellationScalingTests/debounceRequestIgnoresDebouncesOfOtherIDs()",
+      "line": 319,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Registering an effect with its dispatch costs time independent of its live effects\")",
+      "conditionalContexts": [],
+      "displayName": "Registering an effect with its dispatch costs time independent of its live effects",
+      "file": "Tests/InnoFlowCoreTests/EffectCancellationScalingTests.swift",
+      "identifier": "EffectCancellationScalingTests/registeringAnEffectIgnoresTheDispatchsLiveEffects()",
+      "line": 335,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Restarting work under one ID costs time independent of the work alive under other IDs\")",
+      "conditionalContexts": [],
+      "displayName": "Restarting work under one ID costs time independent of the work alive under other IDs",
+      "file": "Tests/InnoFlowCoreTests/EffectCancellationScalingTests.swift",
+      "identifier": "EffectCancellationScalingTests/restartingWorkUnderOneIDIgnoresOtherIDs()",
+      "line": 311,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -543,6 +745,42 @@
       "file": "Tests/InnoFlowCoreTests/EffectCancellationScopeTests.swift",
       "identifier": "EffectCancellationScopeTests/unrelatedDynamicCancellationsStayBounded()",
       "line": 93,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Folding in effects with distinct cancellation IDs costs time linear in their number\")",
+      "conditionalContexts": [],
+      "displayName": "Folding in effects with distinct cancellation IDs costs time linear in their number",
+      "file": "Tests/InnoFlowCoreTests/EffectFoldScalingTests.swift",
+      "identifier": "EffectFoldScalingTests/foldingIdentifiedEffectsIsLinear()",
+      "line": 131,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Both walks of optional-child preparation bind the same owners and build the same tree\")",
+      "conditionalContexts": [],
+      "displayName": "Both walks of optional-child preparation bind the same owners and build the same tree",
+      "file": "Tests/InnoFlowCoreTests/EffectTraversalEquivalenceTests.swift",
+      "identifier": "EffectTraversalEquivalenceTests/preparationWalksAgree()",
+      "line": 356,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Both walks of the reduction-turn pass make the same calls, shallow and deep\")",
+      "conditionalContexts": [],
+      "displayName": "Both walks of the reduction-turn pass make the same calls, shallow and deep",
+      "file": "Tests/InnoFlowCoreTests/EffectTraversalEquivalenceTests.swift",
+      "identifier": "EffectTraversalEquivalenceTests/reductionTurnWalksAgree()",
+      "line": 304,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"The reduction-turn pass walks a fold deeper than native recursion can go\")",
+      "conditionalContexts": [],
+      "displayName": "The reduction-turn pass walks a fold deeper than native recursion can go",
+      "file": "Tests/InnoFlowCoreTests/EffectTraversalEquivalenceTests.swift",
+      "identifier": "EffectTraversalEquivalenceTests/reductionTurnWalksFoldDeeperThanTheStack()",
+      "line": 341,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -669,6 +907,33 @@
       "file": "Tests/InnoFlowCoreTests/FlowScopeTests.swift",
       "identifier": "FlowScopeTests/throwingExitCancelsUnfinishedWork()",
       "line": 27,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"A cancelled caller of FlowTask.finish() keeps the state change and drops the effect\")",
+      "conditionalContexts": [],
+      "displayName": "A cancelled caller of FlowTask.finish() keeps the state change and drops the effect",
+      "file": "Tests/InnoFlowCoreTests/FlowTaskFinishCancellationTests.swift",
+      "identifier": "FlowTaskFinishCancellationTests/cancelledFinishCallerDropsTheEffect()",
+      "line": 98,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"A cancelled caller of OutputFlowTask.finish() keeps the state change and drops the effect\")",
+      "conditionalContexts": [],
+      "displayName": "A cancelled caller of OutputFlowTask.finish() keeps the state change and drops the effect",
+      "file": "Tests/InnoFlowCoreTests/FlowTaskFinishCancellationTests.swift",
+      "identifier": "FlowTaskFinishCancellationTests/cancelledOutputFinishCallerDropsTheEffect()",
+      "line": 115,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Cancelling the task awaiting OutputFlowTask.finish() cancels the dispatch\")",
+      "conditionalContexts": [],
+      "displayName": "Cancelling the task awaiting OutputFlowTask.finish() cancels the dispatch",
+      "file": "Tests/InnoFlowCoreTests/FlowTaskFinishCancellationTests.swift",
+      "identifier": "FlowTaskFinishCancellationTests/cancellingTheOutputFinishCallerCancelsTheDispatch()",
+      "line": 83,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -1104,6 +1369,24 @@
       "target": "InnoFlowCoreTests"
     },
     {
+      "attribute": "@Test(\"the error text does not depend on the dictionary layout\")",
+      "conditionalContexts": [],
+      "displayName": "the error text does not depend on the dictionary layout",
+      "file": "Tests/InnoFlowCoreTests/PhaseMapValidationReportOrderTests.swift",
+      "identifier": "PhaseMapValidationReportOrderTests/errorTextIsReproducible()",
+      "line": 63,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"missing triggers follow the source phase description, then the given trigger order\")",
+      "conditionalContexts": [],
+      "displayName": "missing triggers follow the source phase description, then the given trigger order",
+      "file": "Tests/InnoFlowCoreTests/PhaseMapValidationReportOrderTests.swift",
+      "identifier": "PhaseMapValidationReportOrderTests/missingTriggersAreOrdered()",
+      "line": 49,
+      "target": "InnoFlowCoreTests"
+    },
+    {
       "attribute": "@Test(\".combined fans out to every diagnostics adapter\")",
       "conditionalContexts": [],
       "displayName": ".combined fans out to every diagnostics adapter",
@@ -1392,6 +1675,15 @@
       "target": "InnoFlowCoreTests"
     },
     {
+      "attribute": "@Test(\"Registering the rows of one collection costs time linear in their number\")",
+      "conditionalContexts": [],
+      "displayName": "Registering the rows of one collection costs time linear in their number",
+      "file": "Tests/InnoFlowCoreTests/ProjectionRegistrationScalingTests.swift",
+      "identifier": "ProjectionRegistrationScalingTests/registeringRowsIsLinear()",
+      "line": 149,
+      "target": "InnoFlowCoreTests"
+    },
+    {
       "attribute": "@Test(\"Removed rows that a caller still holds do not keep their collection's key path evaluated\")",
       "conditionalContexts": [],
       "displayName": "Removed rows that a caller still holds do not keep their collection's key path evaluated",
@@ -1614,6 +1906,42 @@
       "file": "Tests/InnoFlowCoreTests/ProjectionRetentionTests.swift",
       "identifier": "ProjectionRetentionTests/sharedSelectionObtainedWhileTheStoreReduces(kind:onRow:)",
       "line": 368,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\n    \"Removing a row's element does not notify a reader of the row's state\",\n    arguments: StateRead.allCases)",
+      "conditionalContexts": [],
+      "displayName": "Removing a row's element does not notify a reader of the row's state",
+      "file": "Tests/InnoFlowCoreTests/ProjectionStateReadLivenessTests.swift",
+      "identifier": "ProjectionStateReadLivenessTests/removalDoesNotNotifyARowStateReader(kind:)",
+      "line": 130,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\n    \"Control: removing a row's element notifies a liveness reader\", arguments: LivenessRead.allCases\n  )",
+      "conditionalContexts": [],
+      "displayName": "Control: removing a row's element notifies a liveness reader",
+      "file": "Tests/InnoFlowCoreTests/ProjectionStateReadLivenessTests.swift",
+      "identifier": "ProjectionStateReadLivenessTests/removalNotifiesARowLivenessReader(kind:)",
+      "line": 160,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Releasing the store does not notify a reader of a single scope's or a selection's state\")",
+      "conditionalContexts": [],
+      "displayName": "Releasing the store does not notify a reader of a single scope's or a selection's state",
+      "file": "Tests/InnoFlowCoreTests/ProjectionStateReadLivenessTests.swift",
+      "identifier": "ProjectionStateReadLivenessTests/storeReleaseDoesNotNotifyStateReaders()",
+      "line": 177,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\n    \"Control: a change of the row's value notifies the same reader\", arguments: StateRead.allCases)",
+      "conditionalContexts": [],
+      "displayName": "Control: a change of the row's value notifies the same reader",
+      "file": "Tests/InnoFlowCoreTests/ProjectionStateReadLivenessTests.swift",
+      "identifier": "ProjectionStateReadLivenessTests/valueChangeNotifiesARowStateReader(kind:)",
+      "line": 146,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2667,6 +2995,33 @@
       "target": "InnoFlowCoreTests"
     },
     {
+      "attribute": "@Test(\"A finished or cleared window leaves the index\")",
+      "conditionalContexts": [],
+      "displayName": "A finished or cleared window leaves the index",
+      "file": "Tests/InnoFlowCoreTests/ThrottleWindowIndexTests.swift",
+      "identifier": "ThrottleWindowIndexTests/finishedWindowLeavesTheIndex()",
+      "line": 81,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Any ID cancellation drops retained requests that can no longer proceed\")",
+      "conditionalContexts": [],
+      "displayName": "Any ID cancellation drops retained requests that can no longer proceed",
+      "file": "Tests/InnoFlowCoreTests/ThrottleWindowIndexTests.swift",
+      "identifier": "ThrottleWindowIndexTests/idCancellationPrunesRequestsThatCannotProceedInEveryWindow()",
+      "line": 61,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"A window follows the IDs of its owner and retained requests through a handover\")",
+      "conditionalContexts": [],
+      "displayName": "A window follows the IDs of its owner and retained requests through a handover",
+      "file": "Tests/InnoFlowCoreTests/ThrottleWindowIndexTests.swift",
+      "identifier": "ThrottleWindowIndexTests/windowFollowsTheIDsItCarries()",
+      "line": 32,
+      "target": "InnoFlowCoreTests"
+    },
+    {
       "attribute": "@Test",
       "conditionalContexts": [],
       "displayName": "disappearanceCancelsOnlyOwnedDispatch()",
@@ -3087,6 +3442,33 @@
       "file": "Tests/InnoFlowMacrosTests/ExplicitReduceMigrationMacroTests.swift",
       "identifier": "ExplicitReduceMigrationMacroTests/typedReducerEffectRepair()",
       "line": 81,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
+      "attribute": "@Test(\"the BindableField repair keeps the line break, indentation and doc comment\")",
+      "conditionalContexts": [],
+      "displayName": "the BindableField repair keeps the line break, indentation and doc comment",
+      "file": "Tests/InnoFlowMacrosTests/FixItSourceFidelityMacroTests.swift",
+      "identifier": "FixItSourceFidelityMacroTests/bindableFieldRepairKeepsLeadingTrivia()",
+      "line": 13,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
+      "attribute": "@Test(\"the explicit-reduce repair keeps the access level and doc comment\")",
+      "conditionalContexts": [],
+      "displayName": "the explicit-reduce repair keeps the access level and doc comment",
+      "file": "Tests/InnoFlowMacrosTests/FixItSourceFidelityMacroTests.swift",
+      "identifier": "FixItSourceFidelityMacroTests/explicitReduceRepairKeepsAccessLevel()",
+      "line": 87,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
+      "attribute": "@Test(\n    \"the explicit-reduce error offers no repair when the method carries more than its access\",\n    arguments: [\"@MainActor func\", \"nonisolated func\", \"@inlinable public func\"])",
+      "conditionalContexts": [],
+      "displayName": "the explicit-reduce error offers no repair when the method carries more than its access",
+      "file": "Tests/InnoFlowMacrosTests/FixItSourceFidelityMacroTests.swift",
+      "identifier": "FixItSourceFidelityMacroTests/explicitReduceWithAttributesOffersNoRepair(introducer:)",
+      "line": 164,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -3846,6 +4228,33 @@
       "target": "InnoFlowMacrosTests"
     },
     {
+      "attribute": "@Test(\n    \"an optional payload keeps its warning\",\n    arguments: [\"Int?\", \"Int!\", \"Optional<Int>\", \"Swift.Optional<Int>\", \"[Int]?\", \"(() -> Void)?\"])",
+      "conditionalContexts": [],
+      "displayName": "an optional payload keeps its warning",
+      "file": "Tests/InnoFlowMacrosTests/OptionalPayloadShapeMacroTests.swift",
+      "identifier": "OptionalPayloadShapeMacroTests/optionalPayloadWarns(payload:)",
+      "line": 40,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
+      "attribute": "@Test(\n    \"a payload that only returns or contains an optional is not optional\",\n    arguments: [\n      \"@Sendable () -> Int?\",\n      \"@Sendable (Int) -> String?\",\n      \"[String: Box.Optional<Int>]\",\n      \"[String: Swift.Optional<Int>]\",\n      \"Box.Optional<Int>\",\n    ])",
+      "conditionalContexts": [],
+      "displayName": "a payload that only returns or contains an optional is not optional",
+      "file": "Tests/InnoFlowMacrosTests/OptionalPayloadShapeMacroTests.swift",
+      "identifier": "OptionalPayloadShapeMacroTests/payloadContainingAnOptionalDoesNotWarn(payload:)",
+      "line": 23,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
+      "attribute": "@Test(\n    \"an optional spelling 6.0.x did not warn for stays silent\",\n    arguments: [\"(Int?)\", \"`Optional`<Int>\", \"Optional /* wrapped */ <Int>\"])",
+      "conditionalContexts": [],
+      "displayName": "an optional spelling 6.0.x did not warn for stays silent",
+      "file": "Tests/InnoFlowMacrosTests/OptionalPayloadShapeMacroTests.swift",
+      "identifier": "OptionalPayloadShapeMacroTests/unwarnedSpellingStaysSilent(payload:)",
+      "line": 55,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
       "attribute": "@Test(\"a foreign state parameter is not silently rewritten\")",
       "conditionalContexts": [],
       "displayName": "a foreign state parameter is not silently rewritten",
@@ -3870,6 +4279,69 @@
       "file": "Tests/InnoFlowMacrosTests/OutputGenericMigrationMacroTests.swift",
       "identifier": "OutputGenericMigrationMacroTests/missingOutputFixIt(hasOutput:)",
       "line": 11,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
+      "attribute": "@Test(\"a keyword payload label is escaped in the value type and read by position\")",
+      "conditionalContexts": [],
+      "displayName": "a keyword payload label is escaped in the value type and read by position",
+      "file": "Tests/InnoFlowMacrosTests/OutputKeywordLabelMacroTests.swift",
+      "identifier": "OutputKeywordLabelMacroTests/keywordLabelsGenerateValidPaths()",
+      "line": 22,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
+      "attribute": "@Test(\"a payload-free case's value type is the empty tuple, whatever Void names\")",
+      "conditionalContexts": [],
+      "displayName": "a payload-free case's value type is the empty tuple, whatever Void names",
+      "file": "Tests/InnoFlowMacrosTests/OutputKeywordLabelMacroTests.swift",
+      "identifier": "OutputKeywordLabelMacroTests/payloadFreeValueTypeIsTheEmptyTuple()",
+      "line": 43,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
+      "attribute": "@Test(\n    \"a From rule references its source phase in every spelling\",\n    arguments: [\n      \"From<State, Action, State.Phase>(.loaded) { On(.load, to: .loading) }\",\n      \"From.init(.loaded) { On(.load, to: .loading) }\",\n      \"From<State, Action, State.Phase>.init(.loaded) { On(.load, to: .loading) }\",\n      \"InnoFlowCore.From(.loaded) { On(.load, to: .loading) }\",\n      \"InnoFlowCore.From<State, Action, State.Phase>(.loaded) { On(.load, to: .loading) }\",\n      \"InnoFlowCore.From.init(.loaded) { On(.load, to: .loading) }\",\n    ])",
+      "conditionalContexts": [],
+      "displayName": "a From rule references its source phase in every spelling",
+      "file": "Tests/InnoFlowMacrosTests/PhaseTotalityCalleeSpellingMacroTests.swift",
+      "identifier": "PhaseTotalityCalleeSpellingMacroTests/fromSpellingsReferenceTheirSourcePhase(rule:)",
+      "line": 22,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
+      "attribute": "@Test(\n    \"an On rule references its targets in every spelling\",\n    arguments: [\n      \"From(.loading) { On<State, Action, State.Phase>(.finish, to: .loaded) }\",\n      \"From(.loading) { On.init(.finish, to: .loaded) }\",\n      \"From(.loading) { InnoFlowCore.On(.finish, to: .loaded) }\",\n      \"From(.loading) { InnoFlowCore.On<State, Action, State.Phase>.init(.finish, to: .loaded) }\",\n      \"From(.loading) { On.init(.finish, targets: [.loaded]) { _ in .loaded } }\",\n    ])",
+      "conditionalContexts": [],
+      "displayName": "an On rule references its targets in every spelling",
+      "file": "Tests/InnoFlowMacrosTests/PhaseTotalityCalleeSpellingMacroTests.swift",
+      "identifier": "PhaseTotalityCalleeSpellingMacroTests/onSpellingsReferenceTheirTargets(rule:)",
+      "line": 41,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
+      "attribute": "@Test(\n    \"a phase no rule references is still reported next to the newly read spellings\",\n    arguments: [false, true])",
+      "conditionalContexts": [],
+      "displayName": "a phase no rule references is still reported next to the newly read spellings",
+      "file": "Tests/InnoFlowMacrosTests/PhaseTotalityCalleeSpellingMacroTests.swift",
+      "identifier": "PhaseTotalityCalleeSpellingMacroTests/unreferencedPhaseIsStillReported(strict:)",
+      "line": 59,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
+      "attribute": "@Test(\n    \"an instance reduce over the feature's State and Action is still rejected\",\n    arguments: [\n      \"func reduce(into state: inout State, action: Action) -> EffectTask<Action> { .none }\",\n      \"private func reduce(into state: inout State, action: Action) -> EffectTask<Action> { .none }\",\n      \"func reduce(into state: inout Self.State, action: Self.Action) -> EffectTask<Action> { .none }\",\n      \"func reduce(into state: inout Feature.State, action: Feature.Action) -> EffectTask<Action> { .none }\",\n      \"func reduce(into state: inout `State`, action: borrowing Action) -> EffectTask<Action> { .none }\",\n      \"mutating func reduce(into state: inout State, action: Action) -> EffectTask<Action> { .none }\",\n    ])",
+      "conditionalContexts": [],
+      "displayName": "an instance reduce over the feature's State and Action is still rejected",
+      "file": "Tests/InnoFlowMacrosTests/ReduceHelperMacroTests.swift",
+      "identifier": "ReduceHelperMacroTests/explicitReducerIsStillRejected(declaration:)",
+      "line": 43,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
+      "attribute": "@Test(\n    \"a helper named reduce(into:action:) leaves the feature valid\",\n    arguments: [\n      \"private static func reduce(into total: inout Int, action amount: Int) { total += amount }\",\n      \"static func reduce(into state: inout State, action: Action) -> EffectTask<Action> { .none }\",\n      \"private func reduce(into total: inout Int, action amount: Int) { total += amount }\",\n      \"func reduce(into state: inout Child.State, action: Child.Action) {}\",\n      \"func reduce(into state: State, action: Action) -> Int { 0 }\",\n      \"func reduce(into state: inout State, action: inout Action) {}\",\n    ])",
+      "conditionalContexts": [],
+      "displayName": "a helper named reduce(into:action:) leaves the feature valid",
+      "file": "Tests/InnoFlowMacrosTests/ReduceHelperMacroTests.swift",
+      "identifier": "ReduceHelperMacroTests/helperIsNotAnExplicitReducer(helper:)",
+      "line": 22,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -5997,6 +6469,35 @@
       "target": "InnoFlowSwiftUIIntegrationTests"
     },
     {
+      "attribute": "@Test(\n      \"A hosted row that shows its state survives the removal of its element\",\n      arguments: Container.allCases, RowContent.allCases\n    )",
+      "conditionalContexts": [
+        "#if canImport(AppKit)"
+      ],
+      "displayName": "A hosted row that shows its state survives the removal of its element",
+      "file": "Tests/InnoFlowSwiftUITests/CollectionRowRemovalTests.swift",
+      "identifier": "CollectionRowRemovalTests/hostedRowSurvivesRemoval(container:content:)",
+      "line": 128,
+      "target": "InnoFlowSwiftUITests"
+    },
+    {
+      "attribute": "@Test(\"A row binding's getter returns the last snapshot once the row's element is removed\")",
+      "conditionalContexts": [],
+      "displayName": "A row binding's getter returns the last snapshot once the row's element is removed",
+      "file": "Tests/InnoFlowSwiftUITests/CollectionRowRemovalTests.swift",
+      "identifier": "CollectionRowRemovalTests/rowBindingGetterReturnsTheLastSnapshotAfterRemoval()",
+      "line": 88,
+      "target": "InnoFlowSwiftUITests"
+    },
+    {
+      "attribute": "@Test(\"Control: a row binding's reader is notified when the bound value changes\")",
+      "conditionalContexts": [],
+      "displayName": "Control: a row binding's reader is notified when the bound value changes",
+      "file": "Tests/InnoFlowSwiftUITests/CollectionRowRemovalTests.swift",
+      "identifier": "CollectionRowRemovalTests/rowBindingReaderIsNotifiedByAValueChange()",
+      "line": 103,
+      "target": "InnoFlowSwiftUITests"
+    },
+    {
       "attribute": "@Test(\"animation preserves typed output effects\")",
       "conditionalContexts": [],
       "displayName": "animation preserves typed output effects",
@@ -6309,6 +6810,15 @@
       "file": "Tests/InnoFlowTestingTests/CollectionReconciliationBoundaryTests.swift",
       "identifier": "CollectionReconciliationBoundaryTests/sparseOwnersKeepDirectFirstLookup(testing:ids:)",
       "line": 119,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\n    \"A test store prepares and accepts the cancellation of a deep fold and reduces every action\",\n    arguments: DeepTestStoreFold.allCases\n  )",
+      "conditionalContexts": [],
+      "displayName": "A test store prepares and accepts the cancellation of a deep fold and reduces every action",
+      "file": "Tests/InnoFlowTestingTests/DeepEffectTraversalTestStoreTests.swift",
+      "identifier": "DeepEffectTraversalTestStoreTests/preparesAndAcceptsCancellationOfDeepFold(fold:)",
+      "line": 87,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11732,6 +12242,24 @@
       "target": "InnoFlowTests"
     },
     {
+      "attribute": "@Test(\"every value a logger or signpost adapter renders declares its privacy\")",
+      "conditionalContexts": [],
+      "displayName": "every value a logger or signpost adapter renders declares its privacy",
+      "file": "Tests/InnoFlowTests/DiagnosticAdapterPrivacyTests.swift",
+      "identifier": "DiagnosticAdapterPrivacyTests/everyRenderedValueDeclaresPrivacy()",
+      "line": 22,
+      "target": "InnoFlowTests"
+    },
+    {
+      "attribute": "@Test(\"a signpost publishes only opted-in payloads and the scalars 6.1.0 published\")",
+      "conditionalContexts": [],
+      "displayName": "a signpost publishes only opted-in payloads and the scalars 6.1.0 published",
+      "file": "Tests/InnoFlowTests/DiagnosticAdapterPrivacyTests.swift",
+      "identifier": "DiagnosticAdapterPrivacyTests/signpostsPublishOnlyOptedInPayloadsAndScalars()",
+      "line": 57,
+      "target": "InnoFlowTests"
+    },
+    {
       "attribute": "@Test(\"Effect timing capture completes and reports the committed baseline trend\")",
       "conditionalContexts": [],
       "displayName": "Effect timing capture completes and reports the committed baseline trend",
@@ -11975,6 +12503,33 @@
       "target": "InnoFlowTests"
     },
     {
+      "attribute": "@Test(\"keyword payload labels and a nested Void round-trip through their paths\")",
+      "conditionalContexts": [],
+      "displayName": "keyword payload labels and a nested Void round-trip through their paths",
+      "file": "Tests/InnoFlowTests/MacroAcceptedShapeTests.swift",
+      "identifier": "MacroAcceptedShapeTests/keywordLabelPathsRoundTrip()",
+      "line": 121,
+      "target": "InnoFlowTests"
+    },
+    {
+      "attribute": "@Test(\"phase rules in every spelling drive the phase\")",
+      "conditionalContexts": [],
+      "displayName": "phase rules in every spelling drive the phase",
+      "file": "Tests/InnoFlowTests/MacroAcceptedShapeTests.swift",
+      "identifier": "MacroAcceptedShapeTests/spelledPhaseRulesDriveThePhase()",
+      "line": 100,
+      "target": "InnoFlowTests"
+    },
+    {
+      "attribute": "@Test(\"a static reduce helper is called from the synthesized reducer\")",
+      "conditionalContexts": [],
+      "displayName": "a static reduce helper is called from the synthesized reducer",
+      "file": "Tests/InnoFlowTests/MacroAcceptedShapeTests.swift",
+      "identifier": "MacroAcceptedShapeTests/staticReduceHelperRuns()",
+      "line": 113,
+      "target": "InnoFlowTests"
+    },
+    {
       "attribute": "@Test(\"A commented or rename-only availability attribute still yields a working path\")",
       "conditionalContexts": [],
       "displayName": "A commented or rename-only availability attribute still yields a working path",
@@ -12197,6 +12752,33 @@
       "file": "Tests/InnoFlowTests/MacroMigrationConsistencyTests.swift",
       "identifier": "MacroMigrationConsistencyTests/promotedLegacyBodyCompiles()",
       "line": 17,
+      "target": "InnoFlowTests"
+    },
+    {
+      "attribute": "@Test(\"onChange inside a phase-managed body does not see the phase map's transition\")",
+      "conditionalContexts": [],
+      "displayName": "onChange inside a phase-managed body does not see the phase map's transition",
+      "file": "Tests/InnoFlowTests/OnChangePhaseMapPlacementTests.swift",
+      "identifier": "OnChangePhaseMapPlacementTests/managedBodyMissesTransition()",
+      "line": 57,
+      "target": "InnoFlowTests"
+    },
+    {
+      "attribute": "@Test(\"onChange applied after phaseMap(_:) sees the transition, and one inside it does not\")",
+      "conditionalContexts": [],
+      "displayName": "onChange applied after phaseMap(_:) sees the transition, and one inside it does not",
+      "file": "Tests/InnoFlowTests/OnChangePhaseMapPlacementTests.swift",
+      "identifier": "OnChangePhaseMapPlacementTests/manualPlacement()",
+      "line": 79,
+      "target": "InnoFlowTests"
+    },
+    {
+      "attribute": "@Test(\"onChange in the parent around the child's Scope sees the transition\")",
+      "conditionalContexts": [],
+      "displayName": "onChange in the parent around the child's Scope sees the transition",
+      "file": "Tests/InnoFlowTests/OnChangePhaseMapPlacementTests.swift",
+      "identifier": "OnChangePhaseMapPlacementTests/parentSeesTransition()",
+      "line": 66,
       "target": "InnoFlowTests"
     },
     {
