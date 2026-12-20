@@ -111,7 +111,8 @@ class SwiftTestConditionsTests(unittest.TestCase):
         # and only with its own condition.
         for identifier in ("CollectionRowRemovedSendTests/bindingSetterOfRemovedRow(container:)",
                            "CollectionRowRemovedSendTests/onDisappearSendOfRemovedRow(container:)",
-                           "CollectionRowUnreadValueRemovalTests/hostedRowChangedThenRemoved(container:content:)"):
+                           "CollectionRowUnreadValueRemovalTests/hostedRowChangedThenRemoved(container:content:)",
+                           "CollectionRowViewedRemovalTests/hostedRowRemovedWhileAnotherValueInvalidatesIt(container:invalidation:)"):
             with self.subTest(identifier=identifier):
                 self.assertTrue(active(["#if canImport(AppKit)"], "6.3", host=True, identifier=identifier))
                 for contexts, host in ((["#if canImport(AppKit)"], False),
