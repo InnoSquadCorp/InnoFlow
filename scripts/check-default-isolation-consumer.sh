@@ -24,9 +24,11 @@ if build '' unmarked >"$TMP/unmarked.log" 2>&1; then
   echo "error: unmarked default-isolation composition unexpectedly compiled" >&2
   exit 1
 fi
-# The compiler quotes the type: "error: type 'WritableKeyPath<...>' does not
-# conform to the 'Sendable' protocol".
-if ! grep -Eq "UnmarkedComposition\.swift:[0-9]+:[0-9]+: error: type 'WritableKeyPath<.*>' does not conform to the 'Sendable' protocol" \
+# Key the documented reason on an error in the negative source that names
+# WritableKeyPath and Sendable, in either order, not on one compiler's wording
+# (Swift 6.3 says "type 'WritableKeyPath<...>' does not conform to the
+# 'Sendable' protocol").
+if ! grep -Eq "UnmarkedComposition\.swift:[0-9]+:[0-9]+: error: .*(WritableKeyPath.*Sendable|Sendable.*WritableKeyPath)" \
   "$TMP/unmarked.log"; then
   cat "$TMP/unmarked.log" >&2
   echo "error: unmarked default-isolation consumer failed for an unrelated reason" >&2
