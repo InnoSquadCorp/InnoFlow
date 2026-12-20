@@ -107,6 +107,17 @@ class SwiftTestConditionsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             active(["#if canImport(AppKit)"], "6.4",
                    identifier="CollectionRowRemovalTests/hostedRowSurvivesRemoval(container:content:)")
+        # Every reviewed AppKit-hosted row test is selected by a host run only,
+        # and only with its own condition.
+        for identifier in ("CollectionRowRemovedSendTests/bindingSetterOfRemovedRow(container:)",
+                           "CollectionRowRemovedSendTests/onDisappearSendOfRemovedRow(container:)",
+                           "CollectionRowUnreadValueRemovalTests/hostedRowChangedThenRemoved(container:content:)"):
+            with self.subTest(identifier=identifier):
+                self.assertTrue(active(["#if canImport(AppKit)"], "6.3", host=True, identifier=identifier))
+                for contexts, host in ((["#if canImport(AppKit)"], False),
+                                       (["#if os(macOS) || os(Linux)"], True)):
+                    with self.assertRaises(ValueError):
+                        active(contexts, "6.4", host=host, identifier=identifier)
 
     def test_runtime_preserves_union_and_selects_diagnostics_exactly(self):
         inventory = {"expectedTestIdentifiers": ["A/common()", "B/new()"],

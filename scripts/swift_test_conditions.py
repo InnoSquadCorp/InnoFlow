@@ -13,9 +13,15 @@ HOST_TEST = "CompiledHarnessCacheTests/preservesProcessIsolation()"
 # Host suites run on macOS, where AppKit is importable. The focused platform
 # runtime inventories do not select this suite.
 APPKIT_CONDITION = ["#if canImport(AppKit)"]
-APPKIT_HOST_TEST = "CollectionRowRemovalTests/hostedRowSurvivesRemoval(container:content:)"
+APPKIT_HOST_TESTS = (
+    "CollectionRowRemovalTests/hostedRowSurvivesRemoval(container:content:)",
+    "CollectionRowRemovedSendTests/bindingSetterOfRemovedRow(container:)",
+    "CollectionRowRemovedSendTests/onDisappearSendOfRemovedRow(container:)",
+    "CollectionRowUnreadValueRemovalTests/hostedRowChangedThenRemoved(container:content:)",
+)
 # Each reviewed host-only declaration keeps exactly its own condition.
-REVIEWED_HOST_CONDITIONS = {HOST_TEST: HOST_CONDITION, APPKIT_HOST_TEST: APPKIT_CONDITION}
+REVIEWED_HOST_CONDITIONS = {HOST_TEST: HOST_CONDITION,
+                            **{test: APPKIT_CONDITION for test in APPKIT_HOST_TESTS}}
 DID_SET_CAPABILITY = "observation-didset-os27"
 DID_SET_TESTS = (
     "SnapshotBoundaryConsistencyTests/didSetPrecedesProjectionRefresh(animated:observed:)",
