@@ -151,7 +151,12 @@ expose the same tiered read contract:
   race; the API cannot bound how long an external handle is retained, so it is
   not a general lifecycle-aware read path.
 - `ScopedStore.send(_:)` returns a completed `FlowTask` and is a **silent
-  no-op** once the parent is gone or the projection is inactive.
+  no-op** once the parent is gone or the projection is inactive. A send
+  through a collection row whose element was removed — SwiftUI runs a removed
+  row's `onDisappear` and a control's binding setter after the removal — is
+  reported through `StoreInstrumentation.didDropAction` with reason
+  `.missingChildState` and is never diagnosed; a send after the parent's
+  release keeps its debug diagnostic.
 - `ScopedStore.optionalState` returns `nil` for the same dead-projection cases
   where `ScopedStore.state` would use its cached snapshot fallback.
 - `SelectedStore.optionalValue` returns `nil` when the parent is gone or the

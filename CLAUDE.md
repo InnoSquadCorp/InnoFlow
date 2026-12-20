@@ -337,7 +337,13 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     collection's structure — its ids, their order and their number — and on
     the parent state only while the collection is empty; repeating the call
     without a structural change returns the same rows without reading the
-    collection.
+    collection. A send through a row that the removal of its element
+    deactivated returns a finished task, reaches no reducer, and is reported
+    through `StoreInstrumentation.didDropAction` with reason
+    `.missingChildState` without a diagnostic, since SwiftUI runs a removed
+    row's `onDisappear` and a control's binding setter after the removal; a
+    send through a projection whose parent store was released keeps its
+    debug diagnostic.
 23. A Store walks the effects it interprets one at a time, in the order it
     created their root interpreter tasks. A task whose turn has come when it
     runs walks its effect there. One that runs while an earlier walk has not
@@ -388,7 +394,8 @@ that inventory: `ReducerCancellationAcceptanceTests`,
 throttle window, "Runtime completion and result mapping"),
 `ProjectionReleaseEvaluationTests` (contract 21 for released projections) and
 `ProjectionStateReadLivenessTests` with `CollectionRowRemovalTests` and
-`CollectionRowUnreadValueRemovalTests` (the state reads of contract 16) and `CollectionScopeObservationTests` (what a
+`CollectionRowUnreadValueRemovalTests` (the state reads of contract 16),
+`CollectionRowRemovedSendTests` (a send through a removed row, contract 22) and `CollectionScopeObservationTests` (what a
 body that scopes a collection depends on, contract 22). Run
 targeted local tests when changing them; the full release/runtime matrix
 remains CI-only.

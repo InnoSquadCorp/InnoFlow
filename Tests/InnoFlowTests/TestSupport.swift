@@ -337,7 +337,8 @@ extension ProcessResult {
 
 enum StaleScopedStoreScenario: String {
   case parentReleased = "parent-released"
-  case collectionEntryRemoved = "collection-entry-removed"
+  case parentReleasedSend = "parent-released-send"
+  case collectionEntryRemovedSend = "collection-entry-removed-send"
   case selectedParentReleased = "selected-parent-released"
   case selectedDynamicMemberParentReleased = "selected-dynamic-member-parent-released"
   case selectedDynamicMemberSourceInactive = "selected-dynamic-member-source-inactive"
@@ -888,6 +889,23 @@ private let staleScopedStoreHarnessSource = #"""
     }
   }
 
+  final class DropLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [String] = []
+
+    func append(_ reason: ActionDropReason, _ action: CollectionRemovedFeature.Action?) {
+      lock.lock()
+      defer { lock.unlock() }
+      storage.append("\(reason) \(action.map { "\($0)" } ?? "nil")")
+    }
+
+    var entries: [String] {
+      lock.lock()
+      defer { lock.unlock() }
+      return storage
+    }
+  }
+
   @main
   struct StaleScopeProbe {
     @MainActor
@@ -902,15 +920,42 @@ private let staleScopedStoreHarnessSource = #"""
             }()
         _ = scoped.state.value
 
-      case "collection-entry-removed":
-        let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+      case "parent-released-send":
+        let scoped:
+          ScopedStore<ParentReleasedFeature, ParentReleasedFeature.Child, ParentReleasedFeature.ChildAction> =
+            {
+              let store = Store(reducer: ParentReleasedFeature(), initialState: .init())
+              return store.scope(state: \.child, action: ParentReleasedFeature.Action.childCasePath)
+            }()
+        scoped.send(.noop)
+
+      case "collection-entry-removed-send":
+        // SwiftUI runs a removed row's onDisappear and a control's binding
+        // setter after the removal: the send is dropped and reported.
+        let drops = DropLog()
+        let store = Store(
+          reducer: CollectionRemovedFeature(),
+          initialState: .init(),
+          instrumentation: StoreInstrumentation(didDropAction: { event in
+            drops.append(event.reason, event.action)
+          })
+        )
         let targetID = store.state.todos[0].id
         let row = store.scope(
           collection: \.todos,
           action: CollectionRemovedFeature.Action.todoActionPath
         )[0]
         store.send(.remove(id: targetID))
-        row.send(.rename("Updated"))
+        let task = row.send(.rename("Updated"))
+        guard task.isFinished, store.state.routedActions.isEmpty,
+          drops.entries == [
+            "missingChildState \(CollectionRemovedFeature.Action.todo(id: targetID, action: .rename("Updated")))"
+          ]
+        else {
+          print("unexpected send through a removed row: \(drops.entries) \(store.state)")
+          Foundation.exit(1)
+        }
+        print("ok")
 
       case "selected-parent-released":
         let selected: SelectedStore<Int> = {

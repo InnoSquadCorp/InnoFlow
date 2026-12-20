@@ -26,13 +26,22 @@ struct StaleScopeCrashContractTests {
     #expect(result.normalizedOutput.contains("ParentReleasedFeature") == true)
   }
 
-  @Test("Stale collection-scoped store contract crashes in a subprocess")
-  func staleScopedCollectionContract() throws {
-    let result = try runStaleScopedStoreHarness(scenario: .collectionEntryRemoved)
+  @Test("A send through a parent-released scope asserts in a debug subprocess")
+  func staleScopedStoreParentReleaseSendContract() throws {
+    let result = try runStaleScopedStoreHarness(scenario: .parentReleasedSend)
 
     #expect(result.status != 0)
-    #expect(result.normalizedOutput.contains("source collection entry") == true)
-    #expect(result.normalizedOutput.contains("CollectionRemovedFeature") == true)
+    #expect(
+      result.normalizedOutput.contains("regenerate the scoped store from parent state") == true)
+    #expect(result.normalizedOutput.contains("ParentReleasedFeature") == true)
+  }
+
+  @Test("A send through a removed collection row is dropped and reported in a debug subprocess")
+  func removedCollectionRowSendContract() throws {
+    let result = try runStaleScopedStoreHarness(scenario: .collectionEntryRemovedSend)
+
+    #expect(result.status == 0)
+    #expect(result.normalizedOutput == "ok")
   }
 
   @Test("A stale read of a removed collection row asserts in a debug subprocess")

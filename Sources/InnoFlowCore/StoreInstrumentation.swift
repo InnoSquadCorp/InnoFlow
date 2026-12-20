@@ -50,6 +50,12 @@ public enum ActionDropReason: Sendable, Equatable {
   /// `optionalChild` never reports it: it passes the action only to its
   /// parent while the child is absent. The store reports the drop while it
   /// handles the action that was dropped.
+  ///
+  /// A send through a collection row whose element was removed
+  /// (`ScopedStore.send(_:)`) reports it in every build, with the parent
+  /// action the row would have sent: SwiftUI runs a removed row's
+  /// `onDisappear` and a control's binding setter after the removal, so the
+  /// action is dropped without a diagnostic.
   case missingChildState
 }
 

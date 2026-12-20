@@ -727,6 +727,15 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
     state[keyPath: keyPath].value
   }
 
+  /// Sends a child action through the parent store.
+  ///
+  /// A send through a collection row whose element was removed reaches no
+  /// reducer: it returns a finished task and is reported through
+  /// `StoreInstrumentation.didDropAction` with reason
+  /// ``ActionDropReason/missingChildState``, without a diagnostic. SwiftUI
+  /// runs a removed row's `onDisappear` and a control's binding setter after
+  /// the removal. A send after the parent store's release returns a finished
+  /// task as well and is diagnosed in debug builds.
   @discardableResult
   public func send(_ action: ChildAction) -> FlowTask {
     // Lifecycle race: silently drop the action if the parent store is gone.
@@ -737,10 +746,17 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
       return .completed
     }
     guard isActive else {
-      assertionFailure(staleMessage())
+      dropActionOfRemovedRow(action, parent: parent)
       return .completed
     }
     return parent.send(actionTransform(action))
+  }
+
+  /// Reports a send through a row whose element was removed. Only the
+  /// removal of a row's element deactivates a projection whose parent store
+  /// is still alive.
+  private func dropActionOfRemovedRow(_ action: ChildAction, parent: Store<ParentReducer>) {
+    parent.reportActionDrop(actionTransform(action), reason: .missingChildState, context: nil)
   }
 
   /// Sends a child action and captures parent outputs from only that dispatch tree.
@@ -754,7 +770,7 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
       return .completed
     }
     guard isActive else {
-      assertionFailure(staleMessage())
+      dropActionOfRemovedRow(action, parent: parent)
       return .completed
     }
     return parent.send(
