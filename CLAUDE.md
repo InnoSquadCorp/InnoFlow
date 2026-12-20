@@ -320,7 +320,11 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     classifies the change, changes none of these rules: with contiguous
     storage a row that only moved is not refreshed and a removed row of the
     active family does not scan, and a duplicated id still follows its first
-    occurrence.
+    occurrence. A body that calls `scope(collection:)` depends on the
+    collection's structure — its ids, their order and their number — and on
+    the parent state only while the collection is empty; repeating the call
+    without a structural change returns the same rows without reading the
+    collection.
 23. A Store walks the effects it interprets one at a time, in the order it
     created their root interpreter tasks. A task whose turn has come when it
     runs walks its effect there. One that runs while an earlier walk has not
@@ -362,7 +366,8 @@ that inventory: `ReducerCancellationAcceptanceTests`,
 throttle window, "Runtime completion and result mapping"),
 `ProjectionReleaseEvaluationTests` (contract 21 for released projections) and
 `ProjectionStateReadLivenessTests` with `CollectionRowRemovalTests` (the
-state reads of contract 16). Run
+state reads of contract 16) and `CollectionScopeObservationTests` (what a
+body that scopes a collection depends on, contract 22). Run
 targeted local tests when changing them; the full release/runtime matrix
 remains CI-only.
 

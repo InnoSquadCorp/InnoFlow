@@ -262,7 +262,11 @@ expose the same tiered read contract:
   with that element's previous value, so in a collection with contiguous
   storage a row that only moved is not refreshed and a removed row of the
   active family does not scan, and a row whose id occurs more than once
-  follows its first occurrence.
+  follows its first occurrence. Each row reports its own element's value, so
+  a body that calls `scope(collection:)` depends on the collection's
+  structure (its ids, their order and their number) and on the parent state
+  only while the collection is empty; repeating the call without a
+  structural change returns the same rows without reading the collection.
 - Creating a key-path selection seeds its snapshot without recording an
   Observation access on the parent, so a view that selects one value does
   not depend on the whole parent state; the owner retains the selection for
