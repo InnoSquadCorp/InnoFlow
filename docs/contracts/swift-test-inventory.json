@@ -100,7 +100,7 @@
     "Tests/InnoFlowTestingTests/ClockStepDeadlineTests.swift": "94ea2ed6da15b886bd009d147fa2a884bb3ef0853dc362ce2af9fda6238855cd",
     "Tests/InnoFlowTestingTests/CollectionLifetimeConsistencyTests.swift": "b7d723ad575aed41a8c53fb88dd1a8db08a699b27dc496cf84f38925982b52e0",
     "Tests/InnoFlowTestingTests/CollectionMultiScopeReconciliationTests.swift": "d9b63a1f2eebf881b8f425e386b5a83c5e238b2c3da22307d10a7e31cb9382f4",
-    "Tests/InnoFlowTestingTests/CollectionReconciliationBoundaryTests.swift": "8ec4a8f939effc4381a4c26c80676028846eb759bd62d0d3da7d62b541451c5b",
+    "Tests/InnoFlowTestingTests/CollectionReconciliationBoundaryTests.swift": "8d876b68a39a6a7cab432dac78e4f1dcc2d72f4c8069237a8f96d5a2a00e5140",
     "Tests/InnoFlowTestingTests/DeepEffectTraversalTestStoreTests.swift": "7689233a832b8485db9b0dab558c2054e643e0c79bc7408c50cc716562767271",
     "Tests/InnoFlowTestingTests/DispatchDiagnosticsTests.swift": "b30a71d786ac7f378ad7ce44ced799a73c272146b14e43b6b84383a6a93653e4",
     "Tests/InnoFlowTestingTests/DispatchIdentityConsistencyTests.swift": "ff533b58a3ad604db8fbe339737e82127f57d44c495626140d5634d62c3cd145",
@@ -120,7 +120,7 @@
     "Tests/InnoFlowTestingTests/OptionalChildLifetimeConsistencyTests.swift": "693f40812a843c87b947a11d9c3e223f48f74c1bdcaf9f81a163f6beb39ee4fb",
     "Tests/InnoFlowTestingTests/OwnedSynchronousEffectConsistencyTests.swift": "1be868e77d8d59b9bbcb0002018db5acde3aad786eadf0409da801f8af4f1edc",
     "Tests/InnoFlowTestingTests/PhaseExplorationConsistencyTests.swift": "0b4abd78bfac96f88dbd0d90082a57a2f028f0531811e1e32320c8f1d045a181",
-    "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift": "c4c27687e5b0068e1215415d40eb9402337aaec9920070dfc0d0d12578f3414d",
+    "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift": "7926a9be941097222753081ce730ddf977ce3f9612555f1b91115d3e925c325e",
     "Tests/InnoFlowTestingTests/ReducerCompositionTests.swift": "aaae9837506b648886b77f2e784c7baed62133fff744429e9a13e0e988c9ed46",
     "Tests/InnoFlowTestingTests/ReducerOnChangeTests.swift": "c1efde2f065a25b168b0e3b397d64fd61d689edb50fa4026f70b158e5b8d766b",
     "Tests/InnoFlowTestingTests/RuntimeConsistencyTests.swift": "a777f38bc57eec73e0b89a2816745e7d7f2cbc8e5cd4581b39f8c39417e3d1ef",
@@ -6803,7 +6803,7 @@
       "displayName": "denseDuplicatesUseFirstIdentityAndRecheckReplacement(testing:)",
       "file": "Tests/InnoFlowTestingTests/CollectionReconciliationBoundaryTests.swift",
       "identifier": "CollectionReconciliationBoundaryTests/denseDuplicatesUseFirstIdentityAndRecheckReplacement(testing:)",
-      "line": 138,
+      "line": 141,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -6812,7 +6812,7 @@
       "displayName": "denseOwnersPreserveLifetimeAcrossActions(testing:count:)",
       "file": "Tests/InnoFlowTestingTests/CollectionReconciliationBoundaryTests.swift",
       "identifier": "CollectionReconciliationBoundaryTests/denseOwnersPreserveLifetimeAcrossActions(testing:count:)",
-      "line": 97,
+      "line": 100,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -6821,7 +6821,7 @@
       "displayName": "denseSiblingCollectionsWithEqualIDsHaveDistinctIndexes(testing:)",
       "file": "Tests/InnoFlowTestingTests/CollectionReconciliationBoundaryTests.swift",
       "identifier": "CollectionReconciliationBoundaryTests/denseSiblingCollectionsWithEqualIDsHaveDistinctIndexes(testing:)",
-      "line": 173,
+      "line": 176,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -6830,7 +6830,7 @@
       "displayName": "equalRelativeCollectionPathsUnderDistinctParentOwnersStaySeparate(testing:)",
       "file": "Tests/InnoFlowTestingTests/CollectionReconciliationBoundaryTests.swift",
       "identifier": "CollectionReconciliationBoundaryTests/equalRelativeCollectionPathsUnderDistinctParentOwnersStaySeparate(testing:)",
-      "line": 232,
+      "line": 235,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -6839,7 +6839,7 @@
       "displayName": "sparseOwnersKeepDirectFirstLookup(testing:ids:)",
       "file": "Tests/InnoFlowTestingTests/CollectionReconciliationBoundaryTests.swift",
       "identifier": "CollectionReconciliationBoundaryTests/sparseOwnersKeepDirectFirstLookup(testing:ids:)",
-      "line": 119,
+      "line": 122,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8144,7 +8144,7 @@
       "displayName": "assertValidGraph passes clean graphs through the testing helper",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/assertValidGraphHelper()",
-      "line": 162,
+      "line": 167,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8153,7 +8153,7 @@
       "displayName": "Graph supports dictionary literal declaration",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/dictionaryLiteralGraph()",
-      "line": 74,
+      "line": 78,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8162,7 +8162,7 @@
       "displayName": "Exports number phases by debug description and list edges by their descriptions",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/exportsKeepDescriptionOrder()",
-      "line": 174,
+      "line": 179,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8171,7 +8171,7 @@
       "displayName": "Exports number phases that their transitions cannot tell apart either canonically",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/exportsNumberInterchangeablePhasesCanonically()",
-      "line": 266,
+      "line": 271,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8180,7 +8180,7 @@
       "displayName": "Exports order descriptions that differ only in their bytes by those bytes",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/exportsOrderCanonicallyEquivalentDescriptionsByBytes()",
-      "line": 316,
+      "line": 321,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8189,7 +8189,7 @@
       "displayName": "Exports order phases that share a debug description by their transitions, not hash order",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/exportsOrderTiedPhasesByTheirTransitions()",
-      "line": 197,
+      "line": 202,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8198,7 +8198,7 @@
       "displayName": "An export past the work limit still shows every phase and transition",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/exportsPastTheWorkLimitStayWhole()",
-      "line": 605,
+      "line": 610,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8207,7 +8207,7 @@
       "displayName": "Exports refine ties until phases reached only through tied phases are ordered too",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/exportsRefineTiesThroughTiedNeighbours()",
-      "line": 238,
+      "line": 243,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8216,7 +8216,7 @@
       "displayName": "Graph validation reports unreachable phases and non-terminal dead ends",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/graphValidationFindsStructuralIssues()",
-      "line": 106,
+      "line": 111,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8225,7 +8225,7 @@
       "displayName": "Graph validation report includes root declaration and reachability context",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/graphValidationReportIncludesReachabilityContext()",
-      "line": 139,
+      "line": 144,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8234,7 +8234,7 @@
       "displayName": "Graph validation reports unknown successors and invalid terminal transitions",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/graphValidationReportsUnknownSuccessorsAndTerminalViolations()",
-      "line": 122,
+      "line": 127,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8243,7 +8243,7 @@
       "displayName": "Graph supports linear declaration for simple workflows",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/linearGraph()",
-      "line": 25,
+      "line": 29,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8252,7 +8252,7 @@
       "displayName": "Numbering one connected group of tied phases stays within its work limit",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/numberingCompletesWithinItsWorkLimit()",
-      "line": 485,
+      "line": 490,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8261,7 +8261,7 @@
       "displayName": "Phases with a key of their own, and the transitions to them, cost no work",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/numberingCountsWorkAmongTiedPhasesOnly()",
-      "line": 471,
+      "line": 476,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8270,7 +8270,7 @@
       "displayName": "Numbering does not depend on the order in which the phases are given",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/numberingIgnoresTheGivenOrder()",
-      "line": 339,
+      "line": 344,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8279,7 +8279,7 @@
       "displayName": "Groups of one size that their classes do not tell apart are ordered by their edges",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/numberingOrdersGroupsByTheirEdges()",
-      "line": 420,
+      "line": 425,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8288,7 +8288,7 @@
       "displayName": "Tied phases are numbered apart again once the phases that connected them are fixed",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/numberingSeparatesTiedPhasesBelowFixedOnes()",
-      "line": 396,
+      "line": 401,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8297,7 +8297,7 @@
       "displayName": "Tied phases that no transition among them connects are numbered apart",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/numberingSeparatesUnconnectedTiedPhases()",
-      "line": 353,
+      "line": 358,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8306,7 +8306,7 @@
       "displayName": "Numbering stops at its nesting limit and still returns every phase",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/numberingStopsAtItsNestingLimit()",
-      "line": 530,
+      "line": 535,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8315,7 +8315,7 @@
       "displayName": "Numbering stops at its work limit and still returns every phase",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/numberingStopsAtItsWorkLimit()",
-      "line": 501,
+      "line": 506,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8324,7 +8324,7 @@
       "displayName": "Of the numberings below the phases of a class, the one whose edges sort first wins",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/numberingTriesEveryPhaseOfAClass()",
-      "line": 440,
+      "line": 445,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8333,7 +8333,7 @@
       "displayName": "A numbering that reports no limit stopped it is the one without limits",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/numberingsThatSmallerLimitsLeaveCompleteAgree()",
-      "line": 566,
+      "line": 571,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8342,7 +8342,7 @@
       "displayName": "Rootless graph validation reports missing root instead of passing silently",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/rootlessGraphValidationReportsMissingRoot()",
-      "line": 58,
+      "line": 62,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8351,7 +8351,7 @@
       "displayName": "Single-phase linear graph preserves the inferred root",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/singlePhaseLinearGraphPreservesRoot()",
-      "line": 40,
+      "line": 44,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8360,7 +8360,7 @@
       "displayName": "Graph exposes legal successors for a phase",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/successors()",
-      "line": 16,
+      "line": 20,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8369,7 +8369,7 @@
       "displayName": "TestStore phase helper validates legal reducer transitions",
       "file": "Tests/InnoFlowTestingTests/PhaseTransitionGraphTests.swift",
       "identifier": "PhaseTransitionGraphTests/testStorePhaseTracking()",
-      "line": 85,
+      "line": 89,
       "target": "InnoFlowTestingTests"
     },
     {
