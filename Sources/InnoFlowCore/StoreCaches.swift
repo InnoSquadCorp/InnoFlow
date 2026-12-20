@@ -3,6 +3,7 @@
 // Copyright © 2025 InnoSquad. All rights reserved.
 
 import Foundation
+import Observation
 
 private let singleScopeCachePeriodicCompactionIntervalDefault: UInt64 = 64
 
@@ -175,6 +176,43 @@ package final class CollectionScopeOffsetBox {
   }
 }
 
+/// Notifies the readers of a collection scope when the rows it returns
+/// change: when a refresh pass classifies a structural change of the
+/// collection (its ids, their order or their number). A change of an
+/// element's value reaches only that element's row and notifies no reader of
+/// the scope. The signal reads no state, so it can outlive every row.
+@MainActor
+package final class CollectionStructureSignal: Observable {
+  private let registrar = ObservationRegistrar()
+  package private(set) var revision: UInt64 = 0
+
+  package init() {}
+
+  /// Records an Observation access that ``structureDidChange()`` invalidates.
+  package func recordAccess() {
+    registrar.access(self, keyPath: \.revision)
+  }
+
+  package func structureDidChange() {
+    registrar.withMutation(of: self, keyPath: \.revision) {
+      revision &+= 1
+    }
+  }
+}
+
+/// The rows a scope call returned, and the indexing revision of their family
+/// they describe.
+@MainActor
+package final class CollectionScopeRows<Row: AnyObject> {
+  package let indexRevision: UInt64
+  package let rows: [Row]
+
+  package init(indexRevision: UInt64, rows: [Row]) {
+    self.indexRevision = indexRevision
+    self.rows = rows
+  }
+}
+
 /// Per-collection cache for stable row projections and their latest fast-path offsets.
 ///
 /// Every indexing — a scope call or a structural refresh — starts a revision
@@ -185,6 +223,10 @@ package final class CollectionScopeOffsetBox {
 package final class CollectionScopeCacheBucket {
   package let signature: CollectionScopeCacheSignature
   package var storesByID: [AnyHashable: AnyObject] = [:]
+  /// The rows the last scope call of this family returned, as a
+  /// ``CollectionScopeRows``: still the collection's rows, in order, while
+  /// no indexing started a revision after it.
+  package var scopedRows: AnyObject?
   package private(set) var offsetsByID: [AnyHashable: CollectionScopeOffsetBox] = [:]
   package private(set) var revision: UInt64 = 0
   /// Whether the current revision indexed a collection that the projection
@@ -283,6 +325,11 @@ package final class CollectionScopeCacheBucket {
     isIndexedAheadOfRegistry = false
     let previousRevision = revision
     revision &+= 1
+    // The rows a scope returned are no longer the collection's rows, and
+    // keeping them would keep the rows of removed elements alive. This runs
+    // before the pass refreshes a row, so a scope from a row's callback
+    // indexes the collection again.
+    scopedRows = nil
     // Reported once: a row of the replaced family that is still alive is
     // refreshed by this pass, and every later change reaches it through this
     // family's own rows.
@@ -411,6 +458,21 @@ package func projectionElementsAreBitwiseEqual<Element>(
 @MainActor
 package final class CollectionScopeCache {
   private var buckets: [AnyKeyPath: CollectionScopeCacheBucket] = [:]
+  private var structureSignals: [AnyKeyPath: CollectionStructureSignal] = [:]
+
+  /// The structure signal of a collection key path, created by its first
+  /// scope and kept with the store: it outlives the row families, so a
+  /// reader of one family is notified after another replaced it.
+  package func structureSignal(for keyPath: AnyKeyPath) -> CollectionStructureSignal {
+    if let signal = structureSignals[keyPath] { return signal }
+    let signal = CollectionStructureSignal()
+    structureSignals[keyPath] = signal
+    return signal
+  }
+
+  package func existingStructureSignal(for keyPath: AnyKeyPath) -> CollectionStructureSignal? {
+    structureSignals[keyPath]
+  }
 
   package init() {}
 

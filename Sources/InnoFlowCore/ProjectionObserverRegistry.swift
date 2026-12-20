@@ -84,17 +84,22 @@ package struct ProjectionCollectionRegistration<Snapshot> {
   /// returns the elements whose rows can observe a difference — a changed
   /// value or a removed element — or `nil` when every row must be refreshed.
   package let prepareStructuralRefresh: (Snapshot, Snapshot) -> [AnyHashable]?
+  /// Runs once per pass, after the rows of a structural change were
+  /// refreshed, for the readers of the scope that returned them.
+  package let structureDidChange: () -> Void
 
   package init(
     collection: AnyKeyPath,
     elementID: AnyHashable,
     change: @escaping (Snapshot, Snapshot) -> ProjectionCollectionChange,
-    prepareStructuralRefresh: @escaping (Snapshot, Snapshot) -> [AnyHashable]?
+    prepareStructuralRefresh: @escaping (Snapshot, Snapshot) -> [AnyHashable]?,
+    structureDidChange: @escaping () -> Void = {}
   ) {
     self.collection = collection
     self.elementID = elementID
     self.change = change
     self.prepareStructuralRefresh = prepareStructuralRefresh
+    self.structureDidChange = structureDidChange
   }
 }
 
@@ -180,6 +185,7 @@ package final class ProjectionObserverRegistry<Snapshot> {
     var observersByElement: [AnyHashable: [ObjectIdentifier: WeakProjectionObserver]] = [:]
     let change: (Snapshot, Snapshot) -> ProjectionCollectionChange
     let prepareStructuralRefresh: (Snapshot, Snapshot) -> [AnyHashable]?
+    let structureDidChange: () -> Void
     /// As for ``DependencyBucket/sentinel``.
     var sentinel: ProjectionRetirement?
   }
@@ -302,7 +308,8 @@ package final class ProjectionObserverRegistry<Snapshot> {
         registration.collection,
         default: CollectionBucket(
           change: registration.change,
-          prepareStructuralRefresh: registration.prepareStructuralRefresh
+          prepareStructuralRefresh: registration.prepareStructuralRefresh,
+          structureDidChange: registration.structureDidChange
         )
       ].observersByElement[registration.elementID, default: [:]][observerID] = weakObserver
       if let retirement = weakObserver.retirement,
@@ -488,6 +495,7 @@ package final class ProjectionObserverRegistry<Snapshot> {
         }
       }
       let pendingObservers: ContiguousArray<any ProjectionObserver>
+      var isStructural = false
       switch bucket.change(oldSnapshot, newSnapshot) {
       case .none:
         pendingObservers = []
@@ -496,6 +504,7 @@ package final class ProjectionObserverRegistry<Snapshot> {
         pendingObservers = collectCollectionObservers(in: collection, elementIDs: elementIDs)
 
       case .structure:
+        isStructural = true
         // Moving a row does not change what it shows. Once positions are
         // resolved, only rows whose element changed or disappeared refresh.
         let affectedElementIDs = bucket.prepareStructuralRefresh(oldSnapshot, newSnapshot)
@@ -508,6 +517,9 @@ package final class ProjectionObserverRegistry<Snapshot> {
       // scope from a row callback below indexes as well.
       classifiedCollections.append(collection)
       refresh(pendingObserverArray: pendingObservers)
+      if isStructural {
+        bucket.structureDidChange()
+      }
     }
   }
 

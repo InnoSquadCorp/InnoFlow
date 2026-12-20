@@ -80,6 +80,9 @@ extension Store {
             from: previousState[keyPath: collection],
             to: nextState[keyPath: collection]
           )
+        },
+        structureDidChange: { [weak collectionScopeCache] in
+          collectionScopeCache?.existingStructureSignal(for: anyKeyPath)?.structureDidChange()
         }
       )
     )
@@ -172,14 +175,25 @@ extension Store {
       for: anyKeyPath,
       signature: signature
     )
+    let structureSignal = collectionScopeCache.structureSignal(for: anyKeyPath)
     // An observation callback can scope the collection after a reduction and
     // before the refresh pass classified it. The rows' positions then belong
     // to the reduced collection, and that pass must not read them as
     // positions in the collection before the reduction.
-    bucket.beginIndexing(
-      aheadOfRegistry: isAwaitingProjectionClassification(of: anyKeyPath)
-    )
-    let elements = state[keyPath: collection]
+    let aheadOfRegistry = isAwaitingProjectionClassification(of: anyKeyPath)
+    // Without a structural change classified since this family returned its
+    // rows, they are still the collection's rows, in order: return them
+    // without reading the collection.
+    if !aheadOfRegistry,
+      let scoped = bucket.scopedRows
+        as? CollectionScopeRows<ScopedStore<R, CollectionState.Element, ChildAction>>,
+      scoped.indexRevision == bucket.revision
+    {
+      structureSignal.recordAccess()
+      return scoped.rows
+    }
+    bucket.beginIndexing(aheadOfRegistry: aheadOfRegistry)
+    let elements = untrackedState[keyPath: collection]
     var stores: [ScopedStore<R, CollectionState.Element, ChildAction>] = []
 
     for (offset, element) in elements.enumerated() {
@@ -233,6 +247,17 @@ extension Store {
     // again), leaving a removed row alive with its last value.
     bucket.markUnindexedElementsAbsent()
     collectionScopeCache.store(bucket, for: anyKeyPath)
+    // Each row notifies the readers of its element's value, so a reader of
+    // this call depends only on which rows there are: on the collection's
+    // structure, which the refresh pass classifies while rows exist. With no
+    // row nothing classifies it, so the reader depends on the state instead.
+    if stores.isEmpty {
+      recordStateAccess()
+      bucket.scopedRows = nil
+    } else {
+      structureSignal.recordAccess()
+      bucket.scopedRows = CollectionScopeRows(indexRevision: bucket.revision, rows: stores)
+    }
     return stores
   }
 
@@ -245,6 +270,12 @@ extension Store {
   /// row handles keep their original action transform. Computed macro-generated
   /// paths preserve the matching identity across repeated access. The parent
   /// retains only one active family per collection key path.
+  ///
+  /// The rows report their own elements' values, so a body that calls this
+  /// depends on the collection's structure — its ids, their order and their
+  /// number — and, while the collection is empty, on the parent's state; no
+  /// other change invalidates it. Repeating the call while the structure is
+  /// unchanged returns the same rows without reading the collection.
   ///
   /// The parent reads `collection` while a row scoped from it is live — not
   /// released, and not deactivated by the removal of its element — for every
