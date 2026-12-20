@@ -361,8 +361,11 @@ struct TestStoreReceiveTests {
     let store = TestStore(reducer: ReceiveFeature(), initialState: .init())
     let cancellationID = AnyEffectID(StaticEffectID("receive-handed-then-finish"))
     var receiveResult: TestStoreReceiveResult<ReceiveFeature.Action, Void>?
+    // The waiter must stay installed until the finish below hands it an
+    // action; the deadline then elapses because that action is withdrawn.
+    let timeout = scaledTestDeadline(.milliseconds(200))
     let receiving = Task { @MainActor in
-      receiveResult = await store.receiveResult(timeout: .milliseconds(200)) { _ in
+      receiveResult = await store.receiveResult(timeout: timeout) { _ in
         TestStoreActionMatch.matched(())
       }
     }

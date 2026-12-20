@@ -316,8 +316,6 @@ deliberate_deadlines = [
      'let result = await store.receiveResult(timeout: .milliseconds(20)) { action in', 1, expected_to_elapse),
     ('Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift', 'effectTimeout: .milliseconds(5)', 1,
      'the drain of a recursively emitted action is expected to time out'),
-    ('Tests/InnoFlowTestingTests/TestStoreReceiveTests.swift',
-     'receiveResult = await store.receiveResult(timeout: .milliseconds(200)) { _ in', 1, expected_to_elapse),
     ('Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift',
      'expected: DiffState(timeout: .seconds(1)), actual: DiffState(timeout: .seconds(2))))', 1,
      'state values a diff renders, not deadlines'),
