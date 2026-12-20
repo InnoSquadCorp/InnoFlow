@@ -377,8 +377,17 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     handles the action and classifies the rest of the effect as the tree its
     reducers return with `.none` in the report's place, so
     `.merge(.send(x), report)` drains `x` with the reduction and a report
-    never creates a root interpreter task or takes a job level. 6.1.0 and
-    earlier interpreted the effect around an `IfLet`/`IfCaseLet` report.
+    never creates a root interpreter task or takes a job level. The Store
+    records every report of the effect, in the order the tree declares them,
+    before it emits or starts any of the effect's work, wherever the tree
+    declares it, with the cancellation ID an interpreter reports it with:
+    that of the innermost `cancellable`, `debounce` or `throttle` around it,
+    or of the optional-child lifetime that owns it. 6.1.0 and earlier
+    interpreted the effect around an `IfLet`/`IfCaseLet` report and recorded
+    the report when the walk reached it: after a sibling `.send` declared
+    ahead of it was emitted, later for a report inside a debounce or
+    throttle or behind a `.run` in a `concatenate`, and not at all where the
+    walk did not reach it, as in a dispatch cancelled before its walk.
 
 `IdentifiedArrayTests` and `ManualTestClockTests` lock contract 17 and the
 sleep rules of contract 18, and `ProjectionLifetimeConsistencyTests` locks the
@@ -394,8 +403,8 @@ that inventory: `ReducerCancellationAcceptanceTests`,
 `CollectionProjectionRefreshTests`, `EffectCancellationScopeTests`,
 `ManualTestClockDeadlineTests`, `ClockStepDeadlineTests`,
 `TestStoreOwnerFrameworkReportingTests`,
-`StoreRootInterpreterHandoffTests` and `DropReportHandlingTests`
-(contract 23),
+`StoreRootInterpreterHandoffTests`, `DropReportHandlingTests`,
+`DropReportTimingTests` and `DropReportCancellationIDTests` (contract 23),
 `StoreRootTurnCancellationTests` with `FlowTaskUnstartedActivityTests`
 (contracts 8 and 13 for a walk waiting for its turn),
 `ThrottleWindowEndTests` with `TestStoreThrottleWindowTests` (the end of a

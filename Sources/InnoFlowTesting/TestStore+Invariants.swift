@@ -62,9 +62,10 @@ extension TestStore {
       prepared = reduced
     }
     // As a `Store` does, the drop reports leave the effect before it is
-    // classified, so a report never takes an interpreter's place.
-    let effect = prepared.strippingDiagnosticDrops { action, reason in
-      reportActionDrop(action, reason: reason, context: nil)
+    // classified, so a report never takes an interpreter's place, and are
+    // reported with the cancellation ID a `Store` records them with.
+    let effect = prepared.strippingDiagnosticDrops { action, reason, cancellationID in
+      reportActionDrop(action, reason: reason, context: .dropReport(cancellationID: cancellationID))
     }
     checkInvariants(
       previousState: previousState,

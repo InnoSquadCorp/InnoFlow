@@ -358,7 +358,7 @@ struct ReducerCompositionTests {
     // nothing to run.
     let missing = forEach.reduce(into: &state, action: .row(id: 99, action: .add(8)))
     var dropped: [RowsAction] = []
-    #expect(missing.strippingDiagnosticDrops { action, _ in dropped.append(action) }.isNone)
+    #expect(missing.strippingDiagnosticDrops { action, _, _ in dropped.append(action) }.isNone)
     #expect(dropped == [.row(id: 99, action: .add(8))])
     #expect(state.rows.map(\.value) == [0, 8])
   }

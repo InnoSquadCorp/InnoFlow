@@ -215,12 +215,14 @@ public final class Store<R: Reducer> {
     flowTaskTracker: FlowTaskTracker?
   ) {
     // A drop report is not work: it is reported here, while the store
-    // handles the action, and the rest of the effect is classified as if the
+    // handles the action, with the cancellation ID an interpreter would have
+    // reported it with, and the rest of the effect is classified as if the
     // report were `.none`, so the report never creates an interpreter task.
-    let effect = reducedEffect.strippingDiagnosticDrops { action, reason in
+    let effect = reducedEffect.strippingDiagnosticDrops { action, reason, cancellationID in
       recordDrop(
         action, reason: reason,
-        context: .unmanaged(sequence: sequence, flowTaskTracker: flowTaskTracker))
+        context: .dropReport(
+          cancellationID: cancellationID, sequence: sequence, flowTaskTracker: flowTaskTracker))
     }
     let context: EffectExecutionContext
     switch effect.operation {

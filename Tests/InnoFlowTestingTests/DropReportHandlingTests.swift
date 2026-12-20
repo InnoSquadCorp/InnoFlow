@@ -376,7 +376,7 @@ struct DropReportHandlingTests {
     for spec in specs {
       var reported: [Int] = []
       let rest = spec.build { .reportDrop(.row(id: $0, action: .tap), reason: .missingChildState) }
-        .strippingDiagnosticDrops { action, reason in
+        .strippingDiagnosticDrops { action, reason, _ in
           guard case .row(let id, _) = action, reason == .missingChildState else { return }
           reported.append(id)
         }

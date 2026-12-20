@@ -1057,7 +1057,10 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   }
 
   /// This tree without its drop reports, which `report` receives in the
-  /// order the tree declares them.
+  /// order the tree declares them, each with the cancellation ID the
+  /// interpreter's context carries where the report is: the ID of the
+  /// innermost `cancellable`, `debounce` or `throttle` around it, or of the
+  /// optional-child lifetime that owns it, and `nil` outside them.
   ///
   /// A drop report is not work: a composition returns it for an action it
   /// dropped while reducing that action. The rest of the tree is the one the
@@ -1065,29 +1068,40 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// `concatenate` leaves the report out and collapses to a lone remaining
   /// child, ownership or a lifetime scope around nothing is nothing, and every
   /// other node keeps its kind. A tree without a report is returned as is.
-  package func strippingDiagnosticDrops(_ report: (Action, ActionDropReason) -> Void) -> Self {
+  package func strippingDiagnosticDrops(
+    _ report: (Action, ActionDropReason, AnyEffectID?) -> Void
+  ) -> Self {
     guard containsDiagnosticDrop else { return self }
-    guard isDeep else { return strippingShallowDiagnosticDrops(report) }
+    guard isDeep else { return strippingShallowDiagnosticDrops(under: nil, report) }
     // A deep tree is rebuilt without one native frame per level, as the
     // transforms rebuild it; subtrees without a report are kept as they are.
-    var levels: [(operation: Operation, children: [Self], rebuilt: [Self])] = []
-    var deepChild: Self? = self
+    // Each level keeps the cancellation ID its children are under.
+    var levels:
+      [(operation: Operation, children: [Self], rebuilt: [Self], cancellationID: AnyEffectID?)] =
+        []
+    var deepChild: (effect: Self, cancellationID: AnyEffectID?)? = (self, nil)
     while true {
-      if let effect = deepChild {
+      if let (effect, cancellationID) = deepChild {
         let operation = effect.operation
-        levels.append((operation, operation.nestedEffects, []))
+        levels.append(
+          (
+            operation, operation.nestedEffects, [],
+            operation.nestedCancellationID ?? cancellationID
+          ))
         deepChild = nil
       }
       let innermost = levels.count - 1
       let next = levels[innermost].rebuilt.count
       if next < levels[innermost].children.count {
         let child = levels[innermost].children[next]
+        let cancellationID = levels[innermost].cancellationID
         if !child.containsDiagnosticDrop {
           levels[innermost].rebuilt.append(child)
         } else if child.isDeep {
-          deepChild = child
+          deepChild = (child, cancellationID)
         } else {
-          levels[innermost].rebuilt.append(child.strippingShallowDiagnosticDrops(report))
+          levels[innermost].rebuilt.append(
+            child.strippingShallowDiagnosticDrops(under: cancellationID, report))
         }
         continue
       }
@@ -1099,15 +1113,19 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   }
 
   private func strippingShallowDiagnosticDrops(
-    _ report: (Action, ActionDropReason) -> Void
+    under cancellationID: AnyEffectID?,
+    _ report: (Action, ActionDropReason, AnyEffectID?) -> Void
   ) -> Self {
     guard containsDiagnosticDrop else { return self }
     let operation = self.operation
     if case .diagnosticDrop(let action, let reason) = operation {
-      report(action, reason)
+      report(action, reason, cancellationID)
       return .none
     }
-    let children = operation.nestedEffects.map { $0.strippingShallowDiagnosticDrops(report) }
+    let nestedID = operation.nestedCancellationID ?? cancellationID
+    let children = operation.nestedEffects.map {
+      $0.strippingShallowDiagnosticDrops(under: nestedID, report)
+    }
     return Self.rebuildingWithoutDrops(operation, from: children)
   }
 
@@ -1174,6 +1192,21 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
 }
 
 extension ReducerEffect.Operation {
+  /// The cancellation ID the interpreter adds to the context of the effects
+  /// this operation nests: that of a `cancellable`, `debounce` or `throttle`,
+  /// or of the lifetime that owns the nested effect.
+  fileprivate var nestedCancellationID: AnyEffectID? {
+    switch self {
+    case .cancellable(_, let id, _), .debounce(_, let id, _), .throttle(_, let id, _, _, _):
+      return id
+    case .owned(let owner, _):
+      return owner.cancellationID
+    case .none, .send, .output, .run, .scheduledRun, .merge, .concatenate, .cancel, .animation,
+      .optionalChild, .lifetimeScope, .diagnosticDrop:
+      return nil
+    }
+  }
+
   /// The effects this operation nests, in the order the transforms rebuild them.
   var nestedEffects: [ReducerEffect<Action, Output>] {
     switch self {

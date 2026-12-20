@@ -496,9 +496,18 @@ children, and derived `SelectedStore` projections.
   reducers return with `.none` in the report's place: `.merge(.send(x),
   report)` drains `x` with the reduction, as `.send(x)` does, and a report
   never creates a root interpreter task or takes a job level. A `TestStore`
-  leaves the report out before it classifies the effect. 6.1.0 and earlier
-  interpreted the effect around an `IfLet`/`IfCaseLet` report, so its sends
-  were reduced in a later job.
+  leaves the report out before it classifies the effect. The `Store` records
+  every report of the effect, in the order the tree declares them, before it
+  emits or starts any of the effect's work, wherever the tree declares it,
+  with the cancellation ID an interpreter reports it with: that of the
+  innermost `cancellable`, `debounce` or `throttle` around it, or of the
+  optional-child lifetime that owns it. 6.1.0 and earlier interpreted the
+  effect around an `IfLet`/`IfCaseLet` report, so its sends were reduced in
+  a later job, and recorded the report when the walk reached it: after a
+  sibling `.send` declared ahead of it was emitted, later for a report inside
+  a debounce or throttle or behind a `.run` in a `concatenate`, and not at
+  all where the walk did not reach it, as in a dispatch cancelled before its
+  walk.
 - Every throttle window owns one generation-scoped drain through its original deadline, including leading-only windows with no pending value. This bounds per-ID scope/window state, lets a later trailing request reuse the same deadline, and makes the active window visible to TestStore terminal verification without delaying leading-only effect ordering. The window ends when its drain fires, in the MainActor turn in which the drain selects the request to fire or finds none. A request that reads the clock after the deadline but before a late drain has fired still belongs to the window while the window holds a trailing request that can still proceed — it becomes the window's newest trailing request, or is dropped when it is leading-only — so a late drain never loses that request to a new window. A window past its deadline that holds no such request has ended: the next request opens a new window and releases the old one, whose stopped drain records no `throttledOrDebouncedCancellation` drop.
 - A reused trailing-throttle drain adopts the latest pending effect sequence
   and cancellation-ID ownership. Its timer is runtime-owned; each `FlowTask`

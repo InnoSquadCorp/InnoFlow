@@ -177,6 +177,24 @@ package struct EffectExecutionContext: Sendable {
     )
   }
 
+  /// Numeric-only context of a drop report's record. Like `unmanaged`, it
+  /// has no cancellation ownership; it carries the cancellation ID the
+  /// interpreter's context had where the report was declared, which the
+  /// record reports.
+  package static func dropReport(
+    cancellationID: AnyEffectID?,
+    sequence: UInt64? = nil,
+    flowTaskTracker: FlowTaskTracker? = nil
+  ) -> Self {
+    .init(
+      cancellationID: cancellationID,
+      sequence: sequence,
+      origin: nil,
+      flowTaskTracker: flowTaskTracker,
+      dispatchID: flowTaskTracker?.dispatchID
+    )
+  }
+
   package static func withCancellation(
     _ id: AnyEffectID,
     on existing: Self?

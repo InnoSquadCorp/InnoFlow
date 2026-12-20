@@ -49,7 +49,10 @@ public enum ActionDropReason: Sendable, Equatable {
   /// without an assertion, for a row action whose element is gone.
   /// `optionalChild` never reports it: it passes the action only to its
   /// parent while the child is absent. The store reports the drop while it
-  /// handles the action that was dropped.
+  /// handles the action that was dropped, before it runs any work of the
+  /// effect that action returned, with the cancellation ID of the innermost
+  /// `cancellable`, `debounce` or `throttle` that effect declares around the
+  /// report, or of the optional-child lifetime that owns it.
   ///
   /// A send through a collection row whose element was removed
   /// (`ScopedStore.send(_:)`) reports it in every build, with the parent
