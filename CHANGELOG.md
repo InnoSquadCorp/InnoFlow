@@ -14,6 +14,10 @@ a Swift package tag.
 
 ### Added
 
+- **Swift**: `IdentifiedArray.modify(id:_:)` mutates a stored element in place
+  without copying the storage the element holds. It returns `nil` for a missing
+  id, and a closure that changes the id stops the program. (A public addition:
+  the next release is a minor version.)
 - Kotlin/Android `1.0.0` packages for the core runtime, KSP `@InnoFlow`
   generation, testing, ViewModel lifecycle ownership, and Compose lifecycle
   collection, plus a real sample APK and published-artifact consumer fixture.
@@ -114,13 +118,26 @@ a Swift package tag.
   rule was reported as never referenced, a warning that is an error under
   `strictPhaseTotality: true`. The macro now reads these calls as it reads
   `Scope`; a phase that no rule references is still reported.
+- **Swift**: the `@InnoFlow` phase totality check now checks the enum the static
+  `phaseMap` is typed over. A map typed `PhaseMap<State, Action, State.Sync>`
+  next to an unrelated nested `Phase` reported every `Phase` case as never
+  referenced (an error under `strictPhaseTotality: true`). The macro reads the
+  phase type from the map's annotation (also behind a typealias the feature
+  declares) or from its initializer's generic arguments or key path, and checks
+  that enum when the feature declares it. When the type cannot be resolved, the
+  warning reports nothing and strict mode checks the nested `Phase` as before.
+  Within 6.x, no declaration 6.0.x accepted gains a diagnostic (contract 11).
 - **Swift**: `@InnoFlow` no longer rejects every helper named
   `reduce(into:action:)` as an explicit reducer. It looked only at the name and
   argument labels, so a static helper or an overload taking other types was
   rejected too. Only an instance method that takes the feature's own `inout
   State` and `Action` is an explicit reducer (contract 2), and it is still
   rejected; next to any other such function the macro adds its synthesized
-  witness.
+  witness. An instance method over the feature's `inout State` and `Action`,
+  also when they are spelled through typealiases the feature declares, is still
+  rejected with the explicit-reduce error and its Fix-It. A typealias declared
+  outside the feature is invisible to the macro, so the compiler reports the
+  redeclaration of the synthesized witness instead.
 - **Swift**: the optional-payload warning of `@InnoFlow` is decided from the
   syntax tree. It matched the end of the payload's spelling, so it also warned
   for a closure that returns an optional, a container of `.Optional<…>` and
@@ -149,10 +166,17 @@ a Swift package tag.
   true` or a newer debounce request) no longer visits every effect, pending
   debounce and throttle window alive in the store. The cancellation registry,
   pending debounces and throttle windows are indexed by the IDs their work
-  carries, so a cancellation no longer costs more as work under other IDs
-  grows. Results, order and the throttle fallback rules are unchanged. A
-  throttle window that retains trailing requests is still visited by every
-  cancellation, which drops the requests that can no longer proceed.
+  carries, so a cancellation no longer costs more as work under other IDs grows.
+  Results, order and the throttle fallback rules are unchanged. A throttle
+  window that carries none of the cancelled IDs is left as it is, including the
+  trailing requests it retains that can no longer proceed (for example because
+  their dispatch was cancelled). The window never fires or falls back to those
+  requests, and drops them when a cancellation of an ID it carries reaches it,
+  when it takes a new trailing request, or when it ends. Before, every ID
+  cancellation also dropped them from every window, so a window's behavior
+  depended on cancellations of IDs it does not carry. For example, a request
+  joining later could lose the awaited completion it inherits from them.
+  `TestStore` applies ID cancellations to windows the same way.
 - **Swift**: registering an effect with its dispatch no longer prunes the
   dispatch's earlier effects on every registration. Released entries are pruned
   once the list has doubled, so a dispatch that starts many effects no longer
@@ -169,6 +193,19 @@ a Swift package tag.
   `ScopedStore`, which a control reads while SwiftUI removes it, returns the
   last snapshot instead of asserting. Releasing the store likewise no longer
   notifies a reader of a single scope's or a selection's state.
+- **Swift**: a collection row whose value changes and whose element is removed
+  before SwiftUI's next update no longer traps a debug build when SwiftUI
+  evaluates the notified row body. The row answers `state` and dynamic-member
+  reads with its last snapshot; other stale reads keep the diagnostic.
+- **Swift**: a send through a removed collection row, from its `onDisappear` or
+  a control's binding setter, no longer traps a debug build. It returns a
+  finished task, reaches no reducer, and is reported through `didDropAction`
+  with `.missingChildState`.
+- **Swift**: a key-path selection that was read once and whose value never
+  changes no longer keeps its key path evaluated for the life of its owner. The
+  owner asks its readers once, at growing intervals, with a notification that
+  carries no value change, and releases the selection unless a reader reads it
+  again.
 - **Swift**: the first `scope(collection:)` of a large collection, and creating
   many selections at once, no longer take quadratic time. The projection
   registry compacted every entry at each 64th registration; it now waits for as
@@ -208,12 +245,13 @@ a Swift package tag.
   are collected once, when the runtime reads them at dispatch, and building or
   lifting an effect allocates no identifier set.
 - **Swift**: accepting, in the reduction turn, the cancellation that a deep
-  `merge` fold requests no longer walks everything below each level again. For a
-  fold that nests its earlier effects in the first branch
-  (`reduce(.none) { .merge($0, …) }`), and for any fold with few cancellation
-  identifiers, the time is now proportional to the depth instead of its square,
-  and the pass keeps no copy of the identifiers per level. Which cancellations
-  are accepted, their order, and what is left to admission are unchanged.
+  `merge` fold requests no longer walks everything below each level again.
+  Wherever the fold nests its earlier effects, and however many cancellation
+  identifiers it holds, the time is proportional to the depth instead of its
+  square. A fold nesting them in a later branch with new identifiers at every
+  level took 12.6 s at 4,000 levels in a release build and now takes 0.1 s. The
+  pass keeps no copy of the identifiers per level. Which cancellations are
+  accepted, their order, and what is left to admission are unchanged.
 - **Swift**: a `.cancel` that a `TestStore` runs deep inside a `merge` fold now
   checks whether it covers a buffered value before comparing delivery order. A
   deep fold that sends and cancels no longer takes time cubic in its depth; it
@@ -222,12 +260,6 @@ a Swift package tag.
   call instead of folding them, and the leading-only `throttle(_:for:)` says
   that the request opening a window keeps its dispatch's `FlowTask` open until
   the window ends, as the leading/trailing overload already did.
-- **Swift**: `merge` documents what the reduction-turn acceptance pass costs for
-  a fold that requests cancellation: time in proportion to the depth when the
-  fold nests its earlier effects in the first branch, and when it nests them in
-  a later branch, in proportion to the depth while it holds few cancellation
-  identifiers and otherwise to the square of the depth; pass the effects to one
-  `merge` call instead.
 - Validate Kotlin store capacity before attaching its owned Job, so rejected
   construction leaves the parent and existing siblings unchanged.
 - Preserve generic owner/inner type arguments in KSP factories, including
@@ -255,6 +287,15 @@ a Swift package tag.
 
 ### Changed
 
+- **Swift**: a drop report (from `IfLet`/`IfCaseLet`, and now
+  `ForEachReducer`/`ForEachIdentifiedReducer`) is recorded with `didDropAction`
+  while the store handles the action, and leaves the effect before the store
+  classifies it. An effect beside it, as in `.merge(.send(x), report)`, is
+  handled as if the report were `.none`: `x` is reduced with the action, where
+  6.1.0 reduced it in a later MainActor job. `TestStore` delivers in the same
+  order. `ForEachReducer` and `ForEachIdentifiedReducer` report a row action
+  whose row is gone with reason `.missingChildState`, without an assertion,
+  instead of dropping it silently.
 - **Swift**: the documentation of `FlowTask.finish()` and
   `OutputFlowTask.finish()` states that cancelling the task that awaits
   `finish()` cancels the dispatch.
@@ -266,7 +307,7 @@ a Swift package tag.
   well. Many effects go to `.merge` or `.concatenate` as one array instead of a
   pairwise fold. Inside `CombineReducers`, `IfLet` comes before a parent
   `Reduce` that sets the child to `nil`; the guide also describes the
-  `onMissing:` policy and the silent drop of a `ForEach` row action whose row
+  `onMissing:` policy and the report of a `ForEach` row action whose row
   is gone. An `onChange(of:)` inside a `phaseManaged: true` body does not see
   phase-map transitions (also in `PHASE_DRIVEN_MODELING.md` and the DocC
   catalog).
