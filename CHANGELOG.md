@@ -208,10 +208,12 @@ a Swift package tag.
   are collected once, when the runtime reads them at dispatch, and building or
   lifting an effect allocates no identifier set.
 - **Swift**: accepting, in the reduction turn, the cancellation that a deep
-  `merge` fold requests no longer walks everything below each level again. When
-  the fold's levels add few new identifiers, the time is now proportional to the
-  depth instead of its square. Which cancellations are accepted, their order,
-  and what is left to admission are unchanged.
+  `merge` fold requests no longer walks everything below each level again. For a
+  fold that nests its earlier effects in the first branch
+  (`reduce(.none) { .merge($0, …) }`), and for any fold with few cancellation
+  identifiers, the time is now proportional to the depth instead of its square,
+  and the pass keeps no copy of the identifiers per level. Which cancellations
+  are accepted, their order, and what is left to admission are unchanged.
 - **Swift**: a `.cancel` that a `TestStore` runs deep inside a `merge` fold now
   checks whether it covers a buffered value before comparing delivery order. A
   deep fold that sends and cancels no longer takes time cubic in its depth; it
@@ -221,10 +223,11 @@ a Swift package tag.
   that the request opening a window keeps its dispatch's `FlowTask` open until
   the window ends, as the leading/trailing overload already did.
 - **Swift**: `merge` documents what the reduction-turn acceptance pass costs for
-  a fold that requests cancellation: time in proportion to the fold's depth when
-  its levels add few new identifiers, and to the depth times the number of
-  identifiers when every level adds one; pass the effects to one `merge` call
-  instead.
+  a fold that requests cancellation: time in proportion to the depth when the
+  fold nests its earlier effects in the first branch, and when it nests them in
+  a later branch, in proportion to the depth while it holds few cancellation
+  identifiers and otherwise to the square of the depth; pass the effects to one
+  `merge` call instead.
 - Validate Kotlin store capacity before attaching its owned Job, so rejected
   construction leaves the parent and existing siblings unchanged.
 - Preserve generic owner/inner type arguments in KSP factories, including
