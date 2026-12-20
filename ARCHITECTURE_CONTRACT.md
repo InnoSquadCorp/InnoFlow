@@ -162,8 +162,9 @@ expose the same tiered read contract:
 - `SelectedStore.optionalValue` returns `nil` when the parent is gone or the
   projection is inactive. Treat `nil` as "regenerate the projection."
 - `SelectedStore` dynamic-member reads follow the same observer-facing policy
-  as `ScopedStore`: they diagnose a dead projection in debug and return the
-  last valid cached snapshot in optimized builds.
+  as `ScopedStore`: they diagnose a dead projection in debug, except a
+  selection of a removed collection row that had view readers (below), and
+  return the last valid cached snapshot in optimized builds.
 - `ScopedStore.requireAlive()` and `SelectedStore.requireAlive()` trap with
   `preconditionFailure` when the projection is dead, including release builds.
   Use these explicit paths only when liveness is a caller-owned precondition.
@@ -182,13 +183,18 @@ expose the same tiered read contract:
   again only because its element was removed, and a binding's getter, which
   SwiftUI reads while it removes a control, returns the last snapshot without
   the debug diagnostic. A collection row that had view readers — a `state` or
-  dynamic-member read while it was alive — when its element is removed
-  answers `state` and dynamic-member reads with its last snapshot from then
-  on, without the debug diagnostic, because SwiftUI can evaluate a body that
-  read the row after the list body drops the row, whatever invalidated that
-  body: the row's own value, a selection, `@State` or the environment. A row
-  without such a read before its removal keeps the diagnostic, as does every
-  other stale read, and `requireAlive()` still traps.
+  dynamic-member read, or a dynamic-member read of a selection created on
+  it, while it was alive — when its element is removed answers `state` and
+  dynamic-member reads with its last snapshot from then on, and every
+  selection created on it, also one created after the removal, answers
+  dynamic-member reads with its last value, without the debug diagnostic,
+  because SwiftUI can evaluate a body that read the row after the list body
+  drops the row, whatever invalidated that body: the row's own value,
+  another selection, `@State` or the environment. A row without such a read
+  before its removal keeps the diagnostic for itself and its selections, as
+  does every other stale read, including one after the release of the parent
+  store or of the row; `optionalState` and `optionalValue` return `nil`, and
+  `requireAlive()` still traps.
 - Closure-based selections are independent by default, including declared-
   dependency and memoized forms. An explicit semantic `id` opts into live-
   handle reuse at a matching call site, selector signature and value type;

@@ -210,12 +210,18 @@ a Swift package tag.
   last snapshot instead of asserting. Releasing the store likewise no longer
   notifies a reader of a single scope's or a selection's state.
 - **Swift**: a collection row whose element is removed no longer traps a debug
-  build when SwiftUI evaluates the row's body after dropping the row, whatever
-  invalidated that body: the row's own value, a selection, `@State` or the
-  environment. A row that was read through `state` or a dynamic member while it
-  was alive answers those reads with its last snapshot from then on. A row that
-  was not read before its removal keeps the stale-read diagnostic, and
-  `requireAlive()` still traps.
+  build when SwiftUI evaluates the row's body after dropping the row and that
+  body reads the row through `state`, a dynamic member, or a dynamic member of
+  a selection created on the row, whatever invalidated the body: the row's own
+  value, another selection, `@State` or the environment. A row that was read
+  in one of these ways while it was alive answers `state` and dynamic-member
+  reads with its last snapshot from then on, and every selection created on
+  it, also one the body creates after the removal, answers dynamic-member
+  reads with its last value. A row without such a read before its removal (one
+  read only through `optionalState`, `optionalValue`, `isAlive` or
+  `requireAlive()`, or not at all) keeps the stale-read diagnostic for itself
+  and its selections. `optionalState` and `optionalValue` return `nil`, and
+  `requireAlive()` of the row or of a selection still traps.
 - **Swift**: a send through a removed collection row, from its `onDisappear` or
   a control's binding setter, no longer traps a debug build. It returns a
   finished task, reaches no reducer, and is reported through `didDropAction`

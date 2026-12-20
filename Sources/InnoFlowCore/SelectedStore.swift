@@ -47,6 +47,16 @@ public final class SelectedStore<Value: Equatable & Sendable> {
   @ObservationIgnored private let valueResolver: @MainActor () -> Value?
   @ObservationIgnored private let inactiveMessage: @MainActor () -> String
   @ObservationIgnored private let parentReleasedMessage: @MainActor () -> String
+  /// Tells the source that a view read this selection while the source was
+  /// alive: a body that reads a selection created on a collection row reads
+  /// the row. `nil` for a selection created on a `Store`.
+  @ObservationIgnored private let recordViewReadOfSource: (@MainActor () -> Void)?
+  /// Whether the source answers a stale read with its last snapshot: a
+  /// collection row that had view readers when the removal of its element
+  /// deactivated it, while its parent store is alive. `nil` for a selection
+  /// created on a `Store`, whose stale reads are always diagnosed.
+  @ObservationIgnored private let sourceAnswersStaleReads: (@MainActor () -> Bool)?
+  @ObservationIgnored private var hasRecordedViewReadOfSource = false
   @ObservationIgnored private var storedIsActive: Bool = true
   @ObservationIgnored private let isActiveKeyPath: KeyPath<SelectedStore<Value>, Bool> =
     \SelectedStore<Value>.isActive
@@ -265,8 +275,9 @@ public final class SelectedStore<Value: Equatable & Sendable> {
   /// ``isAlive``) or where reading after a released parent is a contract
   /// violation. The crash is intentionally loud in both debug and release so
   /// a missing regenerate-on-dismiss step does not silently surface stale
-  /// data. SwiftUI view bodies that must survive a same-tick observer race can
-  /// use dynamic-member reads instead.
+  /// data, also for a selection of a collection row that views were reading
+  /// when its element was removed. SwiftUI view bodies that must survive a
+  /// same-tick observer race can use dynamic-member reads instead.
   ///
   /// Replaces the removed `value` accessor whose cached fallback could
   /// silently leak stale state in release builds.
@@ -291,7 +302,9 @@ public final class SelectedStore<Value: Equatable & Sendable> {
     observedOwnerIsAlive: @escaping @MainActor () -> Bool,
     valueResolver: @escaping @MainActor () -> Value?,
     inactiveMessage: @escaping @MainActor () -> String,
-    parentReleasedMessage: @escaping @MainActor () -> String
+    parentReleasedMessage: @escaping @MainActor () -> String,
+    recordViewReadOfSource: (@MainActor () -> Void)? = nil,
+    sourceAnswersStaleReads: (@MainActor () -> Bool)? = nil
   ) {
     self.storedCachedValue = initialValue
     self.parentObject = parentObject
@@ -300,8 +313,24 @@ public final class SelectedStore<Value: Equatable & Sendable> {
     self.valueResolver = valueResolver
     self.inactiveMessage = inactiveMessage
     self.parentReleasedMessage = parentReleasedMessage
+    self.recordViewReadOfSource = recordViewReadOfSource
+    self.sourceAnswersStaleReads = sourceAnswersStaleReads
   }
 
+  /// The selected value's member, for SwiftUI view bodies.
+  ///
+  /// A read of a selection that is no longer alive returns the last value
+  /// and is diagnosed in debug builds, except for a selection created on a
+  /// collection row that had view readers when the removal of its element
+  /// deactivated it: a read of the row through `state` or a dynamic member,
+  /// or a read of any selection created on it through a dynamic member,
+  /// while the row was alive. SwiftUI can evaluate a body that read the row
+  /// after dropping the row, whatever invalidated it, and from then on every
+  /// selection created on the row, also one that body creates, answers with
+  /// its last value. ``optionalValue`` still returns `nil` and
+  /// ``requireAlive(file:line:)`` still traps.
+  ///
+  /// See ARCHITECTURE_CONTRACT.md — "Projection lifecycle contract".
   public subscript<Member>(dynamicMember keyPath: KeyPath<Value, Member>) -> Member {
     // SwiftUI can read a projection on the same tick that its parent is
     // released. Match ScopedStore's observer-facing contract: diagnose the
@@ -316,8 +345,18 @@ public final class SelectedStore<Value: Equatable & Sendable> {
       return cachedValue[keyPath: keyPath]
     }
     guard sourceIsAlive(), storedIsActive else {
-      assertionFailure(inactiveMessage())
+      // A selection of a row that view readers were reading when its element
+      // was removed: SwiftUI can evaluate such a body after the list body
+      // dropped the row, whatever invalidated it, and that read gets the
+      // last value, as the row's own state read gets its last snapshot.
+      if sourceAnswersStaleReads?() != true {
+        assertionFailure(inactiveMessage())
+      }
       return cachedValue[keyPath: keyPath]
+    }
+    if !hasRecordedViewReadOfSource, let recordViewReadOfSource {
+      hasRecordedViewReadOfSource = true
+      recordViewReadOfSource()
     }
     return cachedValue[keyPath: keyPath]
   }
@@ -712,6 +751,12 @@ extension ScopedStore {
           stableID: self?.stableID,
           reason: "the parent scoped store was released"
         )
+      },
+      recordViewReadOfSource: { @MainActor [weak self] in
+        self?.recordViewReadThroughSelection()
+      },
+      sourceAnswersStaleReads: { @MainActor [weak self] in
+        self?.answersStaleSelectionReadsWithLastValue == true
       }
     )
     if let cacheKey {

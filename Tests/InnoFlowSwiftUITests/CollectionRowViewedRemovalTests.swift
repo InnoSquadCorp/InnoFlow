@@ -22,10 +22,25 @@ import Testing
 // snapshot instead of the stale-read diagnostic, which traps in a debug
 // build. A row that was not read before the removal keeps the diagnostic;
 // the subprocess contract tests lock that control, because it traps.
+//
+// A body can read the row only through a selection created on it. Such a
+// read is a view read of the row too: from the row's deactivation on, every
+// selection created on the row answers dynamic-member reads with its last
+// value, also one the body creates after the removal, and the row answers
+// `state` with its last snapshot.
 
 private struct ViewedRow: Equatable, Identifiable, Sendable {
   let id: Int
   var title: String
+}
+
+/// A value derived from a row, read through a selection's dynamic member.
+private struct ViewedLabel: Equatable, Sendable {
+  var text: String
+}
+
+extension ViewedRow {
+  fileprivate var label: ViewedLabel { ViewedLabel(text: title) }
 }
 
 private struct ViewedFeature: Reducer {
@@ -71,6 +86,27 @@ private let viewedRowPath = CollectionActionPath<
 
 private typealias ViewedRowStore = ScopedStore<ViewedFeature, ViewedRow, ViewedFeature.RowAction>
 
+/// The selection a row body creates on its row, of the given kind.
+@MainActor
+private func selectLabel(
+  of row: ViewedRowStore, _ kind: CollectionRowViewedRemovalTests.SelectionKind
+) -> SelectedStore<ViewedLabel> {
+  switch kind {
+  case .keyPath:
+    row.select(\.label)
+  case .dependingOn:
+    row.select(dependingOn: \.title) { ViewedLabel(text: $0) }
+  case .dependingOnAll:
+    row.select(dependingOnAll: \.id, \.title) { _, title in ViewedLabel(text: title) }
+  case .selector:
+    row.select { ViewedLabel(text: $0.title) }
+  case .memoized:
+    row.select(memoize: true) { ViewedLabel(text: $0.title) }
+  case .semanticID:
+    row.select(id: "label") { ViewedLabel(text: $0.title) }
+  }
+}
+
 @Suite(
   "A removed row that views were reading answers its last snapshot", .serialized,
   .timeLimit(.minutes(5)))
@@ -103,6 +139,53 @@ struct CollectionRowViewedRemovalTests {
 
     #expect(row.title == "renamed")
     #expect(row.state.title == "renamed")
+  }
+
+  /// The kinds of selection a body can create on a row.
+  enum SelectionKind: String, CaseIterable, Sendable {
+    case keyPath, dependingOn, dependingOnAll, selector, memoized, semanticID
+  }
+
+  /// What a view read before the row's removal.
+  enum ViewRead: String, CaseIterable, Sendable {
+    /// A selection created on the row, through a dynamic member.
+    case selection
+    /// The row, through a dynamic member.
+    case row
+  }
+
+  @Test(
+    "Selections of a row that views read before its removal answer their last value",
+    arguments: SelectionKind.allCases, ViewRead.allCases
+  )
+  func selectionReadsOfAViewedRemovedRow(kind: SelectionKind, viewRead: ViewRead) {
+    let store = Store(reducer: ViewedFeature(), initialState: .init())
+    let row = store.scope(collection: \.rows, action: viewedRowPath)[1]
+    let held = selectLabel(of: row, kind)
+    switch viewRead {
+    case .selection:
+      #expect(held.text == "t1")
+    case .row:
+      #expect(row.title == "t1")
+    }
+
+    store.send(.row(id: 1, action: .rename("renamed")))
+    store.send(.removeAndHighlight(remove: 1, highlight: 7))
+
+    #expect(held.isAlive == false)
+    #expect(held.optionalValue == nil)
+    for _ in 0..<3 {
+      // A handle a view kept, and a selection that a body evaluated after
+      // the removal creates, answer with the last value.
+      #expect(held.text == "renamed")
+      let created = selectLabel(of: row, kind)
+      #expect(created.text == "renamed")
+      #expect(created.isAlive == false)
+      #expect(created.optionalValue == nil)
+      // A read through the row's selection is a view read of the row.
+      #expect(row.title == "renamed")
+      #expect(row.optionalState == nil)
+    }
   }
 
   #if canImport(AppKit)
@@ -169,6 +252,58 @@ struct CollectionRowViewedRemovalTests {
       #expect(log.entries.filter { $0.hasPrefix("row 1:") }.allSatisfy { $0 == "row 1: t1 h7" })
       #expect(store.state.rows.map(\.id) == [0, 2, 3])
     }
+
+    @Test(
+      "A hosted row read only through a selection shows its last value after its removal",
+      arguments: Invalidation.allCases, SelectionKind.allCases
+    )
+    func hostedRowReadThroughASelectionRemovedWhileAnotherValueInvalidatesIt(
+      invalidation: Invalidation, kind: SelectionKind
+    ) {
+      for container in Container.allCases {
+        let store = Store(reducer: ViewedFeature(), initialState: .init())
+        let log = ViewedRenderLog()
+        let hooks = ViewedHooks()
+        let host = NSHostingView(
+          rootView: ViewedListView(
+            store: store, container: container, invalidation: invalidation, hooks: hooks,
+            log: log, read: .selection(kind))
+        )
+        host.frame = NSRect(x: 0, y: 0, width: 320, height: 480)
+        let window = NSWindow(
+          contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+
+        pump(host) { log.entries.contains("row 1: t1 h0") }
+        #expect(log.entries.contains("row 1: t1 h0"), "\(container)")
+
+        log.entries.removeAll()
+        switch invalidation {
+        case .rootSelection:
+          store.send(.removeAndHighlight(remove: 1, highlight: 7))
+        case .state, .environment:
+          hooks.highlight?.wrappedValue = 7
+          store.send(.remove(1))
+        }
+        pump(host) {
+          log.entries.contains("list: [0, 2, 3]") && log.entries.contains("row 0: t0 h7")
+        }
+
+        #expect(log.entries.contains("list: [0, 2, 3]"), "\(container)")
+        #expect(log.entries.contains("row 0: t0 h7"), "\(container)")
+        // `VStack` and `LazyVStack` evaluate the removed row after dropping
+        // it, and the selection the body creates there traps without the
+        // rule; `List` does not evaluate it.
+        if container != .list {
+          #expect(log.entries.contains("row 1: t1 h7"), "\(container)")
+        }
+        #expect(
+          log.entries.filter { $0.hasPrefix("row 1:") }.allSatisfy { $0 == "row 1: t1 h7" },
+          "\(container)")
+        window.contentView = nil
+      }
+    }
   #endif
 }
 
@@ -206,6 +341,7 @@ struct CollectionRowViewedRemovalTests {
     @Binding var stateHighlight: Int
     @Environment(\.viewedHighlight) private var environmentHighlight
     let log: ViewedRenderLog
+    let read: ViewedRowRead
 
     var body: some View {
       let highlight =
@@ -214,10 +350,22 @@ struct CollectionRowViewedRemovalTests {
         case .state: stateHighlight
         case .environment: environmentHighlight
         }
-      let title = row.title
+      let title =
+        switch read {
+        case .state: row.title
+        case .selection(let kind): selectLabel(of: row, kind).text
+        }
       let _ = log.entries.append("row \(row.id): \(title) h\(highlight)")
       Text("\(title) \(highlight)")
     }
+  }
+
+  /// How a row body reads the row.
+  private enum ViewedRowRead {
+    /// Through the row's dynamic member.
+    case state
+    /// Only through a selection of the given kind created on the row.
+    case selection(CollectionRowViewedRemovalTests.SelectionKind)
   }
 
   private struct ViewedListView: View {
@@ -226,6 +374,7 @@ struct CollectionRowViewedRemovalTests {
     let invalidation: CollectionRowViewedRemovalTests.Invalidation
     let hooks: ViewedHooks
     let log: ViewedRenderLog
+    var read: ViewedRowRead = .state
     @State private var highlight = 0
 
     var body: some View {
@@ -251,7 +400,8 @@ struct CollectionRowViewedRemovalTests {
     private func rowViews(_ rows: [ViewedRowStore]) -> some View {
       ForEach(rows) { row in
         ViewedRowView(
-          row: row, store: store, invalidation: invalidation, stateHighlight: $highlight, log: log)
+          row: row, store: store, invalidation: invalidation, stateHighlight: $highlight, log: log,
+          read: read)
       }
     }
   }

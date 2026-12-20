@@ -250,14 +250,18 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     so deactivation notifies only liveness readers (`isAlive`,
     `optionalState`, `optionalValue`), and a binding's getter returns the
     last snapshot without the stale-read diagnostic. A collection row that
-    had view readers — a `state` or dynamic-member read while it was alive —
-    when the removal of its element deactivated it answers `state` and
-    dynamic-member reads with its last snapshot from then on, without the
-    diagnostic, since SwiftUI can evaluate a body that read the row after
-    dropping the row, whatever invalidated that body (the row's own value, a
-    selection, `@State`, the environment). A row without such a read before
-    its deactivation keeps the diagnostic, as does every other stale read,
-    and `requireAlive()` still traps. A
+    had view readers — a `state` or dynamic-member read, or a dynamic-member
+    read of a selection created on it, while it was alive — when the removal
+    of its element deactivated it answers `state` and dynamic-member reads
+    with its last snapshot from then on, and every selection created on it,
+    also one created after the removal, answers dynamic-member reads with its
+    last value, without the diagnostic, since SwiftUI can evaluate a body
+    that read the row after dropping the row, whatever invalidated that body
+    (the row's own value, another selection, `@State`, the environment). A
+    row without such a read before its deactivation keeps the diagnostic for
+    itself and its selections, as does every other stale read, including one
+    after the release of the parent store or of the row; `optionalState` and
+    `optionalValue` return `nil`, and `requireAlive()` still traps. A
     `ScopedStore` that is released without being deactivated notifies no
     one, so a reader that needs that notification holds the scope.
     Creating a key-path selection never records an Observation access on the

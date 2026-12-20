@@ -350,6 +350,15 @@ enum StaleScopedStoreScenario: String {
   case collectionEntryRemovedAfterOptionalRead = "collection-entry-removed-after-optional-read"
   case collectionEntryRemovedAfterReadRequireAlive =
     "collection-entry-removed-after-read-require-alive"
+  case selectedDynamicMemberSourceRemovedAfterViewRead =
+    "selected-dynamic-member-source-removed-after-view-read"
+  case selectedDynamicMemberSourceRemovedAfterOptionalRead =
+    "selected-dynamic-member-source-removed-after-optional-read"
+  case selectedRequireAliveSourceRemovedAfterViewRead =
+    "selected-require-alive-source-removed-after-view-read"
+  case selectedDynamicMemberViewedRowReleased = "selected-dynamic-member-viewed-row-released"
+  case selectedDynamicMemberViewedRowStoreReleased =
+    "selected-dynamic-member-viewed-row-store-released"
 }
 
 enum StaleScopeHarnessError: Error, CustomStringConvertible {
@@ -1134,6 +1143,127 @@ private let staleScopedStoreHarnessSource = #"""
         _ = row.title
         store.send(.remove(id: targetID))
         _ = row.requireAlive()
+
+      case "selected-dynamic-member-source-removed-after-view-read":
+        // A view read the row through a selection created on it, or read the
+        // row itself, before its removal: from then on every selection
+        // created on the row, also one created after the removal, answers
+        // dynamic-member reads with its last value, as when SwiftUI evaluates
+        // a body that read the row after dropping it.
+        for readsThroughSelection in [true, false] {
+          let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+          let targetID = store.state.todos[0].id
+          let row = store.scope(
+            collection: \.todos,
+            action: CollectionRemovedFeature.Action.todoActionPath
+          )[0]
+          let held = row.select(\.title)
+          if readsThroughSelection {
+            _ = held[dynamicMember: \.count]
+          } else {
+            _ = row.title
+          }
+          store.send(.todo(id: targetID, action: .rename("Updated")))
+          store.send(.remove(id: targetID))
+          let created: [SelectedStore<String>] = [
+            row.select(\.title),
+            row.select(dependingOn: \.title) { $0 },
+            row.select(dependingOnAll: \.id, \.title) { _, title in title },
+            row.select { $0.title },
+            row.select(memoize: true) { $0.title },
+            row.select(id: "title") { $0.title },
+          ]
+          for selection in [held] + created {
+            guard selection[dynamicMember: \.self] == "Updated", selection.optionalValue == nil,
+              !selection.isAlive
+            else {
+              print("unexpected selection of a removed row \(selection[dynamicMember: \.self])")
+              Foundation.exit(1)
+            }
+          }
+          guard row.title == "Updated" else {
+            print("unexpected removed row \(row.title)")
+            Foundation.exit(1)
+          }
+        }
+        print("ok")
+
+      case "selected-dynamic-member-source-removed-after-optional-read":
+        // `optionalValue`, `isAlive` and `requireAlive()` read a selection
+        // without making its row a view reader's row: a later dynamic-member
+        // read is a stale read.
+        let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+        let targetID = store.state.todos[0].id
+        let row = store.scope(
+          collection: \.todos,
+          action: CollectionRemovedFeature.Action.todoActionPath
+        )[0]
+        let selectedTitle = row.select(\.title)
+        guard selectedTitle.optionalValue == "One", selectedTitle.isAlive,
+          selectedTitle.requireAlive() == "One"
+        else {
+          print("unexpected missing selection")
+          Foundation.exit(1)
+        }
+        store.send(.remove(id: targetID))
+        _ = selectedTitle[dynamicMember: \.count]
+
+      case "selected-require-alive-source-removed-after-view-read":
+        // A selection that views read still traps on `requireAlive()`.
+        let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+        let targetID = store.state.todos[0].id
+        let row = store.scope(
+          collection: \.todos,
+          action: CollectionRemovedFeature.Action.todoActionPath
+        )[0]
+        let selectedTitle = row.select(\.title)
+        _ = selectedTitle[dynamicMember: \.count]
+        store.send(.remove(id: targetID))
+        _ = selectedTitle.requireAlive()
+
+      case "selected-dynamic-member-viewed-row-released":
+        // Once the row itself is released, the parent-released diagnostic
+        // applies, whatever read the row before.
+        let selectedTitle: SelectedStore<String> = {
+          let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+          let targetID = store.state.todos[0].id
+          let row = store.scope(
+            collection: \.todos,
+            action: CollectionRemovedFeature.Action.todoActionPath
+          )[0]
+          let selectedTitle = row.select(\.title)
+          _ = selectedTitle[dynamicMember: \.count]
+          store.send(.remove(id: targetID))
+          return selectedTitle
+        }()
+        _ = selectedTitle[dynamicMember: \.count]
+
+      case "selected-dynamic-member-viewed-row-store-released":
+        // A removed row that views read keeps the diagnostic for its
+        // selections once its parent store is released, as its own state
+        // read does.
+        let (row, selectedTitle) = {
+          () -> (
+            ScopedStore<
+              CollectionRemovedFeature, CollectionRemovedFeature.Todo,
+              CollectionRemovedFeature.TodoAction
+            >,
+            SelectedStore<String>
+          ) in
+          let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+          let targetID = store.state.todos[0].id
+          let row = store.scope(
+            collection: \.todos,
+            action: CollectionRemovedFeature.Action.todoActionPath
+          )[0]
+          let selectedTitle = row.select(\.title)
+          _ = selectedTitle[dynamicMember: \.count]
+          store.send(.remove(id: targetID))
+          return (row, selectedTitle)
+        }()
+        withExtendedLifetime(row) {
+          _ = selectedTitle[dynamicMember: \.count]
+        }
 
       default:
         fatalError("Unknown stale scope scenario")

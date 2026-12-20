@@ -120,6 +120,52 @@ struct StaleScopeCrashContractTests {
     #expect(result.normalizedOutput.contains("source collection entry was removed") == true)
   }
 
+  @Test("Selections of a removed row that views read answer their last value in debug")
+  func viewedRowSelectionDynamicMemberContract() throws {
+    let result = try runStaleScopedStoreHarness(
+      scenario: .selectedDynamicMemberSourceRemovedAfterViewRead)
+
+    #expect(result.status == 0)
+    #expect(result.normalizedOutput == "ok")
+  }
+
+  @Test("A selection read only through liveness-aware reads still asserts after its row's removal")
+  func staleRowSelectionDynamicMemberAfterOptionalReadContract() throws {
+    let result = try runStaleScopedStoreHarness(
+      scenario: .selectedDynamicMemberSourceRemovedAfterOptionalRead)
+
+    #expect(result.status != 0)
+    #expect(result.normalizedOutput.contains("SelectedStore") == true)
+    #expect(result.normalizedOutput.contains("source collection entry was removed") == true)
+  }
+
+  @Test("requireAlive() of a selection of a removed row that views read still traps in debug")
+  func viewedRowSelectionRequireAliveContract() throws {
+    let result = try runStaleScopedStoreHarness(
+      scenario: .selectedRequireAliveSourceRemovedAfterViewRead)
+
+    #expect(result.status != 0)
+    #expect(result.normalizedOutput.contains("source collection entry was removed") == true)
+  }
+
+  @Test("A selection of a released row that views read still asserts in debug")
+  func viewedRowReleasedSelectionDynamicMemberContract() throws {
+    let result = try runStaleScopedStoreHarness(
+      scenario: .selectedDynamicMemberViewedRowReleased)
+
+    #expect(result.status != 0)
+    #expect(result.normalizedOutput.contains("parent scoped store was released") == true)
+  }
+
+  @Test("A selection of a viewed removed row asserts in debug once its store is released")
+  func viewedRowStoreReleasedSelectionDynamicMemberContract() throws {
+    let result = try runStaleScopedStoreHarness(
+      scenario: .selectedDynamicMemberViewedRowStoreReleased)
+
+    #expect(result.status != 0)
+    #expect(result.normalizedOutput.contains("SelectedStore") == true)
+  }
+
   @Test("ScopedStore requireAlive traps after parent release in optimized execution")
   func staleScopedStoreRequireAliveReleaseContract() throws {
     let result = try runStaleScopedStoreReleaseHarness(

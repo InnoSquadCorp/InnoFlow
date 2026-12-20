@@ -469,14 +469,15 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
     set { withMutation(keyPath: isActiveKeyPath) { storedIsActive = newValue } }
   }
   @ObservationIgnored private var onDeactivation: (@MainActor (AnyObject) -> Void)?
-  /// Whether this projection's state was read through `state` or a dynamic
-  /// member while it was alive, as a view body reads it.
+  /// Whether this projection's state was read while it was alive, as a view
+  /// body reads it: through `state`, a dynamic member, or a dynamic member of
+  /// a selection created on it.
   @ObservationIgnored private var hasViewReaders = false
   /// Whether the removal of this row's element deactivated it after it had
   /// view readers. SwiftUI can evaluate a body that read the row after the
   /// list body dropped the row, whatever invalidated that body, so from then
-  /// on `state` answers with the last snapshot instead of the stale-read
-  /// diagnostic.
+  /// on `state` answers with the last snapshot, and every selection created
+  /// on the row with its last value, instead of the stale-read diagnostic.
   @ObservationIgnored private var answersStaleReadsWithLastSnapshot = false
   @ObservationIgnored package let stableID: AnyHashable?
   @ObservationIgnored private nonisolated let stableIDDebugDescription: String?
@@ -500,11 +501,11 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
   /// ``optionalState`` only.
   ///
   /// A read of a projection that is no longer alive is diagnosed in debug
-  /// builds, except for a collection row that was read through `state` or a
-  /// dynamic member before the removal of its element deactivated it: a view
-  /// body read it, SwiftUI can evaluate that body after dropping the row,
-  /// whatever invalidated it, and from then on the read gets the last
-  /// snapshot.
+  /// builds, except for a collection row that was read through `state`, a
+  /// dynamic member, or a dynamic member of a selection created on it before
+  /// the removal of its element deactivated it: a view body read it, SwiftUI
+  /// can evaluate that body after dropping the row, whatever invalidated it,
+  /// and from then on the read gets the last snapshot.
   ///
   /// See ARCHITECTURE_CONTRACT.md — "Projection lifecycle contract".
   public var state: ChildState {
@@ -557,6 +558,22 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
   /// without copying the snapshot.
   package func recordCachedStateAccess() {
     access(keyPath: cachedStateKeyPath)
+  }
+
+  /// Records a dynamic-member read of a selection created on this projection
+  /// while it is alive: a view body that reads the selection reads the row,
+  /// as one that reads ``state`` does.
+  package func recordViewReadThroughSelection() {
+    guard parent != nil, storedIsActive else { return }
+    hasViewReaders = true
+  }
+
+  /// Whether a selection created on this projection answers a stale
+  /// dynamic-member read with its last value: when ``state`` answers it with
+  /// the last snapshot, a collection row that had view readers when the
+  /// removal of its element deactivated it, while its parent store is alive.
+  package var answersStaleSelectionReadsWithLastValue: Bool {
+    parent != nil && answersStaleReadsWithLastSnapshot
   }
 
   /// Whether this projection is still backed by a live parent store.
