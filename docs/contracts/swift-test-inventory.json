@@ -26,7 +26,7 @@
     "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift": "eaccb74e515f122de78c53b2789c54353b3c4c6c75c59357240070144eed22ec",
     "Tests/InnoFlowCoreTests/CompletionRelayConsistencyTests.swift": "33f09c88171a71b7251f49950e00c3633546520f232f8993ea5e1bb4b6aa50ab",
     "Tests/InnoFlowCoreTests/DeepEffectTraversalTests.swift": "72d62318abf96d44d4a92e110c5a67daaacbbed97d2af39cfd9f20ea8b41ede3",
-    "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift": "4a176511721769af72c6e72525c76ff13653104ccc7835bd022e7060bb51d002",
+    "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift": "f1ed899b4c8d2278f37522fde4242726a980c394b9f644032820aeed56039ebc",
     "Tests/InnoFlowCoreTests/DiagnosticsRingConsistencyTests.swift": "0605f6ac5c7e57e96a7d2d74b9887851cd2f0d2652a75a63976b5a4d6e7c548e",
     "Tests/InnoFlowCoreTests/DropReportCancellationIDTests.swift": "3d0086c7558441802f95790380f002a9f31b2888dfd2ff2a35f0f61bd1844936",
     "Tests/InnoFlowCoreTests/DropReportTimingTests.swift": "3eb256be160ae5d99da59cf735687eaf0b6b20781f6daa5ce62eae2ff0a31a08",
@@ -536,7 +536,7 @@
       "displayName": "A deep tree collects the cancellation identifiers of every level",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
       "identifier": "DeepEffectTreeTests/deepTreeCollectsEveryIdentifier()",
-      "line": 312,
+      "line": 326,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -545,7 +545,7 @@
       "displayName": "A deep fold lifted through Scope reduces every action",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
       "identifier": "DeepEffectTreeTests/liftedDeepFoldReducesEveryAction(_:)",
-      "line": 285,
+      "line": 299,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -554,7 +554,7 @@
       "displayName": "Releasing a deep fold takes no native stack per level",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
       "identifier": "DeepEffectTreeTests/releasingDeepFold(_:)",
-      "line": 325,
+      "line": 339,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -563,7 +563,7 @@
       "displayName": "Releasing a deep tree keeps the deep subtrees another tree still holds",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
       "identifier": "DeepEffectTreeTests/releasingKeepsSharedSubtrees()",
-      "line": 339,
+      "line": 353,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -572,7 +572,7 @@
       "displayName": "map and mapOutput rebuild a tree node for node",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
       "identifier": "DeepEffectTreeTests/transformsRebuildTheSameTree(depth:)",
-      "line": 300,
+      "line": 314,
       "target": "InnoFlowCoreTests"
     },
     {

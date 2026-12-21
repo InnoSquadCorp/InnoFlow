@@ -12,34 +12,48 @@ import Testing
 // releasing it must not take native stack in proportion to its depth. The
 // Store test runs in a debug build on the main thread, whose stack a
 // recursive walk of `liftedDepth` overflows; the transforms and the release
-// run on a thread with a small stack, which a recursive walk of a fraction of
-// that depth overflows, so they prove the same at a depth that keeps them
+// run on a thread with a smaller stack, which a recursive walk of a fraction
+// of that depth overflows, so they prove the same at a depth that keeps them
 // short. The rebuilt tree must be the tree the recursive transforms build,
 // node for node, because a Store runs the children of an effect at job levels
 // that follow its shape.
+//
+// The transforms still recurse through a subtree nested fewer than 32
+// levels, and a sanitizer build enlarges those frames: under
+// AddressSanitizer the shallow subtree of a mixed tree overflowed a secondary
+// thread's 512 KiB stack after 23 levels on arm64. The transforms therefore
+// run on a quarter of the main thread's stack, which holds that recursion in
+// every build. A release takes a few small frames per shallow
+// level and runs on a secondary thread's default stack.
 
 // Before the transforms and the release walked deep trees with an explicit
 // stack, a lifted fold overflowed the main thread at 2,000 levels (and passed
-// at 1,500), the transforms of a mixed tree overflowed the small stack at
-// 100 levels (passed at 50) and a release at 2,000 (passed at 1,000). Each
-// depth is twice the depth that overflowed, which leaves a margin.
+// at 1,500) and a release overflowed 512 KiB at 2,000 (passed at 1,000).
+// Transforms that recursed through every level overflowed 2 MiB with a mixed
+// tree of 300 levels (and passed at 200). Each depth is twice the depth that
+// overflowed, which leaves a margin.
 private let liftedDepth = 4_000
-private let transformedDepth = 200
+private let transformedDepth = 600
 private let releasedDepth = 4_000
 
-/// The stack of the thread `onSmallStack` runs on: a secondary thread's
-/// default size, a sixteenth of the main thread's.
-private let smallStackSize = 512 * 1_024
+/// The stack of the thread the transforms run on: a quarter of the main
+/// thread's.
+private let transformStackSize = 2 * 1_024 * 1_024
 
-/// Runs `body` on a thread whose stack holds `smallStackSize` bytes and
-/// returns its result, so a walk that recursed once per level of a tree would
-/// overflow it at a sixteenth of the depth the main thread allows.
-private func onSmallStack<Result: Sendable>(
+/// The stack of the thread a release runs on: a secondary thread's default
+/// size, a sixteenth of the main thread's.
+private let releaseStackSize = 512 * 1_024
+
+/// Runs `body` on a thread whose stack holds `stackSize` bytes and returns
+/// its result, so a walk that recursed once per level of a tree would
+/// overflow it at a fraction of the depth the main thread allows.
+private func onThread<Result: Sendable>(
+  stackSize: Int,
   _ body: @escaping @Sendable () -> Result
 ) async -> Result {
   await withCheckedContinuation { (continuation: CheckedContinuation<Result, Never>) in
     let thread = Thread { continuation.resume(returning: body()) }
-    thread.stackSize = smallStackSize
+    thread.stackSize = stackSize
     thread.start()
   }
 }
@@ -299,7 +313,7 @@ struct DeepEffectTreeTests {
 
   @Test("map and mapOutput rebuild a tree node for node", arguments: [8, transformedDepth])
   func transformsRebuildTheSameTree(depth: Int) async {
-    let rebuilt = await onSmallStack { RebuiltTrees(depth: depth) }
+    let rebuilt = await onThread(stackSize: transformStackSize) { RebuiltTrees(depth: depth) }
 
     #expect(rebuilt.mappedShape == rebuilt.expectedMappedShape)
     #expect(rebuilt.actionCalls == rebuilt.expectedActionCalls)
@@ -327,7 +341,7 @@ struct DeepEffectTreeTests {
     arguments: [DeepEffectFold.leftMerge, .rightConcatenate]
   )
   func releasingDeepFold(_ fold: DeepEffectFold) async {
-    let released = await onSmallStack {
+    let released = await onThread(stackSize: releaseStackSize) {
       var tree: EffectTask<Int>? = fold.fold((0..<releasedDepth).map { .send($0) })
       let built = tree?.isNone == false
       tree = nil
