@@ -60,15 +60,15 @@ def sample_events(revision):
 
 def passing_output(titles):
     return "\n".join([f'✔ Test "{title}" passed after 1.234 seconds.' for title in titles.values()] +
-                     ['✔ Test run with 17 tests passed after 123.456 seconds.'])
+                     ['✔ Test run with 28 tests passed after 123.456 seconds.'])
 
 
 class ContractMeasurementTests(unittest.TestCase):
     def setUp(self):
         self.titles = BENCH.inventory(ROOT)
 
-    def test_exact_inventory_has_all_seventeen_functions(self):
-        self.assertEqual(len(self.titles), 17)
+    def test_exact_inventory_has_all_twenty_eight_functions(self):
+        self.assertEqual(len(self.titles), 28)
         self.assertEqual(sorted(self.titles), BENCH.EXPECTED_IDS)
 
     def test_identical_observer_insertion_preserves_original(self):
@@ -95,15 +95,15 @@ class ContractMeasurementTests(unittest.TestCase):
 
     def test_output_requires_all_passing_titles_and_final_count(self):
         good = passing_output(self.titles)
-        self.assertEqual(len(BENCH.validate_test_output(good, self.titles)), 17)
-        for bad in ("\n".join(good.splitlines()[1:]), good.replace("17 tests passed", "16 tests passed"),
+        self.assertEqual(len(BENCH.validate_test_output(good, self.titles)), 28)
+        for bad in ("\n".join(good.splitlines()[1:]), good.replace("28 tests passed", "27 tests passed"),
                     good + '\n✔ Test "extra" passed after 1.0 seconds.', good.replace("passed after", "skipped after", 1)):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 BENCH.validate_test_output(bad, self.titles)
 
     def test_real_swift_63_summary_with_suite_count(self):
-        good = passing_output(self.titles).replace("17 tests passed", "17 tests in 5 suites passed")
-        self.assertEqual(len(BENCH.validate_test_output(good, self.titles)), 17)
+        good = passing_output(self.titles).replace("28 tests passed", "28 tests in 5 suites passed")
+        self.assertEqual(len(BENCH.validate_test_output(good, self.titles)), 28)
         eight = dict(list(self.titles.items())[:7])
         eight["cacheFailedBuildTitle"] = "A failed build is removed and the same key can retry successfully"
         output = "\n".join(f'✔ Test "{title}" passed after 0.004 seconds.' for title in eight.values())
@@ -117,13 +117,13 @@ class ContractMeasurementTests(unittest.TestCase):
                 self.assertEqual(result["directSwiftcInvocations"], count)
                 self.assertEqual(len(result["macroScratchRoots"]), roots)
                 self.assertEqual(result["nestedSwiftBuildInvocations"], 11)
-                self.assertEqual(result["scenarioExecutions"], 16)
+                self.assertEqual(result["scenarioExecutions"], 27)
                 self.assertEqual(result["directSwiftcSeconds"], count * 1.25)
 
     def test_missing_scenario_cannot_be_a_cache_speedup(self):
         events = sample_events("candidate")
         events.pop(next(index for index, event in enumerate(events) if event["scenarioEnvironment"]))
-        with self.assertRaisesRegex(ValueError, "16 subprocess"):
+        with self.assertRaisesRegex(ValueError, "27 subprocess"):
             BENCH.validate_events(events, "candidate")
 
     def test_wrong_scenario_outcome_fails(self):
@@ -358,7 +358,7 @@ else:
                 self.assertAlmostEqual(result["buildPlusTestSeconds"],
                                        result["rootBuild"]["elapsedSeconds"] + result["testExecution"]["elapsedSeconds"])
                 self.assertGreater(result["subprocesses"]["nestedSwiftBuildSeconds"], result["buildPlusTestSeconds"])
-                self.assertEqual(result["observedEventCount"], 44 if revision == "baseline" else 33)
+                self.assertEqual(result["observedEventCount"], 55 if revision == "baseline" else 44)
 
     def test_fake_failed_tests_keep_raw_events(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -367,7 +367,7 @@ else:
             result = BENCH.measure_phase(root, "candidate", "clean", self.titles, root / "logs", root / "tmp",
                                          time.monotonic() + 10, prefix)
             self.assertEqual(result["status"], "failed")
-            self.assertEqual(result["observedEventCount"], 33)
+            self.assertEqual(result["observedEventCount"], 44)
             self.assertTrue((root / "logs/candidate-clean/events.json").exists())
             self.assertNotIn("buildPlusTestSeconds", result)
 

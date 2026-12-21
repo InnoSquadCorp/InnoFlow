@@ -70,8 +70,8 @@ struct IdentifiedArrayModifyTests {
   func modifyWithoutAResultReportsTheElement() {
     var rows = makeRows()
 
-    let found = rows.modify(id: 1) { $0.title = "z" }
-    let missing = rows.modify(id: 9) { $0.title = "z" }
+    let found: Void? = rows.modify(id: 1) { $0.title = "z" }
+    let missing: Void? = rows.modify(id: 9) { $0.title = "z" }
 
     #expect(found != nil)
     #expect(missing == nil)
