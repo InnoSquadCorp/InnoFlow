@@ -3,6 +3,8 @@ import InnoFlowCore
 import InnoFlowTesting
 import Testing
 
+@testable import InnoFlowCoreTestSupport
+
 @Suite("TestStore dispatch consistency", .serialized, .timeLimit(.minutes(5)))
 @MainActor
 struct TestStoreDispatchConsistencyTests {
@@ -165,7 +167,7 @@ struct TestStoreDispatchConsistencyTests {
     var starts = started.stream.makeAsyncIterator()
     _ = await starts.next()
     store.finishActivity.waitTimeoutObserver = { _ in waiting.continuation.yield(()) }
-    let finishing = Task { await task.finish(timeout: .seconds(60)) }
+    let finishing = Task { await task.finish(timeout: scaledTestDeadline(.seconds(60))) }
     var waits = waiting.stream.makeAsyncIterator()
     _ = await waits.next()
     finishing.cancel()
@@ -195,7 +197,7 @@ struct TestStoreDispatchConsistencyTests {
     var starts = started.stream.makeAsyncIterator()
     _ = await starts.next()
     store?.finishActivity.waitTimeoutObserver = { _ in waiting.continuation.yield(()) }
-    let finishing = Task { await task.finish(timeout: .seconds(60)) }
+    let finishing = Task { await task.finish(timeout: scaledTestDeadline(.seconds(60))) }
     var waits = waiting.stream.makeAsyncIterator()
     _ = await waits.next()
     store = nil
@@ -282,7 +284,7 @@ struct TestStoreDispatchConsistencyTests {
     store.assertionFailureReporter = { message, _, _ in failures.append(message) }
     let waiting = AsyncStream<Void>.makeStream()
     store.finishActivity.waitTimeoutObserver = { _ in waiting.continuation.yield(()) }
-    let receiving = Task { await store.receiveOutput(6, timeout: .seconds(60)) }
+    let receiving = Task { await store.receiveOutput(6, timeout: scaledTestDeadline(.seconds(60))) }
     var waits = waiting.stream.makeAsyncIterator()
     _ = await waits.next()
     receiving.cancel()
@@ -345,7 +347,8 @@ struct TestStoreDispatchConsistencyTests {
       budgets.append($0)
       waiting.continuation.yield(())
     }
-    let receiving = Task { await store.receiveOutput(9, timeout: .seconds(10)) }
+    let deadline = scaledTestDeadline(.seconds(10))
+    let receiving = Task { await store.receiveOutput(9, timeout: deadline) }
     var waits = waiting.stream.makeAsyncIterator()
     _ = await waits.next()
     store.deliverOutput(1, context: nil)
@@ -355,7 +358,7 @@ struct TestStoreDispatchConsistencyTests {
     store.deliverOutput(9, context: nil)
     await receiving.value
     #expect(budgets.count == 3)
-    #expect(budgets.allSatisfy { $0 <= .seconds(10) })
+    #expect(budgets.allSatisfy { $0 <= deadline })
     #expect(zip(budgets, budgets.dropFirst()).allSatisfy { $1 <= $0 })
     #expect(store.finishActivity.pendingWaiterCount == 0)
     await store.finish()

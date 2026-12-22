@@ -37,6 +37,9 @@ package final class StoreEffectBridge<Action: Sendable, Output: Sendable> {
   private let boundaries = EffectCancellationBoundaries()
 
   private var debounceStateByID: [AnyEffectID: DebounceState] = [:]
+  /// The owner IDs of the debounce states whose scope carries each ID, so an
+  /// ID cancellation visits only the states it can clear.
+  private var debounceOwnerIDsByCarriedID: [AnyEffectID: Set<AnyEffectID>] = [:]
   private var nextDebounceGenerationValue: UInt64 = 0
   private var compositeTasksByToken: [UUID: TrackedCompositeTask] = [:]
   private var compositeTokensByID: [AnyEffectID: Set<UUID>] = [:]
@@ -140,11 +143,13 @@ package final class StoreEffectBridge<Action: Sendable, Output: Sendable> {
 
     debounceStateByID[scope.ownerID]?.task?.cancel()
     nextDebounceGenerationValue &+= 1
-    debounceStateByID[scope.ownerID] = .init(
-      scope: scope,
-      generation: nextDebounceGenerationValue,
-      task: nil
-    )
+    if let replaced = debounceStateByID.updateValue(
+      .init(scope: scope, generation: nextDebounceGenerationValue, task: nil),
+      forKey: scope.ownerID
+    ) {
+      unindexDebounceState(replaced.scope)
+    }
+    indexDebounceState(scope)
     return nextDebounceGenerationValue
   }
 
@@ -174,14 +179,27 @@ package final class StoreEffectBridge<Action: Sendable, Output: Sendable> {
 
   package func clearDebounceStates(where shouldClear: (DelayedEffectScope) -> Bool) {
     for (id, state) in Array(debounceStateByID) where shouldClear(state.scope) {
-      debounceStateByID.removeValue(forKey: id)?.task?.cancel()
+      removeDebounceState(for: id)?.task?.cancel()
+    }
+  }
+
+  /// Clears the debounce states whose scope carries `id` and that
+  /// `shouldClear` selects; a state that does not carry `id` is never read.
+  private func clearDebounceStates(
+    carrying id: AnyEffectID,
+    where shouldClear: (DelayedEffectScope) -> Bool
+  ) {
+    guard let ownerIDs = debounceOwnerIDsByCarriedID[id] else { return }
+    for ownerID in ownerIDs {
+      guard let state = debounceStateByID[ownerID], shouldClear(state.scope) else { continue }
+      removeDebounceState(for: ownerID)?.task?.cancel()
     }
   }
 
   @discardableResult
   package func finishDebounceState(for id: AnyEffectID, generation: UInt64) -> Bool {
     guard debounceStateByID[id]?.generation == generation else { return false }
-    debounceStateByID.removeValue(forKey: id)
+    removeDebounceState(for: id)
     return true
   }
 
@@ -190,7 +208,36 @@ package final class StoreEffectBridge<Action: Sendable, Output: Sendable> {
       state.task?.cancel()
     }
     debounceStateByID.removeAll(keepingCapacity: true)
+    debounceOwnerIDsByCarriedID.removeAll(keepingCapacity: true)
     throttleState.clearAll()
+  }
+
+  /// IDs under which a pending debounce state is indexed.
+  package var indexedDebounceIDCount: Int {
+    debounceOwnerIDsByCarriedID.count
+  }
+
+  @discardableResult
+  private func removeDebounceState(for ownerID: AnyEffectID) -> DebounceState? {
+    guard let removed = debounceStateByID.removeValue(forKey: ownerID) else { return nil }
+    unindexDebounceState(removed.scope)
+    return removed
+  }
+
+  private func indexDebounceState(_ scope: DelayedEffectScope) {
+    debounceOwnerIDsByCarriedID[scope.ownerID, default: []].insert(scope.ownerID)
+    for id in scope.inheritedCancellationIDs {
+      debounceOwnerIDsByCarriedID[id, default: []].insert(scope.ownerID)
+    }
+  }
+
+  private func unindexDebounceState(_ scope: DelayedEffectScope) {
+    for id in CollectionOfOne(scope.ownerID) + scope.inheritedCancellationIDs {
+      debounceOwnerIDsByCarriedID[id]?.remove(scope.ownerID)
+      if debounceOwnerIDsByCarriedID[id]?.isEmpty == true {
+        debounceOwnerIDsByCarriedID.removeValue(forKey: id)
+      }
+    }
   }
 
   package func registerCompositeTask(
@@ -291,8 +338,8 @@ package final class StoreEffectBridge<Action: Sendable, Output: Sendable> {
       return scope.sequence <= sequence
         || scope.shouldProceed == false
     }
-    clearDebounceStates(where: shouldCancel)
-    throttleState.clearStates(where: shouldCancel)
+    clearDebounceStates(carrying: id, where: shouldCancel)
+    throttleState.clearStates(carrying: id, where: shouldCancel)
   }
 
   private func cancelAllDelayedState(upTo sequence: UInt64) {
@@ -327,18 +374,16 @@ package final class StoreEffectBridge<Action: Sendable, Output: Sendable> {
       }
     }
 
-    for state in debounceStateByID.values {
-      let scope = state.scope
-      guard scope.contains(id) else { continue }
+    for ownerID in debounceOwnerIDsByCarriedID[id] ?? [] {
+      guard let scope = debounceStateByID[ownerID]?.scope else { continue }
       guard scope.sequence <= sequence || scope.shouldProceed == false else { continue }
       if let dispatchID = scope.cancellationContext?.dispatchID {
         dispatchIDs.insert(dispatchID)
       }
     }
     dispatchIDs.formUnion(
-      throttleState.cancellationTargetDispatchIDs { scope in
-        scope.contains(id)
-          && (scope.sequence <= sequence || scope.shouldProceed == false)
+      throttleState.cancellationTargetDispatchIDs(carrying: id) { scope in
+        scope.sequence <= sequence || scope.shouldProceed == false
       }
     )
     dispatchIDs.formUnion(runtime.cancellationTargetDispatchIDs(id: id, upTo: sequence))

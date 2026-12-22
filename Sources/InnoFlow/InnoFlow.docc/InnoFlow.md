@@ -128,7 +128,8 @@ debounce/throttle operators and explicit delays inside the effect body.
 Use `EffectTask.perform(operation:success:failure:)` for a single throwing
 request whose success and failure become actions; accepted cancellation emits
 neither terminal action. Use `Reducer.onChange(of:perform:)` only for a narrow
-equatable state slice.
+equatable state slice. It observes only the reducer it wraps, so inside the
+`body` of a `phaseManaged: true` feature it does not see phase-map transitions.
 When a dependency already exposes an `AsyncSequence`, use the sequence-based `EffectTask.run`
 overloads to consume stream elements without adding a custom effect operation.
 

@@ -159,6 +159,29 @@ struct CounterView: View {
 
 `binding(_:to:)` is the canonical spelling. `binding(_:send:)` and existing trailing-closure calls such as `store.binding(\.$step) { .setStep($0) }` are semantically identical compatibility spellings that stay supported without deprecation; prefer `to:` in new code.
 
+### Modules with default MainActor isolation
+
+A target built in Swift 6 language mode with `.defaultIsolation(MainActor.self)`
+makes every unmarked declaration `@MainActor`, including a feature's nested
+`State`, `Action` and `Phase`. A feature that only uses `Reduce` still
+compiles, but composition and phase maps do not: `Scope(state: \.child, …)` and
+`IfLet` report that `WritableKeyPath<…>` does not conform to `Sendable`, and
+`onChange(of:)` and a `static let phaseMap` report a main actor-isolated
+conformance that cannot satisfy a `Sendable` requirement.
+
+Declare the feature `nonisolated` and leave its nested types unmarked:
+`@InnoFlow nonisolated struct Feature { … }`. The nested types inherit the
+opt-out, so key paths to their properties are `Sendable` and their `Equatable`
+and `Hashable` conformances are not isolated, as `Scope`, `IfLet`,
+`onChange(of:)` and `PhaseMap` require. `@BindableField`, `.run` effects,
+`phaseManaged: true`, and a `Store` or SwiftUI `store.binding` used from
+main-actor code keep working. Do not write `nonisolated` on a `State` that
+holds a `@BindableField`: the compiler rejects it for the wrapper's storage.
+The [default-isolation consumer](../Tests/Fixtures/DefaultIsolationConsumer/Sources/DefaultIsolationConsumer/Consumer.swift)
+compiles these shapes in CI and checks that the unmarked composition is still
+rejected. Swift 5 language mode with the same setting compiles unmarked
+features.
+
 ## Composition Surface
 
 InnoFlow 6.1.0 uses a small composition surface instead of multiple authoring styles.
@@ -282,6 +305,16 @@ IfLet(
 ```
 
 When the optional state is `nil`, child actions are ignored in release builds and asserted in debug builds.
+`onMissing:` selects that handling: `.assertOnly` (the default), `.ignore` (no assertion and no
+instrumentation report) or `.crash`.
+
+`CombineReducers` runs its reducers in declaration order, so list `IfLet` before a parent `Reduce`
+that sets the child to `nil` in response to a child action, such as a close button inside the
+child. With the parent first, the child never sees that action and debug builds stop at the
+assertion. `optionalChild(state:action:instanceID:reducer:)` always reduces the child before the
+parent. `IfCaseLet` follows the same order; a row action that reaches `ForEachReducer` or
+`ForEachIdentifiedReducer` after the parent removed the row is dropped without an assertion and
+reported to `didDropAction` with reason `.missingChildState`.
 
 ### `IfCaseLet`
 
@@ -318,14 +351,31 @@ ForEachReducer(
 )
 ```
 
+To change one element of an `IdentifiedArray` in a reducer, use `modify(id:_:)`, as in
+`state.todos.modify(id: id) { $0.isDone.toggle() }`. It mutates the stored element in place and
+returns `nil` when no element has the id. A write through `state.todos[id: id]` copies the element
+out and back, so every write copies the arrays and strings the element holds. The store keeps the
+state from before the action, which shares that storage, so the first change to it in an action
+copies it either way; `modify(id:_:)` saves the copies of later changes in the same action, and of
+every change to a value that nothing else shares. The closure must not change the element's id;
+doing so stops the program.
+
 ### `SelectedStore`
 
 `SelectedStore` is a read-only derived projection for expensive `Equatable` read models. A reader of
-a selection refreshes only when the selected value actually changes, provided it reads a selection
-it holds. Dynamic-member reads are SwiftUI view-body conveniences: they diagnose stale
-ownership in debug and use the last cached snapshot in optimized builds. Use
-`requireAlive()` when liveness is a precondition, or `optionalValue` when a
-released projection should be handled as absence.
+a selection refreshes when the selected value actually changes, provided it reads a selection it
+holds, and not on other state changes. Dynamic-member reads are SwiftUI view-body conveniences: they
+diagnose stale ownership in debug and use the last cached snapshot in optimized builds. A collection
+row that a view was reading, through its state or a selection created on it, is the exception once
+its element is removed: SwiftUI can evaluate the row's body after dropping the row, so the row and
+every selection created on it answer dynamic-member reads with their last value without the
+diagnostic. Use `requireAlive()` when liveness is a precondition, or `optionalValue` when a released
+projection should be handled as absence.
+
+One notification carries no value change: while a key-path selection's value stays unchanged, its
+owner notifies the selection's readers now and then, at growing intervals, and releases the
+selection when none reads it again. A view that still shows the value evaluates its body once more
+and keeps the selection; see "Key-path selection lifetime" in [MIGRATION.md](../MIGRATION.md).
 
 A key-path selection, `store.select(\.phase)`, records no read of the parent when it is
 created, so a view body can create it. Creating a closure-based selection (`select { ... }`,
@@ -397,6 +447,9 @@ The explicit-ID cache is weak; retain the `SelectedStore` when identity must
 survive repeated view evaluations. Key-path-only `select(\.phase)` keeps one
 identity while the selection is held or still observed: the owner retains it
 from a read until that read's notification and one more, then releases it.
+While the value does not change, the owner sends that notification itself, without a value
+change, after a growing number of state changes, so a reader that is gone does not keep the
+selection evaluated.
 See "Key-path selection lifetime" in [MIGRATION.md](../MIGRATION.md).
 
 Use `SelectedStore` for read-only projections. Keep mutable child flows on `ScopedStore`.
@@ -506,6 +559,11 @@ search.cancel()
 await search.finish()
 ```
 
+Cancelling the task that awaits `finish()` cancels the dispatch, as `cancel()`
+does. A task that is already cancelled cancels the dispatch as soon as it calls
+`finish()`: the sent action has already been reduced, but effects that have not
+started never run.
+
 A reducer may declare an `Output` for one-shot app-boundary intent. Subscribe
 before sending because `outputs()` is live and non-replaying; renderable or
 restorable data still belongs in `State`.
@@ -600,6 +658,16 @@ reducers that emit no app-boundary output:
 - `.debounce(id:for:)`
 - `.throttle(id:for:leading:trailing:)`
 - `.animation(_:)`
+
+A throttle window keeps the `FlowTask` of each request it holds open until the
+window ends, with the leading-only `throttle(_:for:)` as well, so awaiting
+`finish()` on the dispatch that opened a window lasts the whole interval.
+
+Pass many effects to `.merge` or `.concatenate` as one array, as in
+`.merge(effects)`, rather than folding them pairwise with
+`effects.reduce(.none) { .merge($0, $1) }`. The array form builds one node; a
+fold nests one level per effect, and every level adds work when the effect is
+lifted, interpreted and released.
 
 `EffectID<RawValue>` accepts any `Hashable & Sendable` raw value, so cancellation IDs can be
 string literals, dynamic strings, UUIDs, or domain-specific key types. Use `StaticEffectID` for the
@@ -774,12 +842,17 @@ Use these rules:
 
 - `PhaseMap` owns the declared phase key path; base reducers should not mutate it directly.
 - Matching transitions are evaluated against the previous phase after the base reducer finishes.
+- `onChange(of:)` observes only the reducer it wraps. `@InnoFlow(phaseManaged: true)` applies the
+  phase map outside `body`, so an `onChange(of: \.phase)` inside `body` never sees a phase-map
+  transition: handle the action that causes the transition, or observe the phase from the parent,
+  for example with `.onChange(of: \.child.phase)` applied to its `Scope`. When you apply
+  `.phaseMap(_:)` yourself, an `onChange` applied after it sees the transitions.
 - The first matching `On` rule wins. Returning `nil` from a guard means “consume the action, keep the current phase”.
 - `PhaseMap` remains partial by default. Unmatched phase/action pairs are legal no-ops unless a team opts into stricter validation in tests.
 - `@InnoFlow(phaseManaged: true, strictPhaseTotality: true)` makes every
-  directly declared `Phase` case appear as a static `From` source or `On`
-  target at compile time. Predicate and payload semantics still require
-  `requireComplete(...)` tests.
+  directly declared case of the map's phase enum appear as a static `From`
+  source or `On` target at compile time. Predicate and payload semantics still
+  require `requireComplete(...)` tests.
 - `PhaseTransitionGraph` remains a topology validation tool, not a general state-machine runtime.
 - `validatePhaseTransitions(...)` still exists for backward compatibility, but new examples should prefer `PhaseMap`.
 - Generated action path members strip one leading underscore, so `_loadedCasePath` becomes `loadedCasePath`.
@@ -792,9 +865,14 @@ Design rationale:
 - `PhaseMap` owns runtime phase movement and conditional resolution after the reducer has finished mutating non-phase state.
 - Guard-bearing graph metadata remains intentionally out of scope.
 - `@InnoFlow(phaseManaged: true)` keeps the name-based unreferenced-case
-  warning. Adding `strictPhaseTotality: true` promotes that declaration check
-  to an error; neither mode claims graph reachability, arbitrary predicate, or
-  payload-domain exhaustiveness.
+  warning for the map's phase enum: the enum the static `phaseMap` is typed
+  over, when the macro finds it in the feature (directly, in a nested type or
+  through a typealias declared there). For a phase type it cannot find, the
+  warning reports nothing. Adding `strictPhaseTotality: true` promotes that
+  declaration check to an error and checks the nested `Phase` when the type
+  cannot be found; neither mode claims graph reachability, arbitrary
+  predicate, or payload-domain exhaustiveness. Within 6.x a declaration that
+  6.0.x accepted gains no diagnostic from either mode.
 
 If you need the reasoning behind those boundaries, see
 [ADR-phase-transition-guards](../docs/adr/ADR-phase-transition-guards.md),

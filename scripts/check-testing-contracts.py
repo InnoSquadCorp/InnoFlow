@@ -129,6 +129,254 @@ if not suites:
     failures.append('No @Suite attribute found under Tests/<Target>; the time-limit check would be vacuous')
 
 
+# A wall-clock deadline in a package test is a failure backstop. A parallel
+# run on a loaded machine can starve a correct test past a fixed deadline, so
+# every deadline follows INNOFLOW_TEST_WAIT_SCALE: it is written through
+# `scaledTestDeadline(_:)` or `testWaitScale` (`consistencyWaitScale` in a
+# suite that also compiles against a revision without the support module),
+# or it is handed to a repository wait helper that scales its `timeout:`.
+# A value the test itself depends on (one it expects to elapse, one it
+# asserts on, or a bound of the product under test) is listed in
+# `deliberate_deadlines` with its reason. The scan reads code only: comments
+# and string literals are blanked first. It finds a duration or dispatch-time
+# literal in a `timeout:`, `effectTimeout:` or `waitTimeout:` argument or
+# parameter default, in a declaration whose name contains `deadline` or
+# `timeout`, and in an instant computed from `now`.
+def raw_string_at(source, index):
+    hashes = len(source[index:]) - len(source[index:].lstrip('#'))
+    return hashes > 0 and source[index + hashes:index + hashes + 1] == '"'
+
+
+def string_end(source, index):
+    """Index just past the string literal that starts at `index` (`#` or `"`)."""
+    hashes = len(source[index:]) - len(source[index:].lstrip('#'))
+    position = index + hashes
+    quote = '"""' if source.startswith('"""', position) else '"'
+    position += len(quote)
+    closing, escape = quote + '#' * hashes, '\\' + '#' * hashes
+    while position < len(source):
+        if source.startswith(escape, position):
+            position += len(escape)
+            if source[position:position + 1] == '(':
+                position = group_end(source, position)
+            else:
+                position += 1
+        elif source.startswith(closing, position):
+            return position + len(closing)
+        elif quote == '"' and source[position] == '\n':
+            return position
+        else:
+            position += 1
+    return position
+
+
+def group_end(source, index):
+    """Index just past the parenthesized group that starts at `index`."""
+    depth, position = 0, index
+    while position < len(source):
+        character = source[position]
+        if character == '"' or (character == '#' and raw_string_at(source, position)):
+            position = string_end(source, position)
+            continue
+        if character == '(':
+            depth += 1
+        elif character == ')':
+            depth -= 1
+            if depth == 0:
+                return position + 1
+        position += 1
+    return position
+
+
+def swift_code(source):
+    """`source` with comments and string literals blanked; offsets and lines kept."""
+    code, position = list(source), 0
+
+    def blank(start, end):
+        for index in range(start, end):
+            if code[index] != '\n':
+                code[index] = ' '
+    while position < len(source):
+        if source.startswith('//', position):
+            end = source.find('\n', position)
+            end = len(source) if end < 0 else end
+        elif source.startswith('/*', position):
+            depth, end = 1, position + 2
+            while end < len(source) and depth:
+                if source.startswith('/*', end):
+                    depth, end = depth + 1, end + 2
+                elif source.startswith('*/', end):
+                    depth, end = depth - 1, end + 2
+                else:
+                    end += 1
+        elif source[position] == '"' or (
+                source[position] == '#' and raw_string_at(source, position)
+                and not re.match(r'\w', source[position - 1:position])):
+            end = string_end(source, position)
+        else:
+            position += 1
+            continue
+        blank(position, end)
+        position = end
+    return ''.join(code)
+
+
+def expression_end(code, index):
+    """End of the expression starting at `index`: a top-level `,`, closing
+    bracket or line end. A line that ends inside brackets goes on."""
+    depth, position = 0, index
+    while position < len(code):
+        character = code[position]
+        if character in '([{':
+            depth += 1
+        elif character in ')]}':
+            if depth == 0:
+                break
+            depth -= 1
+        elif depth == 0 and (character == ',' or (character == '\n' and code[index:position].strip())):
+            break
+        position += 1
+    return position
+
+
+def enclosing_call(code, index):
+    """Name before the innermost unclosed `(` ahead of `index`, or None."""
+    depth = 0
+    for position in range(index - 1, -1, -1):
+        character = code[position]
+        if character in ')]}':
+            depth += 1
+        elif character in '([{':
+            if depth == 0:
+                if character != '(':
+                    return None
+                name = re.search(r'(\w+)\s*(?:<[^<>()]*>)?\s*$', code[max(0, position - 200):position])
+                return name[1] if name else None
+            depth -= 1
+    return None
+
+
+deadline_literal = re.compile(
+    r'\.(?:seconds|milliseconds|microseconds|nanoseconds)\(\s*\d[\d_]*(?:\.\d+)?\s*\)|\.now\(\)\s*\+\s*\d')
+deadline_scaled = re.compile(r'\bscaledTestDeadline\(|\btestWaitScale\b|\bconsistencyWaitScale\b')
+deadline_sites = [
+    re.compile(r'\b(?:timeout|effectTimeout|waitTimeout)\s*:'),
+    re.compile(r'\b(?:let|var)\s+\w*(?:[Dd]eadline|[Tt]imeout)\w*\b[^=\n]*='),
+    re.compile(r'\.now(?:\(\))?\s*(?:\.advanced\(\s*by\s*:|\+)'),
+]
+# Repository wait helpers that scale their `timeout:`. Every definition of
+# these names in the test targets must do so, or the exemption would hide an
+# unscaled deadline.
+scaling_wait_helpers = {
+    'wait', 'waitForCompletedProbeRun', 'waitForEffectTimingCondition', 'waitForEmissionCount',
+    'waitForProjectionObserverStats', 'waitForProjectionRefreshPass', 'waitForRecordedCancellation',
+    'waitForRecordedProbeCycle', 'waitForRunStartedCount', 'waitUntil', 'waitUntilAsync',
+}
+# (test file, code line, occurrences, reason). An entry for a file that exists
+# must match exactly that many sites, so the list stays reviewed.
+expected_to_elapse = 'the test expects this deadline to elapse'
+deliberate_deadlines = [
+    ('Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift',
+     'let timedOut = await queue.next(timeout: .milliseconds(1))', 1, expected_to_elapse),
+    ('Tests/InnoFlowTestingTests/ClockStepDeadlineTests.swift',
+     'private static let clockDeadline = Duration.milliseconds(20)', 1,
+     'the clock deadline a step must not fall back to, shorter than the store deadline'),
+    ('Tests/InnoFlowTestingTests/ClockStepDeadlineTests.swift',
+     'private static let storeDeadline = Duration.milliseconds(250)', 1,
+     'the store deadline an unmet sleeper threshold uses up; the test measures it'),
+    ('Tests/InnoFlowTestingTests/ExplorationFailureOriginTests.swift',
+     'let first = makeOriginStore(effectTimeout: .milliseconds(30))', 1, expected_to_elapse),
+    ('Tests/InnoFlowTestingTests/ExplorationFailureOriginTests.swift',
+     'return handedOut ? makeOriginStore(effectTimeout: .milliseconds(30)) : first', 1, expected_to_elapse),
+    ('Tests/InnoFlowTestingTests/ExplorationReplayAttributionTests.swift',
+     'TestStore(reducer: ReplayFeature(), initialState: .init(), effectTimeout: .milliseconds(30))', 1,
+     expected_to_elapse),
+    ('Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift',
+     'try await clock.waitForSleepers(atLeast: 2, timeout: .milliseconds(50))', 1, expected_to_elapse),
+    ('Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift', 'timeout: .milliseconds(50)', 2, expected_to_elapse),
+    ('Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift',
+     'try await clock.waitForSleepRegistrations(toReach: 1, timeout: .milliseconds(50))', 1, expected_to_elapse),
+    ('Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift',
+     'try await clock.waitForNowReads(toReach: 1, timeout: .milliseconds(50))', 1, expected_to_elapse),
+    ('Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift',
+     '#expect(ManualTestClock(waitTimeout: .milliseconds(40)).waitTimeout == .milliseconds(40))', 1,
+     'the clock reports the deadline it was created with'),
+    ('Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift',
+     '#expect(ManualTestClock(waitTimeout: oneDay + .nanoseconds(1)).waitTimeout == oneDay)', 1,
+     'a deadline above one day is clamped'),
+    ('Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift',
+     'let clock = ManualTestClock(waitTimeout: .milliseconds(50))', 3, expected_to_elapse),
+    ('Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift',
+     'try await bounded { try await clock.waitForSleepers(atLeast: 1, timeout: .milliseconds(50)) }', 1,
+     expected_to_elapse),
+    ('Tests/InnoFlowTestingTests/TestStoreCompositeWaitTests.swift',
+     'let end = ContinuousClock.now.advanced(by: .milliseconds(100))', 1,
+     'a MainActor job that must outlast the 20 ms receive deadline'),
+    ('Tests/InnoFlowTestingTests/TestStoreCompositeWaitTests.swift',
+     'let result = await store.receiveResult(timeout: .milliseconds(20)) { action in', 1, expected_to_elapse),
+    ('Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift', 'effectTimeout: .milliseconds(5)', 1,
+     'the drain of a recursively emitted action is expected to time out'),
+    ('Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift',
+     'expected: DiffState(timeout: .seconds(1)), actual: DiffState(timeout: .seconds(2))))', 1,
+     'state values a diff renders, not deadlines'),
+    ('Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift',
+     'let expected = DiffState(blob: Data([1]), box: Box(1), timeout: .seconds(1), count: 1)', 1,
+     'state values a diff renders, not deadlines'),
+    ('Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift',
+     'let actual = DiffState(blob: Data([2]), box: Box(2), timeout: .seconds(2), count: 2)', 1,
+     'state values a diff renders, not deadlines'),
+    ('Tests/InnoFlowTests/TestStoreFinishTests.swift',
+     'guard case .timedOut = await store.finishResult(timeout: .milliseconds(5)) else {', 1, expected_to_elapse),
+    ('Tests/InnoFlowTests/TestStoreFinishTests.swift', 'await store.finishResult(timeout: .milliseconds(20))', 7,
+     expected_to_elapse),
+]
+deadline_violations, deliberate_seen, helper_definitions = [], {}, 0
+for directory in sorted(path for path in (root / 'Tests').iterdir() if path.is_dir() and path.name != 'Fixtures'):
+    for path in sorted(directory.rglob('*.swift')):
+        relative = str(path.relative_to(root))
+        code = swift_code(path.read_text())
+        lines = code.split('\n')
+        for definition in re.finditer(r'\bfunc\s+(\w+)\s*(?:<[^>]*>)?\s*\(', code):
+            if definition[1] not in scaling_wait_helpers:
+                continue
+            parameters_end = group_end(code, definition.end() - 1)
+            if not re.search(r'\btimeout\s*:', code[definition.end():parameters_end]):
+                continue
+            helper_definitions += 1
+            body_start = code.find('{', parameters_end)
+            body = code[body_start:group_end(code.replace('{', '(').replace('}', ')'), body_start)]
+            delegates = r'\b(?:' + '|'.join(sorted(scaling_wait_helpers)) + r')\([^()]*\btimeout:\s*timeout\b'
+            if 'scaledTestDeadline(timeout)' not in body and not re.search(delegates, body):
+                line = code.count('\n', 0, definition.start()) + 1
+                failures.append(f'{relative}:{line}: wait helper {definition[1]}(timeout:) must scale its timeout '
+                                'with scaledTestDeadline(_:) or pass it to a helper that does')
+        reported = set()
+        for pattern in deadline_sites:
+            for site in pattern.finditer(code):
+                line = code.count('\n', 0, site.start()) + 1
+                expression = code[site.start():expression_end(code, site.end())]
+                if line in reported or not deadline_literal.search(expression) or deadline_scaled.search(expression):
+                    continue
+                if pattern is deadline_sites[0] and enclosing_call(code, site.start()) in scaling_wait_helpers:
+                    continue
+                reported.add(line)
+                text = lines[line - 1].strip()
+                key = (relative, text)
+                if any(entry[:2] == key for entry in deliberate_deadlines):
+                    deliberate_seen[key] = deliberate_seen.get(key, 0) + 1
+                else:
+                    deadline_violations.append(f'{relative}:{line}: {text}')
+for violation in deadline_violations:
+    failures.append(violation + ' -- a fixed deadline bypasses INNOFLOW_TEST_WAIT_SCALE; write it through '
+                    'scaledTestDeadline(_:), or list a value the test depends on in deliberate_deadlines')
+for relative, text, occurrences, _ in deliberate_deadlines:
+    if (root / relative).exists() and deliberate_seen.get((relative, text), 0) != occurrences:
+        failures.append(f'{relative}: deliberate deadline {text!r} occurs {deliberate_seen.get((relative, text), 0)} '
+                        f'times, not {occurrences}; review the deliberate_deadlines entry')
+if (root / 'Tests/InnoFlowCoreTestSupport').exists() and not helper_definitions:
+    failures.append('No scaling wait helper definition found; the deadline exemption would be unchecked')
+
+
 # Bash 3.2, the /bin/bash of macOS and of the macOS runners that run the bash
 # selftests, does not stop at a failed `[[ … ]]` or `(( … ))` under `set -e`,
 # also when its output is redirected, and no bash stops at a failed
@@ -305,4 +553,5 @@ if failures:
         print('FAIL:', failure)
     sys.exit(1)
 print(f'PASS: testing source locations, framework routing, lexical scope, deterministic waits, '
-      f'time limits of {suites} suites, and consumed check statuses in {len(selftests)} bash selftests')
+      f'time limits of {suites} suites, scaled test deadlines ({len(deliberate_deadlines)} deliberate entries), '
+      f'and consumed check statuses in {len(selftests)} bash selftests')

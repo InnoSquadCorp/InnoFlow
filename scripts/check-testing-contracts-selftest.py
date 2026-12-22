@@ -9,6 +9,8 @@ root = Path(__file__).resolve().parent.parent
 checker = root / 'scripts/check-testing-contracts.py'
 paths = ['Sources/InnoFlowTesting', 'Sources/InnoFlowCore/FlowScope.swift', 'Tests/InnoFlowSwiftUIIntegrationTests/StoreScopeSelectionTests.swift', 'Tests/InnoFlowTestingTests/StoreEffectRuntimeTests.swift']
 paths += [str(path.relative_to(root)) for path in sorted((root / 'scripts').glob('*-selftest.sh'))]
+paths += ['Tests/InnoFlowCoreTestSupport', 'Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift',
+          'Tests/InnoFlowTests/Support/EffectTimingBaselineSupport.swift']
 mutations = [
     ('source-column', 'Sources/InnoFlowTesting/TestStore+Public.swift', 'column: UInt = #column', 'column: UInt = 1'),
     ('test-framework-routing', 'Sources/InnoFlowTesting/TestStore+Assertions.swift', 'if TestStoreReportingContext.reportsThroughSwiftTesting', 'if false'),
@@ -27,6 +29,46 @@ mutations = [
      '\n@Suite(.enabled(if: true, "nested (call)"))\nstruct UnboundedSuite {\n  @Test(.timeLimit(.minutes(1))) func bounded() {}\n}\n'),
     ('selftest-bare-check', 'scripts/verify-github-evidence-run-selftest.sh',
      '[[ "$1" == api ]] || { echo "fake gh: unexpected command: $*" >&2; exit 64; }', '[[ "$1" == api ]]'),
+]
+# Fixed deadlines in test sources: each rejected snippet bypasses
+# INNOFLOW_TEST_WAIT_SCALE, and each accepted one follows it or is no deadline.
+deadline_target = 'Tests/InnoFlowTestingTests/StoreEffectRuntimeTests.swift'
+mutations += [(name, deadline_target, None, snippet) for name, snippet in [
+    ('deadline-literal-argument', '\nfunc unscaled() async {\n  await store.finish(timeout: .seconds(1))\n}\n'),
+    ('deadline-literal-store', '\nlet store = TestStore(\n  reducer: Feature(),\n  effectTimeout: .milliseconds(300)\n)\n'),
+    ('deadline-literal-clock', '\nlet clock = ManualTestClock(waitTimeout: .seconds(2))\n'),
+    ('deadline-literal-instant', '\nlet end = ContinuousClock.now.advanced(by: .seconds(30))\n'),
+    ('deadline-named-constant', '\nprivate static let storeDeadline: Duration = .seconds(2)\n'),
+    ('deadline-named-declaration', '\nlet deadline =\n  Duration.milliseconds(500)\n'),
+    ('deadline-dispatch-time', '\n_ = semaphore.wait(timeout: .now() + 10)\n'),
+    ('deadline-parameter-default', '\nfunc poll(timeout: Duration = .seconds(5)) async {}\n'),
+    ('deadline-unscaled-helper-name',
+     '\nfunc waitUntil(timeout: Duration = .seconds(2)) async {\n  let end = clock.now.advanced(by: timeout)\n}\n'),
+    ('deadline-deliberate-entry-exceeded', '\nlet clock = ManualTestClock(waitTimeout: .milliseconds(50))\n'),
+]]
+mutations += [
+    ('deadline-helper-unscaled', 'Tests/InnoFlowCoreTestSupport/AsyncAndEffectSupport.swift',
+     'clock.now.advanced(by: scaledTestDeadline(timeout))', 'clock.now.advanced(by: timeout)'),
+    ('deadline-timing-helper-unscaled', 'Tests/InnoFlowTests/Support/EffectTimingBaselineSupport.swift',
+     'clock.now + scaledTestDeadline(timeout)', 'clock.now + timeout'),
+    ('deadline-deliberate-entry-stale', 'Tests/InnoFlowTestingTests/ManualTestClockDeadlineTests.swift',
+     'let clock = ManualTestClock(waitTimeout: .milliseconds(50))',
+     'let clock = ManualTestClock(waitTimeout: scaledTestDeadline(.milliseconds(50)))'),
+]
+accepted_deadlines = [
+    ('scaled argument', '\nawait store.finish(timeout: scaledTestDeadline(.seconds(1)))\n'),
+    ('scaled store and clock', '\nlet store = TestStore(\n  reducer: Feature(),\n  effectTimeout: scaledTestDeadline(.milliseconds(300))\n)\n'
+     'let clock = ManualTestClock(waitTimeout: scaledTestDeadline(.seconds(2)))\n'),
+    ('scaled instant', '\nlet deadline = ContinuousClock.now.advanced(by: .seconds(5) * testWaitScale)\n'),
+    ('scaled dispatch time',
+     '\n_ = semaphore.wait(timeout: .now() + Double(scaledTestDeadline(.seconds(10)).components.seconds))\n'),
+    ('repository wait helper', '\nawait waitUntil(timeout: .seconds(2), pollInterval: .milliseconds(1)) { true }\n'
+     'let ok = await waitUntilAsync(timeout: .seconds(60)) { true }\n'),
+    ('no deadline', '\nawait store.finish(timeout: .zero)\ntry await Task.sleep(for: .seconds(60))\n'
+     'await clock.advance(by: .seconds(1))\n#expect(await clock.now == start.advanced(by: .seconds(1)))\n'),
+    ('comments and strings', '\n// await store.finish(timeout: .seconds(1))\n/* let deadline = .seconds(1) */\n'
+     '@Test("A receive with timeout: .seconds(1) waits") func named() {}\n'
+     'let text = """\n  effectTimeout: .milliseconds(5)\n  """\nlet raw = #"timeout: .seconds(1)"#\n'),
 ]
 # Bash selftest statements appended to one selftest: each rejected snippet must
 # be reported at the line of the statement it ends with an unconsumed check
@@ -128,4 +170,13 @@ with tempfile.TemporaryDirectory(prefix='innoflow-testing-contracts-') as direct
         if result.returncode:
             raise SystemExit(f'Consumed shell check was rejected: {name}\n{result.stdout}')
         print('PASS control: consumed selftest check,', name)
+    path = target / deadline_target
+    original = path.read_text()
+    for name, snippet in accepted_deadlines:
+        path.write_text(original + snippet)
+        result = run()
+        path.write_text(original)
+        if result.returncode:
+            raise SystemExit(f'Deadline that follows the wait scale was rejected: {name}\n{result.stdout}')
+        print('PASS control: test deadline,', name)
 print('PASS: baseline and all testing-contract negative controls')

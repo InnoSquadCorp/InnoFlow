@@ -10,8 +10,12 @@ import os
 // InnoFlow - A Hybrid Architecture Framework for SwiftUI
 // Copyright © 2025 InnoSquad. All rights reserved.
 
-@Suite("Phase Transition Graph Tests", .timeLimit(.minutes(5)))
-@MainActor
+// The graph and its exports are nonisolated values, so the tests that number
+// and export graphs run off the MainActor: in a parallel run their seconds of
+// synchronous work would otherwise delay every MainActor test at startup. The
+// suite runs one test at a time, so it occupies one thread of the cooperative
+// pool; only the TestStore test needs the MainActor.
+@Suite("Phase Transition Graph Tests", .serialized, .timeLimit(.minutes(5)))
 struct PhaseTransitionGraphTests {
   @Test("Graph exposes legal successors for a phase")
   func successors() {
@@ -83,6 +87,7 @@ struct PhaseTransitionGraphTests {
   }
 
   @Test("TestStore phase helper validates legal reducer transitions")
+  @MainActor
   func testStorePhaseTracking() async {
     let store = TestStore(reducer: PhaseDrivenFeature())
 
@@ -94,7 +99,7 @@ struct PhaseTransitionGraphTests {
       ._loaded("done"),
       tracking: \.phase,
       through: PhaseDrivenFeature.graph,
-      timeout: .seconds(60)
+      timeout: scaledTestDeadline(.seconds(60))
     ) {
       $0.phase = .loaded
       $0.value = "done"

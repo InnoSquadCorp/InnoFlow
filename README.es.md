@@ -135,6 +135,8 @@ struct CounterView: View {
 }
 ```
 
+En un target compilado en modo de lenguaje Swift 6 con `.defaultIsolation(MainActor.self)`, declara las features como `@InnoFlow nonisolated struct Feature`. Si no, `State` y `Action` anidados quedan aislados en el actor principal y `Scope`, `IfLet` y `PhaseMap` no compilan; consulta [aislamiento MainActor por defecto](docs/USER_GUIDE.md#modules-with-default-mainactor-isolation).
+
 ## Pruebas
 
 `TestStore.exhaustivity` vale `.on` por defecto: comprueba cada cambio de estado, recibe cada acción de efecto y salida tipada, y llama a `await store.finish()`. Omitir el closure significa que el estado no cambia. Usa `.off` solo para pruebas parciales intencionadas; los errores de efectos siguen fallando. `assertNoBufferedActions()` comprueba una cola intermedia; `assertNoMoreActions()` se eliminó en 6.0.
@@ -174,7 +176,7 @@ Usa `select(dependingOn:)` para una parte, `select(dependingOnAll:)` para varias
 
 Los reductores poseen el estado de dominio. La app/coordinador posee pilas de navegación, transporte/sesión y construcción del grafo de dependencias. Inyecta bundles Sendable explícitos; Flow no proporciona contenedor DI, cliente de red ni router. Consulta [patrones de dependencias](docs/DEPENDENCY_PATTERNS.md) y [límites entre frameworks](docs/CROSS_FRAMEWORK.md).
 
-`Store.send(_:)` devuelve `FlowTask` para ese dispatch y sus descendientes. `finish()` espera; `cancel()` cancela solo ese árbol sin deshacer estado ya reducido. Descartar el handle no cancela. `withFlowScope` posee solo dispatches registrados. La cancelación es cooperativa: usa `EffectContext` y relojes inyectados; `ManualTestClock` permite pruebas de tiempo deterministas.
+`Store.send(_:)` devuelve `FlowTask` para ese dispatch y sus descendientes. `finish()` espera, y cancelar la tarea que espera `finish()` cancela el dispatch; `cancel()` cancela solo ese árbol sin deshacer estado ya reducido. Descartar el handle no cancela. `withFlowScope` posee solo dispatches registrados. La cancelación es cooperativa: usa `EffectContext` y relojes inyectados; `ManualTestClock` permite pruebas de tiempo deterministas.
 
 Las ayudas SwiftUI cubren sheet, navigation destination, alert, confirmation dialog y popover donde exista; full-screen cover no está disponible en macOS. `innoFlowTask` vincula el dispatch a desaparición o cambio de ID. Inspector y `StoreDiagnostics` son opcionales, limitados y sin payload; no añadas payload de dominio a etiquetas diagnósticas. Renderizado, navegación y orquestación de ventanas/espacios inmersivos pertenecen a la app.
 

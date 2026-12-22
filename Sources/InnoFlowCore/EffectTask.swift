@@ -3,6 +3,7 @@
 // Copyright © 2025 InnoSquad. All rights reserved.
 
 import Foundation
+import Synchronization
 
 /// A typed effect identifier used for cancellation.
 public struct EffectID<RawValue: Hashable & Sendable>: Hashable, Sendable {
@@ -249,8 +250,20 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
     case diagnosticDrop(action: Action, reason: ActionDropReason)
   }
 
-  package let operation: Operation
+  /// The operation of a shallow effect, or `.none` when `deepStorage` holds it.
+  private let shallowOperation: Operation
+  private let deepStorage: DeepStorage?
+
+  package var operation: Operation {
+    if let deepStorage { return deepStorage.operation }
+    return shallowOperation
+  }
+
   package let containsLifetimeMetadata: Bool
+
+  /// Whether this tree holds a drop report (`.diagnosticDrop`), which the
+  /// runtime takes out of the tree before it classifies the rest.
+  package let containsDiagnosticDrop: Bool
 
   /// Whether interpreting this tree can request cancellation before awaiting
   /// asynchronous work (`.cancel`, `cancelInFlight: true`, debounce
@@ -258,16 +271,25 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// acceptance pass for the common trees that never cancel anything.
   package let mayRequestCancellation: Bool
 
-  /// Cancellation identifiers that this concrete effect tree may still introduce.
-  ///
-  /// The runtime uses this finite set to retain pre-registration cancellation
-  /// state only for IDs the active interpreter can actually discover. The set
-  /// is computed once at construction; children carry their own sets, so
-  /// composing N effects costs O(N), not a fresh tree walk.
-  package let potentialCancellationIDs: Set<AnyEffectID>
+  /// Whether `potentialCancellationIDs` can be non-empty, so that collecting
+  /// the set skips every subtree that introduces no identifier.
+  private let hasPotentialCancellationIDs: Bool
+
+  /// The levels of effects this tree nests, saturated at `deepNesting`.
+  private let nesting: UInt8
+
+  /// Trees nested this deeply are rebuilt and released without one native
+  /// stack frame per level: an effect folded one child at a time
+  /// (`effects.reduce(.none) { .merge($0, $1) }`) nests a level per child,
+  /// deeper than a thread's stack allows a recursive walk to go. Shallower
+  /// subtrees keep the recursive, allocation-free paths.
+  private static var deepNesting: UInt8 { 32 }
+
+  /// Whether this tree nests `deepNesting` levels or more, so that a pass
+  /// walks it with an explicit stack rather than native recursion.
+  package var isDeep: Bool { nesting == Self.deepNesting }
 
   package init(operation: Operation) {
-    self.operation = operation
     switch operation {
     case .optionalChild, .lifetimeScope:
       self.containsLifetimeMetadata = true
@@ -278,6 +300,20 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
       self.containsLifetimeMetadata = effect.containsLifetimeMetadata
     default:
       self.containsLifetimeMetadata = false
+    }
+    switch operation {
+    case .diagnosticDrop:
+      self.containsDiagnosticDrop = true
+    case .merge(let effects), .concatenate(let effects):
+      self.containsDiagnosticDrop = effects.contains { $0.containsDiagnosticDrop }
+    case .cancellable(let effect, _, _), .debounce(let effect, _, _),
+      .throttle(let effect, _, _, _, _), .animation(let effect, _),
+      .lifetimeScope(_, let effect), .owned(_, let effect):
+      self.containsDiagnosticDrop = effect.containsDiagnosticDrop
+    case .optionalChild(_, _, _, let child, let parent):
+      self.containsDiagnosticDrop = child.containsDiagnosticDrop || parent.containsDiagnosticDrop
+    case .none, .send, .output, .run, .scheduledRun, .cancel:
+      self.containsDiagnosticDrop = false
     }
     switch operation {
     case .cancel, .debounce:
@@ -299,42 +335,91 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
       // not reachable without interpreter-time state.
       self.mayRequestCancellation = false
     }
-    self.potentialCancellationIDs = Self.potentialCancellationIDs(of: operation)
+    let nesting: UInt8
+    switch operation {
+    case .none:
+      self.hasPotentialCancellationIDs = false
+      nesting = 0
+    case .send, .output, .run, .cancel, .diagnosticDrop:
+      self.hasPotentialCancellationIDs = false
+      nesting = 1
+    case .scheduledRun:
+      self.hasPotentialCancellationIDs = true
+      nesting = 1
+    case .merge(let effects), .concatenate(let effects):
+      // One pass for both: a composite can hold any number of children.
+      var hasIDs = false
+      var deepest: UInt8 = 0
+      for effect in effects {
+        hasIDs = hasIDs || effect.hasPotentialCancellationIDs
+        deepest = max(deepest, effect.nesting)
+      }
+      self.hasPotentialCancellationIDs = hasIDs
+      nesting = Self.nesting(around: deepest)
+    case .cancellable(let effect, _, _), .debounce(let effect, _, _),
+      .throttle(let effect, _, _, _, _), .owned(_, let effect):
+      self.hasPotentialCancellationIDs = true
+      nesting = Self.nesting(around: effect.nesting)
+    case .lifetimeScope(_, let effect), .animation(let effect, _):
+      self.hasPotentialCancellationIDs = effect.hasPotentialCancellationIDs
+      nesting = Self.nesting(around: effect.nesting)
+    case .optionalChild(_, _, _, let child, let parent):
+      self.hasPotentialCancellationIDs =
+        child.hasPotentialCancellationIDs || parent.hasPotentialCancellationIDs
+      nesting = Self.nesting(around: max(child.nesting, parent.nesting))
+    }
+    self.nesting = nesting
+    if nesting == Self.deepNesting {
+      self.shallowOperation = .none
+      self.deepStorage = DeepStorage(operation)
+    } else {
+      self.shallowOperation = operation
+      self.deepStorage = nil
+    }
   }
 
-  private static func potentialCancellationIDs(
-    of operation: Operation
-  ) -> Set<AnyEffectID> {
-    switch operation {
-    case .none, .send, .output, .run, .cancel, .diagnosticDrop:
-      return []
+  private static func nesting(around nested: UInt8) -> UInt8 {
+    min(nested + 1, deepNesting)
+  }
 
-    case .scheduledRun(let id, _, _, _, _):
-      return [id]
-
-    case .merge(let effects), .concatenate(let effects):
-      var ids: Set<AnyEffectID> = []
-      for effect in effects {
-        ids.formUnion(effect.potentialCancellationIDs)
+  /// Cancellation identifiers that this concrete effect tree may still introduce.
+  ///
+  /// The runtime uses this finite set to retain pre-registration cancellation
+  /// state only for IDs the active interpreter can actually discover. The set
+  /// is collected when it is read, from the subtrees that introduce an
+  /// identifier, so composing N effects costs O(N) however deeply they nest,
+  /// and every reader of one tree sees the same set.
+  package var potentialCancellationIDs: Set<AnyEffectID> {
+    var ids: Set<AnyEffectID> = []
+    var pending: [Self] = []
+    var next: Self? = self
+    while let effect = next {
+      next = nil
+      if effect.hasPotentialCancellationIDs {
+        switch effect.operation {
+        case .scheduledRun(let id, _, _, _, _):
+          ids.insert(id)
+        case .cancellable(let nested, let id, _), .debounce(let nested, let id, _),
+          .throttle(let nested, let id, _, _, _):
+          ids.insert(id)
+          next = nested
+        case .owned(let owner, let nested):
+          ids.insert(owner.cancellationID)
+          next = nested
+        case .lifetimeScope(_, let nested), .animation(let nested, _):
+          next = nested
+        case .optionalChild(_, _, _, let child, let parent):
+          next = child
+          pending.append(parent)
+        case .merge(let effects), .concatenate(let effects):
+          pending.append(contentsOf: effects.lazy.filter { $0.hasPotentialCancellationIDs })
+        case .none, .send, .output, .run, .cancel, .diagnosticDrop:
+          break
+        }
       }
-      return ids
-
-    case .cancellable(let effect, let id, _),
-      .debounce(let effect, let id, _):
-      return effect.potentialCancellationIDs.union([id])
-
-    case .throttle(let effect, let id, _, _, _):
-      return effect.potentialCancellationIDs.union([id])
-
-    case .optionalChild(_, _, _, let child, let parent):
-      return child.potentialCancellationIDs.union(parent.potentialCancellationIDs)
-
-    case .owned(let owner, let effect):
-      return effect.potentialCancellationIDs.union([owner.cancellationID])
-
-    case .lifetimeScope(_, let effect), .animation(let effect, _):
-      return effect.potentialCancellationIDs
+      if next == nil { next = pending.popLast() }
     }
+    return ids
   }
 
   /// No effect.
@@ -342,14 +427,23 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
     .init(operation: .none)
   }
 
-  /// Returns `true` when this effect has no work to perform.
+  /// Returns `true` when this effect is `.none`, which performs no work.
+  ///
+  /// The effect that only reports a dropped child action is not `.none`: what
+  /// `ForEachReducer` and `ForEachIdentifiedReducer` return for a row action
+  /// whose element is gone (`.none` in 6.1.0 and earlier), and what `IfLet`
+  /// and `IfCaseLet` return for a child action without child state under
+  /// their default `OnMissingPolicy.assertOnly`, in release builds, where it
+  /// does not assert. Under `.ignore` they return `.none`, and `.crash` traps.
+  /// `isNone` is `false` for the report, although a store performs no work
+  /// for it: the store records the report while it handles the action.
   ///
   /// Public (rather than `package`) because inlinable hot paths such as
   /// `Reduce.reduce(into:action:)` need it to skip `.none` children without
   /// exposing the underlying `Operation` storage.
   public var isNone: Bool {
-    if case .none = operation { return true }
-    return false
+    guard deepStorage == nil, case .none = shallowOperation else { return false }
+    return true
   }
 
   /// Emit a single action immediately.
@@ -536,11 +630,21 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   }
 
   /// Runs effects concurrently.
+  ///
+  /// To combine many effects, pass them in one call or as one array instead
+  /// of folding them in one at a time (`effects.reduce(.none) { .merge($0, $1) }`):
+  /// one call adds one level, while a fold nests a level per effect, and the
+  /// runtime walks every level. It walks a deep tree without native stack in
+  /// proportion to its depth, and so does the pass that accepts the
+  /// cancellation a reducer requests, wherever the fold nests its earlier
+  /// effects.
   public static func merge(_ effects: Self...) -> Self {
     merge(effects)
   }
 
   /// Runs effects concurrently from a collection.
+  ///
+  /// One call adds one level for all `effects`, however many there are.
   public static func merge(_ effects: [Self]) -> Self {
     let live = effects.filter { !$0.isNone }
     guard !live.isEmpty else { return .none }
@@ -553,6 +657,11 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// Cancellation is rechecked before every child, including children inside
   /// nested concatenations. Once cancellation is accepted, remaining effects
   /// are not started.
+  ///
+  /// To run many effects in order, pass them in one call or as one array
+  /// instead of folding them in one at a time: one call adds one level, while
+  /// a fold nests a level per effect. The variadic `merge` describes what a
+  /// deep nesting still costs.
   public static func concatenate(_ effects: Self...) -> Self {
     concatenate(effects)
   }
@@ -561,7 +670,8 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   ///
   /// Cancellation is rechecked before every child, including children inside
   /// nested concatenations. Once cancellation is accepted, remaining effects
-  /// are not started.
+  /// are not started. One call adds one level for all `effects`, however many
+  /// there are.
   public static func concatenate(_ effects: [Self]) -> Self {
     let live = effects.filter { !$0.isNone }
     guard !live.isEmpty else { return .none }
@@ -614,6 +724,10 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   /// Runs the first effect in a window and drops subsequent runs for the same id.
   ///
   /// Leading-only semantics: first event passes, in-window events are dropped.
+  /// The request that opens the window keeps the `FlowTask` of its dispatch
+  /// open until the window ends, so awaiting that task's `finish()` lasts at
+  /// least the whole `interval`, even when the leading effect returns sooner.
+  /// A request the window drops does not wait for it.
   public func throttle<ID: Hashable & Sendable>(_ id: EffectID<ID>, for interval: Duration) -> Self
   {
     throttle(id, for: interval, leading: true, trailing: false)
@@ -718,6 +832,9 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   package func mapOutput<NewOutput: Sendable>(
     _ transform: @escaping @Sendable (Output) -> NewOutput
   ) -> ReducerEffect<Action, NewOutput> {
+    if isDeep {
+      return rebuildingDeepTree { $0.mapOutput(transform) }
+    }
     switch operation {
     case .none:
       return .none
@@ -789,6 +906,9 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
   private func eagerMap<NewAction: Sendable>(
     _ transform: @escaping @Sendable (Action) -> NewAction
   ) -> ReducerEffect<NewAction, Output> {
+    if isDeep {
+      return rebuildingDeepTree { $0.eagerMap(transform) }
+    }
     switch operation {
     case .none:
       return .none
@@ -874,7 +994,287 @@ public struct ReducerEffect<Action: Sendable, Output: Sendable>: Sendable {
       return .reportDrop(transform(action), reason: reason)
     }
   }
+
+  /// Rebuilds a deep tree in post-order with an explicit stack, so that its
+  /// levels take heap memory instead of native stack. `mapShallow` rebuilds
+  /// every shallow child, and every deep node is rebuilt with the constructor
+  /// that the recursive transforms use, children first and in order, so both
+  /// produce the same tree and transform its values in the same order.
+  private func rebuildingDeepTree<NewAction: Sendable, NewOutput: Sendable>(
+    mappingShallow mapShallow: (Self) -> ReducerEffect<NewAction, NewOutput>
+  ) -> ReducerEffect<NewAction, NewOutput> {
+    var levels:
+      [(operation: Operation, children: [Self], rebuilt: [ReducerEffect<NewAction, NewOutput>])] =
+        []
+    var deepChild: Self? = self
+    while true {
+      if let effect = deepChild {
+        let operation = effect.operation
+        levels.append((operation, operation.nestedEffects, []))
+        deepChild = nil
+      }
+      let innermost = levels.count - 1
+      let next = levels[innermost].rebuilt.count
+      if next < levels[innermost].children.count {
+        let child = levels[innermost].children[next]
+        if child.isDeep {
+          deepChild = child
+        } else {
+          levels[innermost].rebuilt.append(mapShallow(child))
+        }
+        continue
+      }
+      let level = levels.removeLast()
+      let rebuilt = Self.rebuilding(level.operation, from: level.rebuilt)
+      guard !levels.isEmpty else { return rebuilt }
+      levels[levels.count - 1].rebuilt.append(rebuilt)
+    }
+  }
+
+  /// Rebuilds a node of `operation`'s kind around `children`, which are
+  /// already rebuilt, with the constructor that `eagerMap` and `mapOutput` use.
+  private static func rebuilding<NewAction: Sendable, NewOutput: Sendable>(
+    _ operation: Operation,
+    from children: [ReducerEffect<NewAction, NewOutput>]
+  ) -> ReducerEffect<NewAction, NewOutput> {
+    switch operation {
+    case .merge:
+      return .merge(children)
+    case .concatenate:
+      return .concatenate(children)
+    case .cancellable(_, let id, let cancelInFlight):
+      return children[0].cancellable(id, cancelInFlight: cancelInFlight)
+    case .debounce(_, let id, let interval):
+      return children[0].debounce(id, for: interval)
+    case .throttle(_, let id, let interval, let leading, let trailing):
+      return children[0].throttle(id, for: interval, leading: leading, trailing: trailing)
+    case .animation(_, let animation):
+      return children[0].applyingAnimation(animation)
+    case .optionalChild(let slot, let before, let after, _, _):
+      return .init(
+        operation: .optionalChild(
+          slot: slot, before: before, after: after,
+          child: children[0], parent: children[1]
+        ))
+    case .lifetimeScope(let id, _):
+      return .init(operation: .lifetimeScope(id: id, effect: children[0]))
+    case .owned(let owner, _):
+      return .init(operation: .owned(owner: owner, effect: children[0]))
+    case .none, .send, .output, .run, .scheduledRun, .cancel, .diagnosticDrop:
+      preconditionFailure("Only an effect that nests other effects is deep")
+    }
+  }
+
+  /// This tree without its drop reports, which `report` receives in the
+  /// order the tree declares them, each with the cancellation ID the
+  /// interpreter's context carries where the report is: the ID of the
+  /// innermost `cancellable`, `debounce` or `throttle` around it, or of the
+  /// optional-child lifetime that owns it, and `nil` outside them.
+  ///
+  /// A drop report is not work: a composition returns it for an action it
+  /// dropped while reducing that action. The rest of the tree is the one the
+  /// reducers would have returned had each report been `.none`: a `merge` or
+  /// `concatenate` leaves the report out and collapses to a lone remaining
+  /// child, ownership or a lifetime scope around nothing is nothing, and every
+  /// other node keeps its kind. A tree without a report is returned as is.
+  package func strippingDiagnosticDrops(
+    _ report: (Action, ActionDropReason, AnyEffectID?) -> Void
+  ) -> Self {
+    guard containsDiagnosticDrop else { return self }
+    guard isDeep else { return strippingShallowDiagnosticDrops(under: nil, report) }
+    // A deep tree is rebuilt without one native frame per level, as the
+    // transforms rebuild it; subtrees without a report are kept as they are.
+    // Each level keeps the cancellation ID its children are under.
+    var levels:
+      [(operation: Operation, children: [Self], rebuilt: [Self], cancellationID: AnyEffectID?)] =
+        []
+    var deepChild: (effect: Self, cancellationID: AnyEffectID?)? = (self, nil)
+    while true {
+      if let (effect, cancellationID) = deepChild {
+        let operation = effect.operation
+        levels.append(
+          (
+            operation, operation.nestedEffects, [],
+            operation.nestedCancellationID ?? cancellationID
+          ))
+        deepChild = nil
+      }
+      let innermost = levels.count - 1
+      let next = levels[innermost].rebuilt.count
+      if next < levels[innermost].children.count {
+        let child = levels[innermost].children[next]
+        let cancellationID = levels[innermost].cancellationID
+        if !child.containsDiagnosticDrop {
+          levels[innermost].rebuilt.append(child)
+        } else if child.isDeep {
+          deepChild = (child, cancellationID)
+        } else {
+          levels[innermost].rebuilt.append(
+            child.strippingShallowDiagnosticDrops(under: cancellationID, report))
+        }
+        continue
+      }
+      let level = levels.removeLast()
+      let rebuilt = Self.rebuildingWithoutDrops(level.operation, from: level.rebuilt)
+      guard !levels.isEmpty else { return rebuilt }
+      levels[levels.count - 1].rebuilt.append(rebuilt)
+    }
+  }
+
+  private func strippingShallowDiagnosticDrops(
+    under cancellationID: AnyEffectID?,
+    _ report: (Action, ActionDropReason, AnyEffectID?) -> Void
+  ) -> Self {
+    guard containsDiagnosticDrop else { return self }
+    let operation = self.operation
+    if case .diagnosticDrop(let action, let reason) = operation {
+      report(action, reason, cancellationID)
+      return .none
+    }
+    let nestedID = operation.nestedCancellationID ?? cancellationID
+    let children = operation.nestedEffects.map {
+      $0.strippingShallowDiagnosticDrops(under: nestedID, report)
+    }
+    return Self.rebuildingWithoutDrops(operation, from: children)
+  }
+
+  /// Rebuilds a node around `children`, from which the drop reports are gone,
+  /// as `rebuilding` does, except that ownership or a lifetime scope around
+  /// nothing is nothing: lifetime preparation wraps no `.none` child in
+  /// ownership, and a lifetime scope wraps only an effect with lifetime
+  /// metadata.
+  private static func rebuildingWithoutDrops(_ operation: Operation, from children: [Self]) -> Self
+  {
+    switch operation {
+    case .owned, .lifetimeScope:
+      guard !children[0].isNone else { return .none }
+    default:
+      break
+    }
+    return rebuilding(operation, from: children)
+  }
+
+  /// Holds the operation of a deep effect. Releasing a nested effect releases
+  /// its children from inside its own release, one native frame per level;
+  /// this storage instead moves the deep children of the operation it
+  /// releases to a worklist and releases them one at a time.
+  private final class DeepStorage: Sendable {
+    private let state: Mutex<Operation>
+
+    init(_ operation: Operation) {
+      state = Mutex(operation)
+    }
+
+    var operation: Operation {
+      state.withLock { $0 }
+    }
+
+    deinit {
+      var pending: [DeepStorage] = []
+      Self.moveDeepChildren(of: takeOperation(), to: &pending)
+      while var storage = pending.popLast() {
+        // A storage that another tree still holds is released with that tree.
+        if isKnownUniquelyReferenced(&storage) {
+          Self.moveDeepChildren(of: storage.takeOperation(), to: &pending)
+        }
+      }
+    }
+
+    private func takeOperation() -> Operation {
+      state.withLock { operation in
+        defer { operation = .none }
+        return operation
+      }
+    }
+
+    private static func moveDeepChildren(
+      of operation: Operation,
+      to pending: inout [DeepStorage]
+    ) {
+      for effect in operation.nestedEffects {
+        if let storage = effect.deepStorage {
+          pending.append(storage)
+        }
+      }
+    }
+  }
+}
+
+extension ReducerEffect.Operation {
+  /// The cancellation ID the interpreter adds to the context of the effects
+  /// this operation nests: that of a `cancellable`, `debounce` or `throttle`,
+  /// or of the lifetime that owns the nested effect.
+  fileprivate var nestedCancellationID: AnyEffectID? {
+    switch self {
+    case .cancellable(_, let id, _), .debounce(_, let id, _), .throttle(_, let id, _, _, _):
+      return id
+    case .owned(let owner, _):
+      return owner.cancellationID
+    case .none, .send, .output, .run, .scheduledRun, .merge, .concatenate, .cancel, .animation,
+      .optionalChild, .lifetimeScope, .diagnosticDrop:
+      return nil
+    }
+  }
+
+  /// The effects this operation nests, in the order the transforms rebuild them.
+  var nestedEffects: [ReducerEffect<Action, Output>] {
+    switch self {
+    case .merge(let effects), .concatenate(let effects):
+      return effects
+    case .cancellable(let effect, _, _), .debounce(let effect, _, _),
+      .throttle(let effect, _, _, _, _), .animation(let effect, _),
+      .lifetimeScope(_, let effect), .owned(_, let effect):
+      return [effect]
+    case .optionalChild(_, _, _, let child, let parent):
+      return [child, parent]
+    case .none, .send, .output, .run, .scheduledRun, .cancel, .diagnosticDrop:
+      return []
+    }
+  }
+
+  /// Appends `nestedEffects` to `stack` without building an array of a
+  /// single nested effect first, for a walk that visits every node.
+  func appendNestedEffects(to stack: inout [ReducerEffect<Action, Output>]) {
+    switch self {
+    case .merge(let effects), .concatenate(let effects):
+      stack.append(contentsOf: effects)
+    case .cancellable(let effect, _, _), .debounce(let effect, _, _),
+      .throttle(let effect, _, _, _, _), .animation(let effect, _),
+      .lifetimeScope(_, let effect), .owned(_, let effect):
+      stack.append(effect)
+    case .optionalChild(_, _, _, let child, let parent):
+      stack.append(child)
+      stack.append(parent)
+    case .none, .send, .output, .run, .scheduledRun, .cancel, .diagnosticDrop:
+      break
+    }
+  }
 }
 
 /// The source-compatible spelling for reducers that do not emit outputs.
 public typealias EffectTask<Action: Sendable> = ReducerEffect<Action, Never>
+
+/// How a synchronous pass walks an effect tree.
+///
+/// A pass recurses through a shallow tree and walks a deep one with an
+/// explicit stack, so that its native stack use does not grow with the
+/// depth. Both walks visit the same nodes in the same order; tests choose one
+/// to compare them.
+package enum EffectTreeTraversal: Sendable {
+  /// Recursion for a shallow tree, an explicit stack for a deep one.
+  case automatic
+  /// Recursion, whatever the depth.
+  case recursive
+  /// An explicit stack, whatever the depth.
+  case explicitStack
+
+  package func usesExplicitStack<Action, Output>(
+    for effect: ReducerEffect<Action, Output>
+  ) -> Bool {
+    switch self {
+    case .automatic: effect.isDeep
+    case .recursive: false
+    case .explicitStack: true
+    }
+  }
+}

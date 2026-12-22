@@ -417,4 +417,28 @@ struct ProjectionRetentionTests {
     #expect(notifications.withLock { $0 } == 1)
     #expect(holder.requireAlive() == 2)
   }
+
+  // MARK: Quiet retention
+
+  @Test("A row selection read once whose value never changes is asked once and released")
+  func quietRowSelectionIsAskedOnceAndReleased() {
+    let store = Store(reducer: RetentionFeature(), initialState: .init())
+    let row = store.scope(collection: \.rows, action: retentionRowPath)[0]
+    weak var weakSelection: SelectedStore<Int>?
+    let notifications: OSAllocatedUnfairLock<Int>
+    do {
+      let selection = row.select(\RetentionRow.id)
+      weakSelection = selection
+      notifications = track { _ = selection.requireAlive() }
+    }
+
+    // The row's state changes in every pass, its id never: the second sweep
+    // asks the reader, which does not read again, and the third releases it.
+    for _ in 0..<(3 * Int(selectionQuietSweepInterval)) {
+      row.send(.increment)
+    }
+
+    #expect(notifications.withLock { $0 } == 1)
+    #expect(weakSelection == nil)
+  }
 }

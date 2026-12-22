@@ -10,6 +10,20 @@ import subprocess
 COMPILER_CONDITION = ["#if compiler(>=6.4)"]
 HOST_CONDITION = ["#if os(macOS) || os(Linux)"]
 HOST_TEST = "CompiledHarnessCacheTests/preservesProcessIsolation()"
+# Host suites run on macOS, where AppKit is importable. The focused platform
+# runtime inventories do not select this suite.
+APPKIT_CONDITION = ["#if canImport(AppKit)"]
+APPKIT_HOST_TESTS = (
+    "CollectionRowRemovalTests/hostedRowSurvivesRemoval(container:content:)",
+    "CollectionRowRemovedSendTests/bindingSetterOfRemovedRow(container:)",
+    "CollectionRowRemovedSendTests/onDisappearSendOfRemovedRow(container:)",
+    "CollectionRowUnreadValueRemovalTests/hostedRowChangedThenRemoved(container:content:)",
+    "CollectionRowViewedRemovalTests/hostedRowRemovedWhileAnotherValueInvalidatesIt(container:invalidation:)",
+    "CollectionRowViewedRemovalTests/hostedRowReadThroughASelectionRemovedWhileAnotherValueInvalidatesIt(invalidation:kind:)",
+)
+# Each reviewed host-only declaration keeps exactly its own condition.
+REVIEWED_HOST_CONDITIONS = {HOST_TEST: HOST_CONDITION,
+                            **{test: APPKIT_CONDITION for test in APPKIT_HOST_TESTS}}
 DID_SET_CAPABILITY = "observation-didset-os27"
 DID_SET_TESTS = (
     "SnapshotBoundaryConsistencyTests/didSetPrecedesProjectionRefresh(animated:observed:)",
@@ -131,7 +145,7 @@ def active(conditions, version, *, identifier=None, host=False):
         return True
     if conditions == COMPILER_CONDITION:
         return version == "6.4"
-    if host and identifier == HOST_TEST and conditions == HOST_CONDITION:
+    if host and identifier in REVIEWED_HOST_CONDITIONS and conditions == REVIEWED_HOST_CONDITIONS[identifier]:
         return True
     # In particular, #elseif/#else cannot be evaluated from a lone clause:
     # preceding branches matter. Reject instead of guessing an active branch.

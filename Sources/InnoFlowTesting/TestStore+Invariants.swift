@@ -52,14 +52,20 @@ extension TestStore {
     for message in observation.violations {
       issueReporter(message, location)
     }
-    let effect: ReducerEffect<R.Action, R.Output>
+    let prepared: ReducerEffect<R.Action, R.Output>
     if childLifetimeRegistry.requiresPreparation(for: reduced) {
-      effect = childLifetimeRegistry.prepare(reduced, state: state) { id in
+      prepared = childLifetimeRegistry.prepare(reduced, state: state) { id in
         let sequence = markCancelled(id: id)
         cancelEffectsSynchronously(identifiedBy: id, upTo: sequence)
       }
     } else {
-      effect = reduced
+      prepared = reduced
+    }
+    // As a `Store` does, the drop reports leave the effect before it is
+    // classified, so a report never takes an interpreter's place, and are
+    // reported with the cancellation ID a `Store` records them with.
+    let effect = prepared.strippingDiagnosticDrops { action, reason, cancellationID in
+      reportActionDrop(action, reason: reason, context: .dropReport(cancellationID: cancellationID))
     }
     checkInvariants(
       previousState: previousState,

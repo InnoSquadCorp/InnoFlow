@@ -70,7 +70,7 @@ struct InnoFlowMacrosTests {
               case platform(String)
               #endif
 
-              static let baselineCasePath = InnoFlowCore::CasePath<Self, Void>(
+              static let baselineCasePath = InnoFlowCore::CasePath<Self, ()>(
                 embed: { value in
                   .baseline
                 },
@@ -83,7 +83,7 @@ struct InnoFlowMacrosTests {
               )
 
               @available(macOS 26.0, *)
-              static let modernCasePath = InnoFlowCore::CasePath<Self, Void>(
+              static let modernCasePath = InnoFlowCore::CasePath<Self, ()>(
                 embed: { value in
                   .modern
                 },
@@ -96,7 +96,7 @@ struct InnoFlowMacrosTests {
               )
 
               @available(macOS, unavailable)
-              static let retiredOnMacCasePath = InnoFlowCore::CasePath<Self, Void>(
+              static let retiredOnMacCasePath = InnoFlowCore::CasePath<Self, ()>(
                 embed: { value in
                   .retiredOnMac
                 },
@@ -112,7 +112,7 @@ struct InnoFlowMacrosTests {
               #if os(macOS)
               @available(*, unavailable)
               #endif
-              static let conditionallyRetiredCasePath = InnoFlowCore::CasePath<Self, Void>(
+              static let conditionallyRetiredCasePath = InnoFlowCore::CasePath<Self, ()>(
                 embed: { value in
                   .conditionallyRetired
                 },

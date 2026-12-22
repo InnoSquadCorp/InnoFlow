@@ -213,12 +213,23 @@ public struct PhaseMap<State: Sendable, Action: Sendable, Phase: Hashable & Send
   /// This helper is intentionally opt-in. `PhaseMap` remains partial by default and
   /// unmatched actions are still legal runtime no-ops. Pass an empty dictionary to
   /// only surface duplicate-`From` diagnostics.
+  ///
+  /// Missing triggers are ordered by the description of their source phase,
+  /// and within one phase in the order its expected triggers are given.
   public func validationReport(
     expectedTriggersByPhase: [Phase: [PhaseMapExpectedTrigger<Action>]] = [:]
   ) -> PhaseMapValidationReport<Phase> {
     var missingTriggers: [PhaseMapValidationReport<Phase>.MissingTrigger] = []
 
-    for (phase, expectedTriggers) in expectedTriggersByPhase {
+    // A dictionary's iteration order changes between processes. Order the
+    // source phases by description, and keep each phase's triggers in the
+    // order given, so the report and its error text are reproducible.
+    let orderedPhases = expectedTriggersByPhase.keys
+      .map { (phase: $0, description: String(describing: $0), detail: String(reflecting: $0)) }
+      .sorted { ($0.description, $0.detail) < ($1.description, $1.detail) }
+
+    for (phase, _, _) in orderedPhases {
+      let expectedTriggers = expectedTriggersByPhase[phase] ?? []
       let declaredTransitions = (rulesBySourcePhase[phase] ?? []).flatMap(\.transitions)
 
       for expectedTrigger in expectedTriggers {
@@ -728,6 +739,14 @@ private struct PhaseMappedReducer<Base: Reducer, Phase: Hashable & Sendable>: Re
 }
 
 extension Reducer {
+  /// Applies `map` after this reducer reduces each action.
+  ///
+  /// The phase is written once this reducer has returned, so a modifier
+  /// inside it, such as `onChange(of: \.phase)`, does not see the
+  /// transition; apply such a modifier to the result of `phaseMap(_:)`.
+  /// `@InnoFlow(phaseManaged: true)` applies `Self.phaseMap` outside `body`
+  /// in this way, so observe a managed feature's phase from its parent, or
+  /// handle the action that causes the transition.
   public func phaseMap<Phase: Hashable & Sendable>(
     _ map: PhaseMap<State, Action, Phase>
   ) -> some Reducer<State, Action, Output> {

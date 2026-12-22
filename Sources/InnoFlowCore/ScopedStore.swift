@@ -80,6 +80,9 @@ extension Store {
             from: previousState[keyPath: collection],
             to: nextState[keyPath: collection]
           )
+        },
+        structureDidChange: { [weak collectionScopeCache] in
+          collectionScopeCache?.structureDidChange(for: anyKeyPath)
         }
       )
     )
@@ -176,10 +179,20 @@ extension Store {
     // before the refresh pass classified it. The rows' positions then belong
     // to the reduced collection, and that pass must not read them as
     // positions in the collection before the reduction.
-    bucket.beginIndexing(
-      aheadOfRegistry: isAwaitingProjectionClassification(of: anyKeyPath)
-    )
-    let elements = state[keyPath: collection]
+    let aheadOfRegistry = isAwaitingProjectionClassification(of: anyKeyPath)
+    // Without a structural change classified since this family returned its
+    // rows, they are still the collection's rows, in order: return them
+    // without reading the collection.
+    if !aheadOfRegistry,
+      let scoped = bucket.scopedRows
+        as? CollectionScopeRows<ScopedStore<R, CollectionState.Element, ChildAction>>,
+      scoped.indexRevision == bucket.revision
+    {
+      collectionScopeCache.structureSignal(for: anyKeyPath).recordAccess()
+      return scoped.rows
+    }
+    bucket.beginIndexing(aheadOfRegistry: aheadOfRegistry)
+    let elements = untrackedState[keyPath: collection]
     var stores: [ScopedStore<R, CollectionState.Element, ChildAction>] = []
 
     for (offset, element) in elements.enumerated() {
@@ -187,9 +200,12 @@ extension Store {
       let elementID = AnyHashable(scopedElementID)
       let offsetBox = bucket.index(elementID, at: offset)
 
+      // Checked without an Observation access: the reader of this call
+      // depends on the collection's structure, which already covers a row
+      // that deactivates with its element.
       if let cached = bucket.storesByID[elementID]
         as? ScopedStore<R, CollectionState.Element, ChildAction>,
-        cached.isAlive
+        cached.untrackedIsAlive
       {
         stores.append(cached)
         continue
@@ -212,8 +228,9 @@ extension Store {
           collection: collection,
           elementID: elementID
         ),
-        onDeactivation: { [weak bucket] store in
-          bucket?.removeStore(store, for: elementID)
+        onDeactivation: { [weak bucket, weak collectionScopeCache] store in
+          guard let bucket else { return }
+          collectionScopeCache?.removeRow(store, for: elementID, from: bucket, keyPath: anyKeyPath)
         },
         actionTransform: { childAction in
           action(scopedElementID, childAction)
@@ -233,6 +250,18 @@ extension Store {
     // again), leaving a removed row alive with its last value.
     bucket.markUnindexedElementsAbsent()
     collectionScopeCache.store(bucket, for: anyKeyPath)
+    // Each row notifies the readers of its element's value, so a reader of
+    // this call depends only on which rows there are: on the collection's
+    // structure, which the refresh pass classifies while rows exist. With no
+    // row nothing classifies it, so the reader depends on the state instead,
+    // and the key path keeps no signal for it.
+    if stores.isEmpty {
+      recordStateAccess()
+      bucket.scopedRows = nil
+    } else {
+      collectionScopeCache.structureSignal(for: anyKeyPath).recordAccess()
+      bucket.scopedRows = CollectionScopeRows(indexRevision: bucket.revision, rows: stores)
+    }
     return stores
   }
 
@@ -245,6 +274,12 @@ extension Store {
   /// row handles keep their original action transform. Computed macro-generated
   /// paths preserve the matching identity across repeated access. The parent
   /// retains only one active family per collection key path.
+  ///
+  /// The rows report their own elements' values, so a body that calls this
+  /// depends on the collection's structure — its ids, their order and their
+  /// number — and, while the collection is empty, on the parent's state; no
+  /// other change invalidates it. Repeating the call while the structure is
+  /// unchanged returns the same rows without reading the collection.
   ///
   /// The parent reads `collection` while a row scoped from it is live — not
   /// released, and not deactivated by the removal of its element — for every
@@ -434,6 +469,16 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
     set { withMutation(keyPath: isActiveKeyPath) { storedIsActive = newValue } }
   }
   @ObservationIgnored private var onDeactivation: (@MainActor (AnyObject) -> Void)?
+  /// Whether this projection's state was read while it was alive, as a view
+  /// body reads it: through `state`, a dynamic member, or a dynamic member of
+  /// a selection created on it.
+  @ObservationIgnored private var hasViewReaders = false
+  /// Whether the removal of this row's element deactivated it after it had
+  /// view readers. SwiftUI can evaluate a body that read the row after the
+  /// list body dropped the row, whatever invalidated that body, so from then
+  /// on `state` answers with the last snapshot, and every selection created
+  /// on the row with its last value, instead of the stale-read diagnostic.
+  @ObservationIgnored private var answersStaleReadsWithLastSnapshot = false
   @ObservationIgnored package let stableID: AnyHashable?
   @ObservationIgnored private nonisolated let stableIDDebugDescription: String?
   /// Set once this projection will never refresh again: when it deactivates,
@@ -451,21 +496,43 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
   /// `state` for tick-bounded observers (SwiftUI view bodies, dynamic-member
   /// lookups) that must always return something.
   ///
+  /// Reading it observes the value, not the projection's liveness: the
+  /// projection's deactivation notifies readers of ``isAlive`` and
+  /// ``optionalState`` only.
+  ///
+  /// A read of a projection that is no longer alive is diagnosed in debug
+  /// builds, except for a collection row that was read through `state`, a
+  /// dynamic member, or a dynamic member of a selection created on it before
+  /// the removal of its element deactivated it: a view body read it, SwiftUI
+  /// can evaluate that body after dropping the row, whatever invalidated it,
+  /// and from then on the read gets the last snapshot.
+  ///
   /// See ARCHITECTURE_CONTRACT.md — "Projection lifecycle contract".
   public var state: ChildState {
     // Lifecycle race: a SwiftUI observer may read this projection on the same
     // tick that its parent store is released. Rather than aborting the
     // process in release builds, return the last valid cached projection.
     // This fallback is intended only for that observer race; debug builds
-    // surface a stale read via `assertionFailure`.
+    // surface a stale read via `assertionFailure`. Liveness is checked
+    // without observing it: a reader that shows the state is notified by
+    // value changes, and deactivation notifies liveness readers only.
+    // Otherwise removing a row would invalidate its own body, which SwiftUI
+    // evaluates again after the list body has dropped the row, and that
+    // evaluation would trap on this read.
     guard parent != nil else {
       assertionFailure(parentReleasedMessage())
       return cachedState
     }
-    guard isActive else {
-      assertionFailure(staleMessage())
+    guard storedIsActive else {
+      // A row that view readers were reading when its element was removed:
+      // SwiftUI can evaluate such a body after the list body dropped the
+      // row, whatever invalidated it, and that read gets the last snapshot.
+      if !answersStaleReadsWithLastSnapshot {
+        assertionFailure(staleMessage())
+      }
       return cachedState
     }
+    hasViewReaders = true
     return cachedState
   }
 
@@ -493,6 +560,22 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
     access(keyPath: cachedStateKeyPath)
   }
 
+  /// Records a dynamic-member read of a selection created on this projection
+  /// while it is alive: a view body that reads the selection reads the row,
+  /// as one that reads ``state`` does.
+  package func recordViewReadThroughSelection() {
+    guard parent != nil, storedIsActive else { return }
+    hasViewReaders = true
+  }
+
+  /// Whether a selection created on this projection answers a stale
+  /// dynamic-member read with its last value: when ``state`` answers it with
+  /// the last snapshot, a collection row that had view readers when the
+  /// removal of its element deactivated it, while its parent store is alive.
+  package var answersStaleSelectionReadsWithLastValue: Bool {
+    parent != nil && answersStaleReadsWithLastSnapshot
+  }
+
   /// Whether this projection is still backed by a live parent store.
   ///
   /// Returns `false` once the parent `Store` has been released or the
@@ -504,6 +587,12 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
   /// See ARCHITECTURE_CONTRACT.md — "Projection lifecycle contract".
   public var isAlive: Bool {
     parent != nil && !parentLifetime.isReleased && isActive
+  }
+
+  /// ``isAlive`` without an Observation access, for checks that are part of
+  /// a state read rather than a liveness read.
+  package var untrackedIsAlive: Bool {
+    parent != nil && !parentLifetime.isReleased && storedIsActive
   }
 
   /// A read accessor that reports a released parent or inactive projection
@@ -532,7 +621,8 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
     guard parent != nil else {
       preconditionFailure(parentReleasedMessage(), file: file, line: line)
     }
-    guard isActive else {
+    // A state read, like `state`: the precondition is checked, not observed.
+    guard storedIsActive else {
       preconditionFailure(staleMessage(), file: file, line: line)
     }
     return cachedState
@@ -624,6 +714,7 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
       // refreshes again, so it no longer vouches for its key path either: a
       // caller that still holds a removed row does not keep its collection's
       // key path evaluated.
+      answersStaleReadsWithLastSnapshot = hasViewReaders
       isActive = false
       retirementMark.retire()
       let onDeactivation = onDeactivation
@@ -636,6 +727,7 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
     if nextState != previousState {
       cachedState = nextState
       observerRegistry.refresh(from: previousState, to: nextState)
+      selectionCache.ownerDidRefresh()
       return true
     }
     return false
@@ -651,6 +743,15 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
     state[keyPath: keyPath].value
   }
 
+  /// Sends a child action through the parent store.
+  ///
+  /// A send through a collection row whose element was removed reaches no
+  /// reducer: it returns a finished task and is reported through
+  /// `StoreInstrumentation.didDropAction` with reason
+  /// ``ActionDropReason/missingChildState``, without a diagnostic. SwiftUI
+  /// runs a removed row's `onDisappear` and a control's binding setter after
+  /// the removal. A send after the parent store's release returns a finished
+  /// task as well and is diagnosed in debug builds.
   @discardableResult
   public func send(_ action: ChildAction) -> FlowTask {
     // Lifecycle race: silently drop the action if the parent store is gone.
@@ -661,10 +762,17 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
       return .completed
     }
     guard isActive else {
-      assertionFailure(staleMessage())
+      dropActionOfRemovedRow(action, parent: parent)
       return .completed
     }
     return parent.send(actionTransform(action))
+  }
+
+  /// Reports a send through a row whose element was removed. Only the
+  /// removal of a row's element deactivates a projection whose parent store
+  /// is still alive.
+  private func dropActionOfRemovedRow(_ action: ChildAction, parent: Store<ParentReducer>) {
+    parent.reportActionDrop(actionTransform(action), reason: .missingChildState, context: nil)
   }
 
   /// Sends a child action and captures parent outputs from only that dispatch tree.
@@ -678,7 +786,7 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
       return .completed
     }
     guard isActive else {
-      assertionFailure(staleMessage())
+      dropActionOfRemovedRow(action, parent: parent)
       return .completed
     }
     return parent.send(

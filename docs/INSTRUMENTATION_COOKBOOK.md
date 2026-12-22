@@ -283,9 +283,15 @@ let store = Store(
 Keep `includeActions` false unless action payloads are safe to show in traces.
 Keep `includeErrorPayload` false unless effect error descriptions are safe to
 show in traces. Keep `includeCancellationIDs` false unless dynamic effect IDs
-cannot contain user or tenant data. The signpost adapter opens intervals for
-effect runs and emits inline events for action emissions, run failures, drops,
-and cancellations.
+cannot contain user or tenant data. A signpost marks public only what you opt
+into (action payloads, cancellation IDs, and phase information where an adapter
+offers `includePhaseInfo`), so it appears in captured traces instead of
+`<private>`; counters stay public. Tokens, error types and sequence numbers stay
+private, and so does an error description, also with `includeErrorPayload`, as
+in the `osLog` adapter. `PhaseMapDiagnostics.signpost(...)` keeps its phase
+values private, because a phase can carry associated values. The signpost
+adapter opens intervals for effect runs and emits inline events for action
+emissions, run failures, drops, and cancellations.
 
 ## Correlate One Dispatch Without Recording Payloads
 

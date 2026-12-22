@@ -42,6 +42,13 @@ extension Reducer {
   ///
   /// Keep the observed value narrow. Comparing an entire app state on every
   /// action can turn an otherwise local effect boundary into global work.
+  ///
+  /// The comparison covers only this reducer's own reduction. A value that a
+  /// reducer applied around it writes afterwards is not seen: in particular a
+  /// `PhaseMap`, which `phaseMap(_:)` applies after its base and
+  /// `@InnoFlow(phaseManaged: true)` applies outside `body`. Observe such a
+  /// value from outside, for example from the parent around the child's
+  /// `Scope`, or handle the action that causes the change.
   public func onChange<Value: Equatable & Sendable>(
     of value: KeyPath<State, Value>,
     perform operation: @escaping (Value, Value) -> ReducerEffect<Action, Output>

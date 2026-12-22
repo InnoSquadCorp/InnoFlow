@@ -6,6 +6,8 @@ import InnoFlowCore
 import InnoFlowTesting
 import Testing
 
+@testable import InnoFlowCoreTestSupport
+
 // A scenario or explorer clock step waits for sleepers to park before it moves
 // time. That wait belongs to the store's one deadline budget (`effectTimeout`),
 // and a threshold that is never met is a reported failure — never a silently
@@ -114,7 +116,7 @@ struct ClockStepDeadlineTests {
     let start = await clock.now
     let sleeper = Task { try await clock.sleep(for: .seconds(1)) }
     defer { sleeper.cancel() }
-    try await clock.waitForSleepers(atLeast: 1, timeout: .seconds(60))
+    try await clock.waitForSleepers(atLeast: 1, timeout: scaledTestDeadline(.seconds(60)))
     let store = TestStore(
       reducer: NeverSleeps(), initialState: .init(), clock: clock, effectTimeout: .zero)
     var failures: [String] = []

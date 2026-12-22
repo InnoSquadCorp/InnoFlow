@@ -6,6 +6,8 @@ import Foundation
 import InnoFlowTesting
 import Testing
 
+@testable import InnoFlowCoreTestSupport
+
 enum EffectTimingBaselineContract {
   static let runCount = 10
   static let gateMetric = "mean"
@@ -63,7 +65,7 @@ func waitForEffectTimingCondition(
   status: @escaping () async -> String
 ) async -> Bool {
   let clock = ContinuousClock()
-  let deadline = clock.now + timeout
+  let deadline = clock.now + scaledTestDeadline(timeout)
   while clock.now < deadline {
     if Task.isCancelled { return false }
     if await condition() {

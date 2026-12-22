@@ -48,9 +48,11 @@ What to check:
   the handle or reading it in between may now see a new handle.
 - A selection's key path is no longer evaluated after the selection is
   released. A selection that was read stays registered until its value has
-  changed twice, whether or not the read was tracked, so a key path that can
-  trap for some states (for example an `Array` index) is still evaluated for
-  that long, and while a reader holds or observes the selection. A single
+  changed twice, whether or not the read was tracked, or, while its value
+  does not change, until its owner has asked its readers and none read it
+  again (see the next item), so a key path that can trap for some states
+  (for example an `Array` index) is still evaluated for that long, and while
+  a reader holds or observes the selection. A single
   `ScopedStore`'s key path is no longer evaluated after the scope is released
   either. A release takes effect when the projection's deinitializer runs,
   on the thread that released the last reference: on the main actor before
@@ -70,6 +72,15 @@ What to check:
   collections by identity (a subscript that looks the section up by its ID
   and yields an empty collection once it is gone) instead of by position
   (`\.sections[2].rows`).
+- A selection that was read and whose value then stops changing is asked
+  whether it is still read: every 64 refresh passes its owner sweeps the
+  selections it retains, and 65 to 128 passes after the read, then after
+  twice as many sweeps each time a reader answers (at most 1,024 sweeps,
+  about 65,000 passes), the selection's readers get one notification without
+  a value change. A view re-evaluates its body, reads the selection again and
+  keeps the same handle; when no reader reads it again, the next sweep
+  releases it. Code that counts the notifications of a key-path selection
+  can see these.
 - Selecting on a `ScopedStore` whose collection element was removed, or whose
   parent store was released, returns a selection that is not alive:
   `optionalValue` is `nil` and `requireAlive()` traps. A key-path selection,

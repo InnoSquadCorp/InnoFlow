@@ -210,10 +210,20 @@ public final class Store<R: Reducer> {
   }
 
   private func executeEffect(
-    _ effect: ReducerEffect<R.Action, R.Output>,
+    _ reducedEffect: ReducerEffect<R.Action, R.Output>,
     sequence: UInt64,
     flowTaskTracker: FlowTaskTracker?
   ) {
+    // A drop report is not work: it is reported here, while the store
+    // handles the action, with the cancellation ID an interpreter would have
+    // reported it with, and the rest of the effect is classified as if the
+    // report were `.none`, so the report never creates an interpreter task.
+    let effect = reducedEffect.strippingDiagnosticDrops { action, reason, cancellationID in
+      recordDrop(
+        action, reason: reason,
+        context: .dropReport(
+          cancellationID: cancellationID, sequence: sequence, flowTaskTracker: flowTaskTracker))
+    }
     let context: EffectExecutionContext
     switch effect.operation {
     case .none:
@@ -406,6 +416,7 @@ public final class Store<R: Reducer> {
         }
         observerRegistry.refresh(from: previousState, to: storedState)
       }
+      selectionCache.ownerDidRefresh()
 
       executeEffect(
         effect,

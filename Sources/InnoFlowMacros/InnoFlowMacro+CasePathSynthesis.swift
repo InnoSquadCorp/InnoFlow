@@ -385,19 +385,44 @@ extension InnoFlowMacro {
     }
   }
 
+  /// Whether the optional-payload warning applies: the payload itself is
+  /// optional, and it is spelled the way 6.0.x matched.
+  ///
+  /// The syntax tree decides the first, so a payload that only returns or
+  /// contains an optional, such as `() -> Int?` or
+  /// `[String: Swift.Optional<Int>]`, does not warn. 6.0.x matched the
+  /// type's text (`T?`, `T!`, a type that starts with `Optional<` or
+  /// contains `.Optional<`), and a declaration it accepted without the
+  /// warning, such as `(Int?)` or `` `Optional`<Int> ``, stays silent within
+  /// 6.x.
   private static func isOptionalPayloadType(_ type: TypeSyntax) -> Bool {
-    let trimmed = type.trimmed
-    if trimmed.is(OptionalTypeSyntax.self)
-      || trimmed.is(ImplicitlyUnwrappedOptionalTypeSyntax.self)
-    {
-      return true
-    }
-
-    let description = trimmed.description.trimmingCharacters(in: .whitespacesAndNewlines)
-    return description.hasSuffix("?")
+    let type = type.trimmed
+    let description = type.description.trimmingCharacters(in: .whitespacesAndNewlines)
+    let matches60xSpelling =
+      description.hasSuffix("?")
       || description.hasSuffix("!")
       || description.hasPrefix("Optional<")
       || description.contains(".Optional<")
+    return matches60xSpelling && isOptionalType(type)
+  }
+
+  /// `T?`, `T!`, `Optional<T>` or `Swift.Optional<T>`, by logical name.
+  private static func isOptionalType(_ type: TypeSyntax) -> Bool {
+    if type.is(OptionalTypeSyntax.self) || type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
+      return true
+    }
+    if let identifier = type.as(IdentifierTypeSyntax.self) {
+      return logicalIdentifier(identifier.name) == "Optional"
+        && identifier.genericArgumentClause?.arguments.count == 1
+    }
+    guard let member = type.as(MemberTypeSyntax.self),
+      logicalIdentifier(member.name) == "Optional",
+      member.genericArgumentClause?.arguments.count == 1,
+      let module = member.baseType.as(IdentifierTypeSyntax.self)
+    else {
+      return false
+    }
+    return logicalIdentifier(module.name) == "Swift" && module.genericArgumentClause == nil
   }
 
   /// The name of the private type that gives a generic feature's path its

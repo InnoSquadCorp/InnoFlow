@@ -425,4 +425,32 @@ struct ProjectionLifetimeConsistencyTests {
     #expect(second.refreshCount == 1)
     #expect(registry.statsSnapshot.registeredObservers == 1)
   }
+
+  @Test("A read key-path selection whose value never changes is asked once and released")
+  func quietReadSelectionIsAskedOnceAndReleased() {
+    let store = Store(reducer: LifetimeFeature(), initialState: .init())
+    let notifications = OSAllocatedUnfairLock(initialState: 0)
+    weak var weakSelection: SelectedStore<Int>?
+    do {
+      let selection = store.select(\LifetimeFeature.State.countedCount)
+      withObservationTracking {
+        _ = selection.requireAlive()
+      } onChange: {
+        notifications.withLock { $0 += 1 }
+      }
+      weakSelection = selection
+    }
+
+    // The second sweep asks the reader, which does not read again, and the
+    // third releases the selection; its key path is no longer evaluated.
+    for _ in 0..<(3 * Int(selectionQuietSweepInterval)) {
+      store.send(.touchUnrelated)
+    }
+    let evaluationsAfterRelease = evaluationCounter.withLock { $0 }
+    store.send(.touchUnrelated)
+
+    #expect(notifications.withLock { $0 } == 1)
+    #expect(weakSelection == nil)
+    #expect(evaluationCounter.withLock { $0 } == evaluationsAfterRelease)
+  }
 }

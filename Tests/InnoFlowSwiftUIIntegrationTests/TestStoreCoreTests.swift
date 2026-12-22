@@ -51,7 +51,7 @@ struct TestStoreCoreTests {
       // start together. Keep this basic smoke test tolerant of startup jitter;
       // the stronger 40-iteration test below still validates deterministic
       // first-delivery behavior under the tighter budget.
-      effectTimeout: .seconds(60)
+      effectTimeout: scaledTestDeadline(.seconds(60))
     )
 
     await store.send(.load) {
@@ -74,7 +74,7 @@ struct TestStoreCoreTests {
     #expect(timedOut == nil)
 
     queue.enqueue(42, context: nil)
-    let next = await queue.next(timeout: .seconds(1))
+    let next = await queue.next(timeout: scaledTestDeadline(.seconds(1)))
 
     #expect(next?.action == 42)
   }
@@ -83,7 +83,7 @@ struct TestStoreCoreTests {
   func actionQueueReturnsActionBeforeTimeout() async {
     let queue = ActionQueue<Int>()
     let pendingReceive = Task { @MainActor in
-      await queue.next(timeout: .seconds(1))
+      await queue.next(timeout: scaledTestDeadline(.seconds(1)))
     }
 
     await waitUntil(timeout: .seconds(2), pollInterval: .milliseconds(1)) {
@@ -124,7 +124,7 @@ struct TestStoreCoreTests {
       potentialCancellationIDs: [id]
     )
     let pending = Task { @MainActor in
-      await store.queue.next(timeout: .seconds(1))
+      await store.queue.next(timeout: scaledTestDeadline(.seconds(1)))
     }
 
     await waitUntil(timeout: .seconds(2), pollInterval: .milliseconds(1)) {
@@ -144,7 +144,7 @@ struct TestStoreCoreTests {
       let store = TestStore(
         reducer: AsyncFeature(),
         initialState: .init(),
-        effectTimeout: .seconds(60)
+        effectTimeout: scaledTestDeadline(.seconds(60))
       )
 
       await store.send(.load) {
@@ -191,7 +191,7 @@ struct TestStoreCoreTests {
       reducer: NestedCancellableFeature(),
       initialState: .init(),
       clock: clock,
-      effectTimeout: .milliseconds(20)
+      effectTimeout: scaledTestDeadline(.milliseconds(20))
     )
 
     await store.send(.start)
@@ -202,7 +202,7 @@ struct TestStoreCoreTests {
     await store.cancelEffects(identifiedBy: "outer-cancellation")
     await clock.advance(by: .milliseconds(100))
 
-    await store.finish(timeout: .seconds(1))
+    await store.finish(timeout: scaledTestDeadline(.seconds(1)))
   }
 
   @Test("TestStore drops direct .send actions after a cancellation boundary")
@@ -210,11 +210,11 @@ struct TestStoreCoreTests {
     let store = TestStore(
       reducer: DirectSendCancellationBoundaryFeature(),
       initialState: .init(),
-      effectTimeout: .milliseconds(100)
+      effectTimeout: scaledTestDeadline(.milliseconds(100))
     )
 
     await store.send(.start)
-    await store.finish(timeout: .seconds(1))
+    await store.finish(timeout: scaledTestDeadline(.seconds(1)))
   }
 
   @Test("TestStore stops a nested concatenate after its cancellation boundary")
@@ -372,7 +372,7 @@ struct TestStoreCoreTests {
         probe: probe
       ),
       initialState: .init(),
-      effectTimeout: .seconds(60)
+      effectTimeout: scaledTestDeadline(.seconds(60))
     )
 
     await store.send(.scheduleStaleCancellation)
@@ -400,7 +400,7 @@ struct TestStoreCoreTests {
     let store = TestStore(
       reducer: CounterFeature(),
       initialState: .init(),
-      effectTimeout: .milliseconds(20)
+      effectTimeout: scaledTestDeadline(.milliseconds(20))
     )
     let dispatch = FlowTaskTracker()
     _ = dispatch.beginActivity()
@@ -428,7 +428,7 @@ struct TestStoreCoreTests {
     let store = TestStore(
       reducer: RunStartGateRaceFeature(probe: probe),
       initialState: .init(),
-      effectTimeout: .milliseconds(20)
+      effectTimeout: scaledTestDeadline(.milliseconds(20))
     )
 
     await store.send(.start) {
@@ -438,7 +438,7 @@ struct TestStoreCoreTests {
     await drainAsyncWork()
 
     #expect(await probe.started == 0)
-    await store.finish(timeout: .seconds(1))
+    await store.finish(timeout: scaledTestDeadline(.seconds(1)))
   }
 
   @Test("TestStore release cancels pending debounce without retaining TestStore")
@@ -1682,7 +1682,7 @@ struct TestStoreCoreTests {
       await store.cancelEffects(identifiedBy: "uncooperative")
     }
 
-    await store.finish(timeout: .seconds(5))
+    await store.finish(timeout: scaledTestDeadline(.seconds(5)))
   }
 
   @Test("TestStore diff renderer reports nested paths")

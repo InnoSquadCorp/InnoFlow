@@ -135,6 +135,8 @@ struct CounterView: View {
 }
 ```
 
+Swift 6 言語モードで `.defaultIsolation(MainActor.self)` を指定してビルドするターゲットでは、機能を `@InnoFlow nonisolated struct Feature` と宣言してください。そうしないと、ネストした `State` と `Action` がメインアクターに隔離され、`Scope`、`IfLet`、`PhaseMap` がコンパイルできません。[既定の MainActor 分離](docs/USER_GUIDE.md#modules-with-default-mainactor-isolation)を参照してください。
+
 ## テスト
 
 `TestStore.exhaustivity` は既定で `.on` です。すべての状態変更を検証し、effect の全アクションと型付き出力を受信して、`await store.finish()` を呼びます。検証クロージャの省略は状態変更なしを意味します。`.off` は意図的な部分テストだけに使い、ランタイム effect エラーは引き続き失敗します。`assertNoBufferedActions()` は途中のキュー確認で、`assertNoMoreActions()` は 6.0 で削除済みです。
@@ -174,7 +176,7 @@ func readmeCounter() async {
 
 Reducer はドメイン状態を所有します。アプリ・coordinator が具体的なナビゲーションスタック、転送・セッション寿命、依存グラフ構築を所有します。Sendable な依存 bundle を明示的に注入してください。Flow は DI コンテナ、ネットワーククライアント、ルーターを提供しません。[依存パターン](docs/DEPENDENCY_PATTERNS.md) と [フレームワーク境界](docs/CROSS_FRAMEWORK.md) を参照してください。
 
-`Store.send(_:)` はその dispatch と子孫の `FlowTask` を返します。`finish()` は終了を待ち、`cancel()` はそのツリーのみを取り消して、適用済み状態を巻き戻しません。ハンドルの破棄はキャンセルではありません。`withFlowScope` は追跡した dispatch のみを所有します。Effect のキャンセルは協調的です。`EffectContext` と注入クロックを使い、`ManualTestClock` で決定的な時間テストを行います。
+`Store.send(_:)` はその dispatch と子孫の `FlowTask` を返します。`finish()` は終了を待ち、`finish()` を待つタスクがキャンセルされるとその dispatch も取り消されます。`cancel()` はそのツリーのみを取り消して、適用済み状態を巻き戻しません。ハンドルの破棄はキャンセルではありません。`withFlowScope` は追跡した dispatch のみを所有します。Effect のキャンセルは協調的です。`EffectContext` と注入クロックを使い、`ManualTestClock` で決定的な時間テストを行います。
 
 SwiftUI 補助は sheet、navigation destination、alert、confirmation dialog、対応環境の popover を扱います。full-screen cover は macOS 非対応です。`innoFlowTask` は dispatch を消失や ID 変更に結び付けます。Inspector と `StoreDiagnostics` は任意、有界、payload なしです。診断ラベルにドメイン payload を入れないでください。描画、ナビゲーション、空間ウィンドウ・immersive の制御はアプリの責務です。
 

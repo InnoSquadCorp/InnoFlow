@@ -84,17 +84,22 @@ package struct ProjectionCollectionRegistration<Snapshot> {
   /// returns the elements whose rows can observe a difference — a changed
   /// value or a removed element — or `nil` when every row must be refreshed.
   package let prepareStructuralRefresh: (Snapshot, Snapshot) -> [AnyHashable]?
+  /// Runs once per pass, after the rows of a structural change were
+  /// refreshed, for the readers of the scope that returned them.
+  package let structureDidChange: () -> Void
 
   package init(
     collection: AnyKeyPath,
     elementID: AnyHashable,
     change: @escaping (Snapshot, Snapshot) -> ProjectionCollectionChange,
-    prepareStructuralRefresh: @escaping (Snapshot, Snapshot) -> [AnyHashable]?
+    prepareStructuralRefresh: @escaping (Snapshot, Snapshot) -> [AnyHashable]?,
+    structureDidChange: @escaping () -> Void = {}
   ) {
     self.collection = collection
     self.elementID = elementID
     self.change = change
     self.prepareStructuralRefresh = prepareStructuralRefresh
+    self.structureDidChange = structureDidChange
   }
 }
 
@@ -180,6 +185,7 @@ package final class ProjectionObserverRegistry<Snapshot> {
     var observersByElement: [AnyHashable: [ObjectIdentifier: WeakProjectionObserver]] = [:]
     let change: (Snapshot, Snapshot) -> ProjectionCollectionChange
     let prepareStructuralRefresh: (Snapshot, Snapshot) -> [AnyHashable]?
+    let structureDidChange: () -> Void
     /// As for ``DependencyBucket/sentinel``.
     var sentinel: ProjectionRetirement?
   }
@@ -211,7 +217,10 @@ package final class ProjectionObserverRegistry<Snapshot> {
   private var compactionPassCount: UInt64 = 0
   private var livenessSearches: UInt64 = 0
   private var staleObserverHints: Int = 0
-  private var registrationCount: UInt64 = 0
+  /// Registrations since the last compaction, and the entries that
+  /// compaction left; see ``register(_:registration:)``.
+  private var registrationsSinceCompaction: UInt64 = 0
+  private var entriesAfterCompaction: UInt64 = 0
   /// Whether ``refresh(from:to:)`` is running, the collections it has
   /// classified so far, and those first scoped during it, which it does not
   /// classify.
@@ -243,11 +252,16 @@ package final class ProjectionObserverRegistry<Snapshot> {
     _ observer: any ProjectionObserver,
     registration: ProjectionObserverRegistration<Snapshot> = .alwaysRefresh
   ) {
-    registrationCount &+= 1
     // A read-only view can create and release many independent selections
     // without ever dispatching an action. Refresh-only maintenance would keep
-    // their weak registry metadata until the Store itself was released.
-    if registrationCount.isMultiple(of: periodicCompactionInterval) {
+    // their weak registry metadata until the Store itself was released. A
+    // compaction visits every entry, so it waits for as many registrations
+    // as the last one left entries, and at least for the periodic interval:
+    // registering n projections, such as the rows of a first collection scope,
+    // stays O(n) in total, and the entries of released projections stay
+    // bounded by the live ones and that interval.
+    registrationsSinceCompaction &+= 1
+    if registrationsSinceCompaction >= max(periodicCompactionInterval, entriesAfterCompaction) {
       compactDeadObservers()
     }
     let observerID = ObjectIdentifier(observer)
@@ -294,7 +308,8 @@ package final class ProjectionObserverRegistry<Snapshot> {
         registration.collection,
         default: CollectionBucket(
           change: registration.change,
-          prepareStructuralRefresh: registration.prepareStructuralRefresh
+          prepareStructuralRefresh: registration.prepareStructuralRefresh,
+          structureDidChange: registration.structureDidChange
         )
       ].observersByElement[registration.elementID, default: [:]][observerID] = weakObserver
       if let retirement = weakObserver.retirement,
@@ -480,6 +495,7 @@ package final class ProjectionObserverRegistry<Snapshot> {
         }
       }
       let pendingObservers: ContiguousArray<any ProjectionObserver>
+      var isStructural = false
       switch bucket.change(oldSnapshot, newSnapshot) {
       case .none:
         pendingObservers = []
@@ -488,6 +504,7 @@ package final class ProjectionObserverRegistry<Snapshot> {
         pendingObservers = collectCollectionObservers(in: collection, elementIDs: elementIDs)
 
       case .structure:
+        isStructural = true
         // Moving a row does not change what it shows. Once positions are
         // resolved, only rows whose element changed or disappeared refresh.
         let affectedElementIDs = bucket.prepareStructuralRefresh(oldSnapshot, newSnapshot)
@@ -500,6 +517,9 @@ package final class ProjectionObserverRegistry<Snapshot> {
       // scope from a row callback below indexes as well.
       classifiedCollections.append(collection)
       refresh(pendingObserverArray: pendingObservers)
+      if isStructural {
+        bucket.structureDidChange()
+      }
     }
   }
 
@@ -653,6 +673,8 @@ package final class ProjectionObserverRegistry<Snapshot> {
     collectionBuckets.removeAll(keepingCapacity: true)
     collectionMembershipByObserver.removeAll(keepingCapacity: true)
     staleObserverHints = 0
+    registrationsSinceCompaction = 0
+    entriesAfterCompaction = 0
   }
 
   /// The observers the registry still serves: a retired one is not counted,
@@ -940,6 +962,11 @@ package final class ProjectionObserverRegistry<Snapshot> {
       _ = collectCollectionObservers(in: collection, elementIDs: nil)
     }
     staleObserverHints = 0
+    registrationsSinceCompaction = 0
+    entriesAfterCompaction = UInt64(
+      dependencyBuckets.values.reduce(alwaysObservers.count) { $0 + $1.observers.count }
+        + collectionMembershipByObserver.count
+    )
   }
 
   /// Returns the live subset of a detached observer snapshot: without the

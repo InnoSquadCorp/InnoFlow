@@ -24,10 +24,15 @@ SUBPROCESS_PATH = Path("Tests/InnoFlowTests/SubprocessContractTests.swift")
 COMPILE_PATH = Path("Tests/InnoFlowTests/CompileContractTests.swift")
 METHODS = {
     "StaleScopeCrashContractTests": [
-        "staleScopedStoreParentReleaseContract", "staleScopedCollectionContract",
+        "staleScopedStoreParentReleaseContract", "staleScopedStoreParentReleaseSendContract",
+        "removedCollectionRowSendContract", "staleCollectionRowReadContract",
+        "collectionRowReadAfterViewReadContract", "staleCollectionRowReadAfterUnreadValueChangeContract",
+        "staleCollectionRowReadAfterOptionalReadContract", "viewedCollectionRowRequireAliveContract",
         "staleSelectedStoreParentReleaseContract", "staleSelectedStoreDynamicMemberDebugContract",
-        "inactiveSelectedStoreDynamicMemberDebugContract", "staleScopedStoreRequireAliveReleaseContract",
-        "inactiveScopedStoreRequireAliveReleaseContract",
+        "inactiveSelectedStoreDynamicMemberDebugContract", "viewedRowSelectionDynamicMemberContract",
+        "staleRowSelectionDynamicMemberAfterOptionalReadContract", "viewedRowSelectionRequireAliveContract",
+        "viewedRowReleasedSelectionDynamicMemberContract", "viewedRowStoreReleasedSelectionDynamicMemberContract",
+        "staleScopedStoreRequireAliveReleaseContract", "inactiveScopedStoreRequireAliveReleaseContract",
     ],
     "StaleScopeReleaseContractTests": [
         "staleScopedStoreReleaseNoCrash", "staleCollectionScopeReleaseNoCrash", "staleSelectedStoreReleaseNoCrash",
@@ -49,8 +54,18 @@ FILTER = "|".join(list(METHODS)[:-1] + [
 ])
 SCENARIOS = {
     "INNOFLOW_STALE_SCOPE_SCENARIO": {
-        "parent-released": False, "collection-entry-removed": False, "selected-parent-released": False,
-        "selected-dynamic-member-parent-released": False, "selected-dynamic-member-source-inactive": False,
+        "parent-released": False, "parent-released-send": False, "collection-entry-removed-send": True,
+        "selected-parent-released": False, "selected-dynamic-member-parent-released": False,
+        "selected-dynamic-member-source-inactive": False, "collection-entry-removed-read": False,
+        "collection-entry-removed-after-read-value-change": True,
+        "collection-entry-removed-after-unread-value-change": False,
+        "collection-entry-removed-after-optional-read": False,
+        "collection-entry-removed-after-read-require-alive": False,
+        "selected-dynamic-member-source-removed-after-view-read": True,
+        "selected-dynamic-member-source-removed-after-optional-read": False,
+        "selected-require-alive-source-removed-after-view-read": False,
+        "selected-dynamic-member-viewed-row-released": False,
+        "selected-dynamic-member-viewed-row-store-released": False,
     },
     "INNOFLOW_STALE_SCOPE_RELEASE_SCENARIO": {
         "parent-released": True, "collection-entry-removed": True, "selected-parent-released": True,
@@ -159,8 +174,8 @@ def inventory(root):
             if suite != "CompileContractTests":
                 require(len(matches) == len(METHODS[suite]), f"unexpected test in suite: {suite}")
             result.update({f"{suite}/{name}()": title for name, title in selected.items()})
-    require(sorted(result) == EXPECTED_IDS, "source inventory must contain exactly 17 functions")
-    require(len(set(result.values())) == 17, "test display names must be unique")
+    require(sorted(result) == EXPECTED_IDS, "source inventory must contain exactly 28 functions")
+    require(len(set(result.values())) == 28, "test display names must be unique")
     return result
 
 
@@ -254,7 +269,7 @@ def validate_events(events, revision):
         require(scenario in expected_scenarios, f"unexpected scenario: {scenario}")
         require((event["status"] == 0) == expected_scenarios[scenario], f"wrong scenario outcome: {scenario}")
         actual_scenarios.append(scenario)
-    require(Counter(actual_scenarios) == Counter(expected_scenarios.keys()), "all 16 subprocess scenarios must run once")
+    require(Counter(actual_scenarios) == Counter(expected_scenarios.keys()), "all 27 subprocess scenarios must run once")
     macro_runtime = [event for event in events if Path(event["executable"]).name == "PublicMacroClient"]
     require(len(macro_runtime) == 1 and macro_runtime[0]["status"] == 0, "macro runtime control must pass")
     require(len(events) == len(compilers) + len(builds) + len(scenarios) + 1, "unexpected captured subprocess")

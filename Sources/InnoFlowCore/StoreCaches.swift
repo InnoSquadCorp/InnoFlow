@@ -3,6 +3,7 @@
 // Copyright © 2025 InnoSquad. All rights reserved.
 
 import Foundation
+import Observation
 
 private let singleScopeCachePeriodicCompactionIntervalDefault: UInt64 = 64
 
@@ -175,6 +176,45 @@ package final class CollectionScopeOffsetBox {
   }
 }
 
+/// Notifies the readers of a collection scope when the rows it returns
+/// change: when a refresh pass classifies a structural change of the
+/// collection (its ids, their order or their number). A change of an
+/// element's value reaches only that element's row and notifies no reader of
+/// the scope. The signal reads no state. ``CollectionScopeCache`` detaches it
+/// from its collection when it notifies, so it lives only while a reader can
+/// still be waiting for it.
+@MainActor
+package final class CollectionStructureSignal: Observable {
+  private let registrar = ObservationRegistrar()
+  package private(set) var revision: UInt64 = 0
+
+  package init() {}
+
+  /// Records an Observation access that ``structureDidChange()`` invalidates.
+  package func recordAccess() {
+    registrar.access(self, keyPath: \.revision)
+  }
+
+  package func structureDidChange() {
+    registrar.withMutation(of: self, keyPath: \.revision) {
+      revision &+= 1
+    }
+  }
+}
+
+/// The rows a scope call returned, and the indexing revision of their family
+/// they describe.
+@MainActor
+package final class CollectionScopeRows<Row: AnyObject> {
+  package let indexRevision: UInt64
+  package let rows: [Row]
+
+  package init(indexRevision: UInt64, rows: [Row]) {
+    self.indexRevision = indexRevision
+    self.rows = rows
+  }
+}
+
 /// Per-collection cache for stable row projections and their latest fast-path offsets.
 ///
 /// Every indexing — a scope call or a structural refresh — starts a revision
@@ -185,6 +225,10 @@ package final class CollectionScopeOffsetBox {
 package final class CollectionScopeCacheBucket {
   package let signature: CollectionScopeCacheSignature
   package var storesByID: [AnyHashable: AnyObject] = [:]
+  /// The rows the last scope call of this family returned, as a
+  /// ``CollectionScopeRows``: still the collection's rows, in order, while
+  /// no indexing started a revision after it.
+  package var scopedRows: AnyObject?
   package private(set) var offsetsByID: [AnyHashable: CollectionScopeOffsetBox] = [:]
   package private(set) var revision: UInt64 = 0
   /// Whether the current revision indexed a collection that the projection
@@ -283,6 +327,11 @@ package final class CollectionScopeCacheBucket {
     isIndexedAheadOfRegistry = false
     let previousRevision = revision
     revision &+= 1
+    // The rows a scope returned are no longer the collection's rows, and
+    // keeping them would keep the rows of removed elements alive. This runs
+    // before the pass refreshes a row, so a scope from a row's callback
+    // indexes the collection again.
+    scopedRows = nil
     // Reported once: a row of the replaced family that is still alive is
     // refreshed by this pass, and every later change reaches it through this
     // family's own rows.
@@ -408,9 +457,41 @@ package func projectionElementsAreBitwiseEqual<Element>(
 /// - changing the child types or action-path identity replaces it
 /// - `storesByID` and `offsetsByID` are pruned to currently live collection ids
 /// - a row deactivation evicts its matching cache entry during the same parent refresh
+/// - a key path keeps an entry only while it has a row or a reader waiting
+///   for a structural change: a family is dropped with its last row, and a
+///   structure signal when it notifies. A store can scope collections at
+///   ever new key paths — one per section through an identity subscript —
+///   and each stops costing memory once it has no row.
 @MainActor
 package final class CollectionScopeCache {
   private var buckets: [AnyKeyPath: CollectionScopeCacheBucket] = [:]
+  private var structureSignals: [AnyKeyPath: CollectionStructureSignal] = [:]
+
+  /// The structure signal of a collection key path, created by a scope that
+  /// returns rows and shared by every family of the key path, so a reader of
+  /// one family is notified after another replaced it.
+  package func structureSignal(for keyPath: AnyKeyPath) -> CollectionStructureSignal {
+    if let signal = structureSignals[keyPath] { return signal }
+    let signal = CollectionStructureSignal()
+    structureSignals[keyPath] = signal
+    return signal
+  }
+
+  /// Notifies the readers of a key path's scope that its rows changed.
+  ///
+  /// The signal is detached before it notifies. Every reader that recorded
+  /// it is notified now, and a notification ends that reader's tracking, so
+  /// nothing can still wait for it; a reader that scopes the collection
+  /// again while it is notified records the next signal instead of this
+  /// one, which no change would notify again.
+  package func structureDidChange(for keyPath: AnyKeyPath) {
+    structureSignals.removeValue(forKey: keyPath)?.structureDidChange()
+  }
+
+  /// How many row families and structure signals the cache holds.
+  package var entryCounts: (families: Int, structureSignals: Int) {
+    (buckets.count, structureSignals.count)
+  }
 
   package init() {}
 
@@ -425,11 +506,43 @@ package final class CollectionScopeCache {
     return bucket
   }
 
+  /// Makes `bucket` the row family of `keyPath` when it has a row.
+  ///
+  /// A family without rows — the scope of an empty collection — is not kept,
+  /// and replaces no family: a family that still holds rows of removed
+  /// elements, which a scope between a reduction and the registry's refresh
+  /// can find, stays active so that refresh deactivates them.
   package func store(_ bucket: CollectionScopeCacheBucket, for keyPath: AnyKeyPath) {
+    guard !bucket.storesByID.isEmpty else {
+      if buckets[keyPath] === bucket {
+        buckets.removeValue(forKey: keyPath)
+      }
+      return
+    }
     if let replaced = buckets[keyPath], replaced !== bucket {
       bucket.adoptElements(of: replaced)
     }
     buckets[keyPath] = bucket
+  }
+
+  /// Removes a deactivated row from its family, and the family from the
+  /// cache with its last row.
+  ///
+  /// Rows deactivate while the registry refreshes them, after it reindexed
+  /// the family for the change that removed their elements, so the family
+  /// owes no later refresh anything. A row of a family another replaced can
+  /// outlive the active family; the registry then refreshes every row of the
+  /// collection at the next structural change.
+  package func removeRow(
+    _ store: AnyObject,
+    for id: AnyHashable,
+    from bucket: CollectionScopeCacheBucket,
+    keyPath: AnyKeyPath
+  ) {
+    bucket.removeStore(store, for: id)
+    if bucket.storesByID.isEmpty, buckets[keyPath] === bucket {
+      buckets.removeValue(forKey: keyPath)
+    }
   }
 
   /// The row family currently cached for a collection key path, if any.
@@ -446,6 +559,9 @@ package final class SelectionCacheEntry {
   private weak var weakSelection: AnyObject?
 
   package var selection: AnyObject? { weakSelection }
+
+  /// The selection while this entry keeps it alive for a read.
+  package var retainedSelection: AnyObject? { strongSelection }
 
   package init(
     key: SelectionCacheKey,
@@ -468,6 +584,20 @@ package final class SelectionCacheEntry {
   }
 }
 
+/// The refresh passes of an owner between two sweeps of the key-path
+/// selections it retains for a read (see ``SelectionCache/ownerDidRefresh()``).
+package let selectionQuietSweepInterval: UInt64 = 64
+
+/// The most quiet sweeps a selection waits before its owner asks its readers
+/// again: about 65,000 refresh passes.
+package let selectionMaximumQuietSweepLimit: UInt32 = 1024
+
+/// A selection whose retention its owner's selection cache sweeps.
+@MainActor
+package protocol QuietRetentionSweepable: AnyObject {
+  func sweepQuietRetention()
+}
+
 /// SelectionCache gives a selection one identity per owner-local call site,
 /// signature, semantic ID and value type while that selection is alive.
 ///
@@ -480,6 +610,10 @@ package final class SelectionCacheEntry {
 /// - a key-path selection that is never read, or that is notified twice
 ///   without being read again, is released; the owner never keeps evaluating a
 ///   key path nobody can observe
+/// - a retained key-path selection that goes unread and unchanged for its
+///   quiet-sweep limit asks its readers once and is released unless one reads
+///   it again before the next sweep, so a read whose value never changes does
+///   not keep it for the owner's whole life
 /// - semantic closure selections are reused only while an external handle lives
 /// - keyless closures are never cached; because no entry retains a closure
 ///   selection, creating one records a read of the owner's state, so a reader
@@ -492,8 +626,25 @@ package final class SelectionCacheEntry {
 package final class SelectionCache {
   private var entries: [SelectionCacheKey: SelectionCacheEntry] = [:]
   private var accessCount: UInt64 = 0
+  private var refreshPasses: UInt64 = 0
 
   package init() {}
+
+  /// Counts a refresh pass of the owner and, every
+  /// ``selectionQuietSweepInterval`` passes, sweeps the selections the owner
+  /// retains for a read (see `SelectedStore.sweepQuietRetention()`).
+  package func ownerDidRefresh() {
+    refreshPasses &+= 1
+    guard refreshPasses.isMultiple(of: selectionQuietSweepInterval) else { return }
+    // A sweep notifies readers, whose callbacks can select again and change
+    // the entries, so it works on the retained selections it found first.
+    let retained = entries.values.compactMap {
+      $0.retainedSelection as? any QuietRetentionSweepable
+    }
+    for selection in retained {
+      selection.sweepQuietRetention()
+    }
+  }
 
   package func cached<Value>(
     for key: SelectionCacheKey,

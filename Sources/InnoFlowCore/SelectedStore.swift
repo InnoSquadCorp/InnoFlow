@@ -38,6 +38,8 @@ public final class SelectedStore<Value: Equatable & Sendable> {
     }
   }
   @ObservationIgnored private weak var parentObject: AnyObject?
+  /// The owner's liveness without an Observation access: the check a value
+  /// read and a refresh make.
   @ObservationIgnored private let sourceIsAlive: @MainActor () -> Bool
   /// The owner's liveness, recording an Observation access on it: the parent
   /// store's release or the scoped store's deactivation.
@@ -45,6 +47,16 @@ public final class SelectedStore<Value: Equatable & Sendable> {
   @ObservationIgnored private let valueResolver: @MainActor () -> Value?
   @ObservationIgnored private let inactiveMessage: @MainActor () -> String
   @ObservationIgnored private let parentReleasedMessage: @MainActor () -> String
+  /// Tells the source that a view read this selection while the source was
+  /// alive: a body that reads a selection created on a collection row reads
+  /// the row. `nil` for a selection created on a `Store`.
+  @ObservationIgnored private let recordViewReadOfSource: (@MainActor () -> Void)?
+  /// Whether the source answers a stale read with its last snapshot: a
+  /// collection row that had view readers when the removal of its element
+  /// deactivated it, while its parent store is alive. `nil` for a selection
+  /// created on a `Store`, whose stale reads are always diagnosed.
+  @ObservationIgnored private let sourceAnswersStaleReads: (@MainActor () -> Bool)?
+  @ObservationIgnored private var hasRecordedViewReadOfSource = false
   @ObservationIgnored private var storedIsActive: Bool = true
   @ObservationIgnored private let isActiveKeyPath: KeyPath<SelectedStore<Value>, Bool> =
     \SelectedStore<Value>.isActive
@@ -81,6 +93,16 @@ public final class SelectedStore<Value: Equatable & Sendable> {
 
   @ObservationIgnored private var observationPhase: ObservationPhase = .unobserved
   @ObservationIgnored private weak var observationRetainer: SelectionCacheEntry?
+  /// Whether this selection was read or notified since its owner's last
+  /// sweep (see ``sweepQuietRetention()``).
+  @ObservationIgnored private var wasActiveSinceSweep = false
+  /// Consecutive sweeps that found this selection read and unchanged.
+  @ObservationIgnored private var quietSweeps: UInt32 = 0
+  /// How many quiet sweeps pass before the owner asks the readers again.
+  /// Each answer doubles it, up to ``selectionMaximumQuietSweepLimit``.
+  @ObservationIgnored private var quietSweepLimit: UInt32 = 1
+  /// Whether the owner asked the readers and none has read since.
+  @ObservationIgnored private var awaitsReadAfterQuietNotification = false
   /// Set once this selection will never refresh again: when it deactivates,
   /// and when it is released.
   @ObservationIgnored private nonisolated let retirementMark = ProjectionRetirement()
@@ -100,6 +122,13 @@ public final class SelectedStore<Value: Equatable & Sendable> {
   }
 
   private func noteTrackedRead() {
+    wasActiveSinceSweep = true
+    if awaitsReadAfterQuietNotification {
+      // A reader is still there. Ask it again only after twice as many
+      // quiet sweeps, so a value that never changes costs it rarely.
+      awaitsReadAfterQuietNotification = false
+      quietSweepLimit = min(quietSweepLimit &* 2, selectionMaximumQuietSweepLimit)
+    }
     guard observationPhase != .observed else { return }
     observationPhase = .observed
     updateRetention()
@@ -110,7 +139,9 @@ public final class SelectedStore<Value: Equatable & Sendable> {
       // Deactivation fires every tracker and no later notification can
       // arrive.
       observationPhase = .unobserved
+      awaitsReadAfterQuietNotification = false
     } else {
+      wasActiveSinceSweep = true
       switch observationPhase {
       case .unobserved:
         break
@@ -121,6 +152,49 @@ public final class SelectedStore<Value: Equatable & Sendable> {
       }
     }
     updateRetention()
+  }
+
+  /// Bounds how long the owner retains this selection for readers that may
+  /// be gone. The owner's selection cache calls it every
+  /// ``selectionQuietSweepInterval`` refresh passes while it retains the
+  /// selection.
+  ///
+  /// A selection read or notified since the previous sweep is left alone.
+  /// One that went `quietSweepLimit` sweeps retained after a read, neither
+  /// read again nor changed, asks its readers once whether they still read
+  /// it: a notification without a value change. A live reader answers by
+  /// reading again, which keeps the selection and doubles the quiet sweeps
+  /// before the next ask; a reader that is gone does not, and a selection
+  /// notified before the previous sweep and not read since is released.
+  /// Every reader is notified before it is released, so none misses a
+  /// change.
+  package func sweepQuietRetention() {
+    switch observationPhase {
+    case .unobserved:
+      return
+    case .notified:
+      guard !wasActiveSinceSweep else {
+        wasActiveSinceSweep = false
+        return
+      }
+      observationPhase = .unobserved
+      awaitsReadAfterQuietNotification = false
+      updateRetention()
+    case .observed:
+      guard !wasActiveSinceSweep else {
+        wasActiveSinceSweep = false
+        quietSweeps = 0
+        return
+      }
+      quietSweeps &+= 1
+      guard quietSweeps >= quietSweepLimit else { return }
+      quietSweeps = 0
+      // The phase changes first, so a reader that reads again while it is
+      // notified re-arms retention and answers.
+      observationPhase = .notified
+      awaitsReadAfterQuietNotification = true
+      withMutation(keyPath: cachedValueKeyPath) {}
+    }
   }
 
   /// Lets the owner's selection cache keep this selection alive while a
@@ -175,9 +249,10 @@ public final class SelectedStore<Value: Equatable & Sendable> {
   }
 
   /// Liveness as part of a read that goes on to the value: the value read
-  /// decides retention.
+  /// decides retention. ``optionalValue`` is a liveness read, so this
+  /// observes the owner and the selection.
   private var livenessForRead: Bool {
-    parentObject != nil && sourceIsAlive() && isActive
+    parentObject != nil && observedOwnerIsAlive() && isActive
   }
 
   /// A read accessor that reports a released parent or inactive selection
@@ -200,8 +275,9 @@ public final class SelectedStore<Value: Equatable & Sendable> {
   /// ``isAlive``) or where reading after a released parent is a contract
   /// violation. The crash is intentionally loud in both debug and release so
   /// a missing regenerate-on-dismiss step does not silently surface stale
-  /// data. SwiftUI view bodies that must survive a same-tick observer race can
-  /// use dynamic-member reads instead.
+  /// data, also for a selection of a collection row that views were reading
+  /// when its element was removed. SwiftUI view bodies that must survive a
+  /// same-tick observer race can use dynamic-member reads instead.
   ///
   /// Replaces the removed `value` accessor whose cached fallback could
   /// silently leak stale state in release builds.
@@ -212,7 +288,8 @@ public final class SelectedStore<Value: Equatable & Sendable> {
     guard parentObject != nil else {
       preconditionFailure(parentReleasedMessage(), file: file, line: line)
     }
-    guard sourceIsAlive(), isActive else {
+    // A value read: the precondition is checked, not observed.
+    guard sourceIsAlive(), storedIsActive else {
       preconditionFailure(inactiveMessage(), file: file, line: line)
     }
     return cachedValue
@@ -225,7 +302,9 @@ public final class SelectedStore<Value: Equatable & Sendable> {
     observedOwnerIsAlive: @escaping @MainActor () -> Bool,
     valueResolver: @escaping @MainActor () -> Value?,
     inactiveMessage: @escaping @MainActor () -> String,
-    parentReleasedMessage: @escaping @MainActor () -> String
+    parentReleasedMessage: @escaping @MainActor () -> String,
+    recordViewReadOfSource: (@MainActor () -> Void)? = nil,
+    sourceAnswersStaleReads: (@MainActor () -> Bool)? = nil
   ) {
     self.storedCachedValue = initialValue
     self.parentObject = parentObject
@@ -234,25 +313,56 @@ public final class SelectedStore<Value: Equatable & Sendable> {
     self.valueResolver = valueResolver
     self.inactiveMessage = inactiveMessage
     self.parentReleasedMessage = parentReleasedMessage
+    self.recordViewReadOfSource = recordViewReadOfSource
+    self.sourceAnswersStaleReads = sourceAnswersStaleReads
   }
 
+  /// The selected value's member, for SwiftUI view bodies.
+  ///
+  /// A read of a selection that is no longer alive returns the last value
+  /// and is diagnosed in debug builds, except for a selection created on a
+  /// collection row that had view readers when the removal of its element
+  /// deactivated it: a read of the row through `state` or a dynamic member,
+  /// or a read of any selection created on it through a dynamic member,
+  /// while the row was alive. SwiftUI can evaluate a body that read the row
+  /// after dropping the row, whatever invalidated it, and from then on every
+  /// selection created on the row, also one that body creates, answers with
+  /// its last value. ``optionalValue`` still returns `nil` and
+  /// ``requireAlive(file:line:)`` still traps.
+  ///
+  /// See ARCHITECTURE_CONTRACT.md — "Projection lifecycle contract".
   public subscript<Member>(dynamicMember keyPath: KeyPath<Value, Member>) -> Member {
     // SwiftUI can read a projection on the same tick that its parent is
     // released. Match ScopedStore's observer-facing contract: diagnose the
     // stale read in debug, but keep optimized view-body evaluation alive with
     // the last valid snapshot. Non-UI callers should use optionalValue or
-    // requireAlive() so their lifecycle policy remains explicit.
+    // requireAlive() so their lifecycle policy remains explicit. Liveness is
+    // checked without observing it, as `ScopedStore.state` does: deactivation
+    // notifies liveness readers only, so it never re-evaluates a body only to
+    // reach this diagnostic.
     guard parentObject != nil else {
       assertionFailure(parentReleasedMessage())
       return cachedValue[keyPath: keyPath]
     }
-    guard sourceIsAlive(), isActive else {
-      assertionFailure(inactiveMessage())
+    guard sourceIsAlive(), storedIsActive else {
+      // A selection of a row that view readers were reading when its element
+      // was removed: SwiftUI can evaluate such a body after the list body
+      // dropped the row, whatever invalidated it, and that read gets the
+      // last value, as the row's own state read gets its last snapshot.
+      if sourceAnswersStaleReads?() != true {
+        assertionFailure(inactiveMessage())
+      }
       return cachedValue[keyPath: keyPath]
+    }
+    if !hasRecordedViewReadOfSource, let recordViewReadOfSource {
+      hasRecordedViewReadOfSource = true
+      recordViewReadOfSource()
     }
     return cachedValue[keyPath: keyPath]
   }
 }
+
+extension SelectedStore: QuietRetentionSweepable {}
 
 extension SelectedStore: ProjectionObserver {
   package nonisolated var retirement: ProjectionRetirement? {
@@ -609,7 +719,7 @@ extension ScopedStore {
       initialValue: initialValue(),
       parentObject: self,
       sourceIsAlive: { @MainActor [weak self] in
-        self?.isAlive == true
+        self?.untrackedIsAlive == true
       },
       // `isAlive` reads `isActive`, which deactivation invalidates.
       observedOwnerIsAlive: { @MainActor [weak self] in
@@ -641,6 +751,12 @@ extension ScopedStore {
           stableID: self?.stableID,
           reason: "the parent scoped store was released"
         )
+      },
+      recordViewReadOfSource: { @MainActor [weak self] in
+        self?.recordViewReadThroughSelection()
+      },
+      sourceAnswersStaleReads: { @MainActor [weak self] in
+        self?.answersStaleSelectionReadsWithLastValue == true
       }
     )
     if let cacheKey {

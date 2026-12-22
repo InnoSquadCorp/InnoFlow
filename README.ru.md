@@ -135,6 +135,8 @@ struct CounterView: View {
 }
 ```
 
+В target, который собирается в языковом режиме Swift 6 с `.defaultIsolation(MainActor.self)`, объявляйте фичи как `@InnoFlow nonisolated struct Feature`. Иначе вложенные `State` и `Action` изолируются на главном акторе, и `Scope`, `IfLet` и `PhaseMap` не компилируются; см. [изоляцию MainActor по умолчанию](docs/USER_GUIDE.md#modules-with-default-mainactor-isolation).
+
 ## Тестирование
 
 По умолчанию `TestStore.exhaustivity` равен `.on`: проверяйте каждое изменение состояния, принимайте все действия эффектов и типизированные выходы, затем вызывайте `await store.finish()`. Отсутствие проверочного замыкания означает отсутствие изменения состояния. `.off` предназначен только для намеренно частичных тестов; ошибки эффектов всё равно приводят к сбою. `assertNoBufferedActions()` проверяет промежуточную очередь; `assertNoMoreActions()` удалён в 6.0.
@@ -174,7 +176,7 @@ func readmeCounter() async {
 
 Редьюсеры владеют состоянием предметной области. App/coordinator владеет конкретными стеками навигации, жизненным циклом транспорта/сессии и построением графа зависимостей. Явно внедряйте Sendable-bundles; Flow не предоставляет DI-контейнер, сетевой клиент или router. См. [шаблоны зависимостей](docs/DEPENDENCY_PATTERNS.md) и [границы frameworks](docs/CROSS_FRAMEWORK.md).
 
-`Store.send(_:)` возвращает `FlowTask` для dispatch и его потомков. `finish()` ожидает завершения; `cancel()` отменяет только это дерево без отката уже применённого состояния. Потеря handle не отменяет работу. `withFlowScope` владеет только отслеживаемыми dispatch. Отмена эффектов кооперативна: используйте `EffectContext` и внедрённые часы; `ManualTestClock` поддерживает детерминированные временные тесты.
+`Store.send(_:)` возвращает `FlowTask` для dispatch и его потомков. `finish()` ожидает завершения, а отмена задачи, которая ждёт `finish()`, отменяет и dispatch; `cancel()` отменяет только это дерево без отката уже применённого состояния. Потеря handle не отменяет работу. `withFlowScope` владеет только отслеживаемыми dispatch. Отмена эффектов кооперативна: используйте `EffectContext` и внедрённые часы; `ManualTestClock` поддерживает детерминированные временные тесты.
 
 Помощники SwiftUI поддерживают sheet, navigation destination, alert, confirmation dialog и доступные popover; full-screen cover отсутствует на macOS. `innoFlowTask` связывает dispatch с исчезновением view или изменением ID. Inspector и `StoreDiagnostics` необязательны, ограничены и не содержат payload; не добавляйте данные предметной области в диагностические метки. Рендеринг, навигация, пространственные окна и immersive-оркестрация остаются задачами приложения.
 

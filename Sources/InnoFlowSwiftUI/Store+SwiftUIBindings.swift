@@ -63,7 +63,11 @@ extension ScopedStore {
     send action: @escaping @Sendable (Value) -> ChildAction
   ) -> Binding<Value> where Value: Equatable & Sendable {
     Binding(
-      get: { self.state[keyPath: keyPath].value },
+      // SwiftUI reads a control's binding while it removes the control, which
+      // can be after the row's element is gone: the getter returns the last
+      // snapshot and observes only the value, without the stale-read
+      // diagnostic of `state`.
+      get: { self.cachedState[keyPath: keyPath].value },
       set: { self.send(action($0)) }
     )
   }

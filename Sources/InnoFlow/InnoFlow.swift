@@ -136,9 +136,11 @@ public macro InnoFlow(phaseManaged: Bool) =
 /// Strict phase-declaration variant of `@InnoFlow`.
 ///
 /// Set `strictPhaseTotality: true` only with `phaseManaged: true`. The macro
-/// then requires every nested `Phase` enum case to appear directly in the
-/// static `phaseMap` DSL as a `From` source or an `On` target. Missing phase
-/// coverage is a compile-time error instead of the default warning.
+/// then requires every case of the enum the static `phaseMap` is typed over
+/// to appear directly in its DSL as a `From` source or an `On` target; when
+/// the macro cannot find that enum in the feature, it checks the nested
+/// `Phase` enum. Missing phase coverage is a compile-time error instead of
+/// the default warning.
 ///
 /// This is syntax-level declaration completeness. Predicate and payload
 /// trigger semantics remain runtime values and must still be verified with

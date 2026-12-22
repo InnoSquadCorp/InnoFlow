@@ -112,6 +112,11 @@ package final class EffectInterpreterLease: Sendable {
 /// lock. Every lookup hands the loaded reference out of the critical section
 /// and releases it afterwards; nothing inside a critical section tests a weak
 /// reference for liveness.
+///
+/// The registry indexes a scope by the IDs it can still carry (see
+/// ``EffectCancellationScopeRegistry``). A scope leaves an ID's index entry
+/// itself, after it has left its own critical section, so the registry's lock
+/// never nests inside a scope's.
 package final class EffectCancellationScope: Sendable {
   private struct WeakToken {
     weak var value: EffectCancellationToken?
@@ -349,22 +354,35 @@ package final class EffectCancellationScope: Sendable {
   }
 
   fileprivate func endInterpreter() {
-    state.withLock { state in
+    let uncarriedIDs = state.withLock { state -> Set<AnyEffectID> in
       precondition(state.interpreterCount > 0, "Unbalanced effect interpreter lease")
       state.interpreterCount -= 1
-      if state.interpreterCount == 0 {
-        state.potentialCancellationIDs.removeAll(keepingCapacity: false)
-        state.pendingCancellationIDs.removeAll(keepingCapacity: false)
-        state.acceptedCancellations.removeAll(keepingCapacity: false)
-        state.turnLaneAdmissions.removeAll(keepingCapacity: false)
-      }
+      guard state.interpreterCount == 0 else { return [] }
+      // Without an interpreter, an ID reaches this scope only through its
+      // token; no token can be created from here on.
+      var uncarriedIDs = state.potentialCancellationIDs
+      uncarriedIDs.subtract(state.tokensByID.keys)
+      state.potentialCancellationIDs.removeAll(keepingCapacity: false)
+      state.pendingCancellationIDs.removeAll(keepingCapacity: false)
+      state.acceptedCancellations.removeAll(keepingCapacity: false)
+      state.turnLaneAdmissions.removeAll(keepingCapacity: false)
+      return uncarriedIDs
+    }
+    if !uncarriedIDs.isEmpty {
+      registry.removeIndexEntries(for: uncarriedIDs, registrationID: registrationID)
     }
   }
 
-  fileprivate func removeToken(id: AnyEffectID, registrationID: UUID) {
-    state.withLock { state in
-      guard state.tokensByID[id]?.registrationID == registrationID else { return }
+  fileprivate func removeToken(id: AnyEffectID, registrationID tokenRegistrationID: UUID) {
+    let carriesID = state.withLock { state -> Bool in
+      // A replacement token owns the entry and leaves the index itself.
+      guard state.tokensByID[id]?.registrationID == tokenRegistrationID else { return true }
       state.tokensByID.removeValue(forKey: id)
+      // A live interpreter can still record a cancellation of `id`.
+      return state.potentialCancellationIDs.contains(id)
+    }
+    if !carriesID {
+      registry.removeIndexEntries(for: CollectionOfOne(id), registrationID: registrationID)
     }
   }
 
@@ -374,12 +392,30 @@ package final class EffectCancellationScope: Sendable {
 }
 
 /// Thread-safe weak registry used to apply a sequence boundary to live scopes.
+///
+/// Besides every live scope, the registry indexes scopes by the IDs they can
+/// carry, so an ID cancellation visits only those scopes and costs time in
+/// proportion to the work under that ID, not to every live effect of the
+/// store. A scope can carry only the IDs its effect tree declared when the
+/// scope was created: a token or a pending cancellation exists only for one
+/// of them, and the set never grows. It is indexed under all of them from its
+/// creation, while an interpreter may still record their cancellation, and
+/// afterwards under the IDs whose token is still alive. The scope removes an
+/// entry once it can no longer carry the ID — the IDs without a token when
+/// its last interpreter ends, and an ID whose last token goes after that —
+/// so an entry never outlives its scope and the index retains no historical
+/// dynamic IDs.
 package final class EffectCancellationScopeRegistry: Sendable {
   private struct WeakScope {
     weak var value: EffectCancellationScope?
   }
 
-  private let scopes = Mutex([UUID: WeakScope]())
+  private struct Entries {
+    var scopes: [UUID: WeakScope] = [:]
+    var scopesByID: [AnyEffectID: [UUID: WeakScope]] = [:]
+  }
+
+  private let entries = Mutex(Entries())
 
   package init() {}
 
@@ -395,12 +431,17 @@ package final class EffectCancellationScopeRegistry: Sendable {
       registry: self
     )
     let lease = scope.makeInterpreterLease()
-    scopes.withLock { $0[registrationID] = .init(value: scope) }
+    entries.withLock { entries in
+      entries.scopes[registrationID] = .init(value: scope)
+      for id in potentialCancellationIDs {
+        entries.scopesByID[id, default: [:]][registrationID] = .init(value: scope)
+      }
+    }
     return (scope, lease)
   }
 
   package func cancel(id: AnyEffectID, upTo sequence: UInt64) {
-    for scope in liveScopes() where scope.sequence <= sequence {
+    for scope in liveScopes(carrying: id) where scope.sequence <= sequence {
       scope.cancel(id: id)
     }
   }
@@ -418,7 +459,9 @@ package final class EffectCancellationScopeRegistry: Sendable {
     upTo sequence: UInt64
   ) -> Set<DispatchID> {
     var dispatchIDs: Set<DispatchID> = []
-    for scope in liveScopes() where scope.sequence <= sequence {
+    // An uninterpreted scope declaring `id` is indexed under it.
+    let candidates = id.map { liveScopes(carrying: $0) } ?? liveScopes()
+    for scope in candidates where scope.sequence <= sequence {
       if let dispatchID = scope.uninterpretedDispatchID(declaring: id) {
         dispatchIDs.insert(dispatchID)
       }
@@ -454,8 +497,29 @@ package final class EffectCancellationScopeRegistry: Sendable {
     }
   }
 
+  /// IDs under which at least one scope is indexed.
+  package var indexedIDCount: Int {
+    entries.withLock { $0.scopesByID.count }
+  }
+
   fileprivate func removeScope(registrationID: UUID) {
-    _ = scopes.withLock { $0.removeValue(forKey: registrationID) }
+    _ = entries.withLock { $0.scopes.removeValue(forKey: registrationID) }
+  }
+
+  /// Removes a scope from the index entries of IDs it can no longer carry.
+  /// The entries are weak, so removing one releases no scope in the lock.
+  fileprivate func removeIndexEntries(
+    for ids: some Sequence<AnyEffectID>,
+    registrationID: UUID
+  ) {
+    entries.withLock { entries in
+      for id in ids {
+        entries.scopesByID[id]?.removeValue(forKey: registrationID)
+        if entries.scopesByID[id]?.isEmpty == true {
+          entries.scopesByID.removeValue(forKey: id)
+        }
+      }
+    }
   }
 
   /// Strong references to every scope that is still alive. A scope removes
@@ -463,8 +527,16 @@ package final class EffectCancellationScopeRegistry: Sendable {
   /// references leave the critical section and callers filter them outside
   /// it, so no scope is released while the registry lock is held.
   private func liveScopes() -> [EffectCancellationScope] {
-    scopes.withLock { scopes in
-      scopes.values.compactMap(\.value)
+    entries.withLock { entries in
+      entries.scopes.values.compactMap(\.value)
+    }
+  }
+
+  /// Strong references to the live scopes indexed under `id`, handed out of
+  /// the critical section like those of ``liveScopes()``.
+  private func liveScopes(carrying id: AnyEffectID) -> [EffectCancellationScope] {
+    entries.withLock { entries in
+      entries.scopesByID[id]?.values.compactMap(\.value) ?? []
     }
   }
 }

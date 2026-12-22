@@ -124,6 +124,12 @@ package final class ActionQueue<Action: Sendable> {
   let anchorMarkerCount: TestStoreAnchorMarkerCount?
   private var buffer: [QueuedAction] = []
   private var headIndex = 0
+  /// The value the last ordered placement buffered, and its index in
+  /// `buffer`: every value buffered ahead of it is handled no later than it,
+  /// since it went ahead of the first one handled after it. Only removing
+  /// values from the head, and adding them behind it, keep that true;
+  /// everything else that moves buffered values forgets it.
+  private var lastOrderedPlacement: (index: Int, delivery: TestStoreDelivery)?
   // Waiters intentionally use an ordered array instead of a dictionary so
   // resumption is FIFO. The previous dictionary-based implementation woke
   // an arbitrary waiter via `waiters.keys.first`, which made multi-waiter
@@ -203,13 +209,31 @@ package final class ActionQueue<Action: Sendable> {
           buffer[headIndex...].firstIndex { $0.delivery === predecessor }.map { $0 + 1 }
         } ?? headIndex
       buffer.insert(queuedAction, at: index)
+      lastOrderedPlacement = nil
     case .ordered:
       let storeOrder = queuedAction.delivery.storeOrder
       let index =
-        buffer[headIndex...].firstIndex { $0.delivery.storeOrder > storeOrder } ?? buffer.endIndex
+        buffer[orderedSearchStart(for: storeOrder)...].firstIndex {
+          $0.delivery.storeOrder > storeOrder
+        } ?? buffer.endIndex
       buffer.insert(queuedAction, at: index)
+      lastOrderedPlacement = (index, queuedAction.delivery)
     }
     return queuedAction.delivery
+  }
+
+  /// Where the search for the first buffered value a `Store` handles after
+  /// `storeOrder` begins: behind the value the last ordered placement
+  /// buffered when that value is handled no later than `storeOrder`, since
+  /// every value ahead of it is handled no later than it; otherwise at the
+  /// head. A walk mostly delivers its values in the order a `Store` handles them,
+  /// so each one is then placed without passing the ones placed before it.
+  private func orderedSearchStart(for storeOrder: TestStoreOrder) -> Int {
+    guard let last = lastOrderedPlacement, last.index >= headIndex, last.index < buffer.count,
+      buffer[last.index].delivery === last.delivery,
+      !(storeOrder < last.delivery.storeOrder)
+    else { return headIndex }
+    return last.index + 1
   }
 
   /// Withdraws the pending values `predicate` selects: removes the buffered
@@ -234,6 +258,7 @@ package final class ActionQueue<Action: Sendable> {
     }
     buffer = remaining
     headIndex = 0
+    lastOrderedPlacement = nil
   }
 
   func next(timeout: Duration) async -> QueuedAction? {
@@ -285,6 +310,7 @@ package final class ActionQueue<Action: Sendable> {
   /// Puts a value just taken from the head of the buffer back at its head.
   func restoreFirst(_ queuedAction: QueuedAction) {
     buffer.insert(queuedAction, at: headIndex)
+    lastOrderedPlacement = nil
   }
 
   /// Removes and returns the first buffered value when `isEligible` accepts it.
@@ -312,8 +338,12 @@ package final class ActionQueue<Action: Sendable> {
         buffer.removeAll(keepingCapacity: true)
       }
       headIndex = 0
+      lastOrderedPlacement = nil
     } else if headIndex >= 64, headIndex * 2 >= buffer.count {
       buffer.removeFirst(headIndex)
+      lastOrderedPlacement = lastOrderedPlacement.flatMap { last in
+        last.index >= headIndex ? (last.index - headIndex, last.delivery) : nil
+      }
       headIndex = 0
     }
   }

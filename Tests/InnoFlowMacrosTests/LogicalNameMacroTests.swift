@@ -208,7 +208,7 @@ struct LogicalNameMacroTests {
       #expect(result.diagnostics.isEmpty)
       #expect(result.parses)
       #expect(result.source.contains(".single(`_`: value)"))
-      #expect(result.source.contains(".pair(`_`: value.`_`, second: value.second)"))
+      #expect(result.source.contains(".pair(`_`: value.0, second: value.1)"))
       #expect(result.source.contains(".plain(value)"))
     #endif
   }

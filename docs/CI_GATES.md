@@ -96,6 +96,10 @@ consumers; `check-release-configuration.sh` retains the optimized build, full
 Release test suite and isolated timing baseline. The unqualified
 `principle-gates.sh` command remains a complete sequential suite executed in
 the CI release preflight, not a required local task.
+The default-isolation consumer builds `nonisolated` features in a Swift 6
+target with `.defaultIsolation(MainActor.self)`, with and without the
+approachable-concurrency upcoming features, and checks that the unmarked
+composition is still rejected for its `Sendable` key path.
 
 `Package Tests (Core)` keeps a copy of the host suite's merged output in the
 runner's temporary directory and passes it to

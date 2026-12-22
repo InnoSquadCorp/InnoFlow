@@ -225,7 +225,7 @@ struct StoreInstrumentationTests {
     store.send(.load)
 
     let timeoutClock = ContinuousClock()
-    let deadline = timeoutClock.now.advanced(by: .seconds(2))
+    let deadline = timeoutClock.now.advanced(by: scaledTestDeadline(.seconds(2)))
     while timeoutClock.now < deadline {
       if store.value == "Hello, InnoFlow" {
         break
@@ -249,7 +249,7 @@ struct StoreInstrumentationTests {
     store.send(.load)
 
     let timeoutClock = ContinuousClock()
-    let deadline = timeoutClock.now.advanced(by: .seconds(2))
+    let deadline = timeoutClock.now.advanced(by: scaledTestDeadline(.seconds(2)))
     while timeoutClock.now < deadline {
       if store.value == "Hello, InnoFlow" {
         break

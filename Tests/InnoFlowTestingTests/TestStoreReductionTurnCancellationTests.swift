@@ -8,6 +8,8 @@ import InnoFlowTesting
 import Testing
 import os
 
+@testable import InnoFlowCoreTestSupport
+
 // `Store` accepts reducer-returned cancellation in the turn of the reduction
 // that returned it. `TestStore` must give a test the same ordering: an action
 // a production store drops must not be received by the test, even when the
@@ -335,7 +337,7 @@ private struct ParkedWorkFeature: Reducer {
   .timeLimit(.minutes(5)))
 struct TestStoreReductionTurnCancellationTests {
   private func waitUntil(_ condition: @MainActor () -> Bool) async {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(30))
+    let deadline = ContinuousClock.now.advanced(by: scaledTestDeadline(.seconds(30)))
     while !condition(), ContinuousClock.now < deadline {
       try? await Task.sleep(for: .milliseconds(2))
     }

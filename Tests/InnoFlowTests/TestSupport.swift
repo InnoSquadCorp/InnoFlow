@@ -337,10 +337,28 @@ extension ProcessResult {
 
 enum StaleScopedStoreScenario: String {
   case parentReleased = "parent-released"
-  case collectionEntryRemoved = "collection-entry-removed"
+  case parentReleasedSend = "parent-released-send"
+  case collectionEntryRemovedSend = "collection-entry-removed-send"
   case selectedParentReleased = "selected-parent-released"
   case selectedDynamicMemberParentReleased = "selected-dynamic-member-parent-released"
   case selectedDynamicMemberSourceInactive = "selected-dynamic-member-source-inactive"
+  case collectionEntryRemovedRead = "collection-entry-removed-read"
+  case collectionEntryRemovedAfterReadValueChange =
+    "collection-entry-removed-after-read-value-change"
+  case collectionEntryRemovedAfterUnreadValueChange =
+    "collection-entry-removed-after-unread-value-change"
+  case collectionEntryRemovedAfterOptionalRead = "collection-entry-removed-after-optional-read"
+  case collectionEntryRemovedAfterReadRequireAlive =
+    "collection-entry-removed-after-read-require-alive"
+  case selectedDynamicMemberSourceRemovedAfterViewRead =
+    "selected-dynamic-member-source-removed-after-view-read"
+  case selectedDynamicMemberSourceRemovedAfterOptionalRead =
+    "selected-dynamic-member-source-removed-after-optional-read"
+  case selectedRequireAliveSourceRemovedAfterViewRead =
+    "selected-require-alive-source-removed-after-view-read"
+  case selectedDynamicMemberViewedRowReleased = "selected-dynamic-member-viewed-row-released"
+  case selectedDynamicMemberViewedRowStoreReleased =
+    "selected-dynamic-member-viewed-row-store-released"
 }
 
 enum StaleScopeHarnessError: Error, CustomStringConvertible {
@@ -612,6 +630,78 @@ func runPhaseMapReleaseHarness(
   )
 }
 
+enum IdentifiedArrayModifyScenario: String {
+  case keepsID = "modify-keeps-id"
+  case changesID = "modify-changes-id"
+}
+
+enum IdentifiedArrayModifyHarnessError: Error, CustomStringConvertible {
+  case compileFailed(output: String)
+
+  var description: String {
+    switch self {
+    case .compileFailed(let output):
+      return "Failed to compile IdentifiedArray modify harness.\n\(output)"
+    }
+  }
+}
+
+/// Runs `IdentifiedArray.modify(id:_:)` in an optimized subprocess, where
+/// only a `precondition` (not an assertion) still stops the program.
+func runIdentifiedArrayModifyHarness(
+  scenario: IdentifiedArrayModifyScenario
+) throws -> ProcessResult {
+  let executableURL = try compiledContractHarness(
+    name: "IdentifiedArrayModifyProbe",
+    source: identifiedArrayModifyHarnessSource,
+    optimization: "-O",
+    compileFailure: { IdentifiedArrayModifyHarnessError.compileFailed(output: $0) }
+  )
+
+  return try runProcess(
+    executableURL: executableURL,
+    arguments: [],
+    environment: ["INNOFLOW_IDENTIFIED_ARRAY_MODIFY_SCENARIO": scenario.rawValue]
+  )
+}
+
+private let identifiedArrayModifyHarnessSource = #"""
+  import Foundation
+
+  struct ModifiedRow: Sendable {
+    var id: Int
+    var title: String
+  }
+
+  @main
+  struct IdentifiedArrayModifyProbe {
+    static func main() {
+      var rows = IdentifiedArray<Int, ModifiedRow>(
+        uniqueElements: [ModifiedRow(id: 1, title: "a"), ModifiedRow(id: 2, title: "b")],
+        id: { $0.id }
+      )
+      switch ProcessInfo.processInfo.environment["INNOFLOW_IDENTIFIED_ARRAY_MODIFY_SCENARIO"] {
+      case "modify-keeps-id":
+        let length = rows.modify(id: 2) { row -> Int in
+          row.title += "!"
+          return row.title.count
+        }
+        guard length == 2, rows[id: 2]?.title == "b!", rows.ids == [1, 2] else {
+          print("unexpected result")
+          Foundation.exit(1)
+        }
+        print("ok")
+      case "modify-changes-id":
+        rows.modify(id: 2) { $0.id = 3 }
+        print("survived: \(rows.ids)")
+      default:
+        print("unknown scenario")
+        Foundation.exit(2)
+      }
+    }
+  }
+  """#
+
 private let conditionalReducerReleaseHarnessSource = #"""
   import Foundation
   import os
@@ -805,6 +895,7 @@ private let conditionalReducerReleaseHarnessSource = #"""
 
 private let staleScopedStoreHarnessSource = #"""
   import Foundation
+  import os
 
   struct ParentReleasedFeature: Reducer {
     struct Child: Equatable, Sendable {
@@ -883,6 +974,20 @@ private let staleScopedStoreHarnessSource = #"""
     }
   }
 
+  /// The drops a store reported, in order.
+  final class DropLog: Sendable {
+    private let storage = OSAllocatedUnfairLock<[String]>(initialState: [])
+
+    func append(_ reason: ActionDropReason, _ action: CollectionRemovedFeature.Action?) {
+      let entry = "\(reason) \(action.map { "\($0)" } ?? "nil")"
+      storage.withLock { $0.append(entry) }
+    }
+
+    var entries: [String] {
+      storage.withLock { $0 }
+    }
+  }
+
   @main
   struct StaleScopeProbe {
     @MainActor
@@ -897,15 +1002,42 @@ private let staleScopedStoreHarnessSource = #"""
             }()
         _ = scoped.state.value
 
-      case "collection-entry-removed":
-        let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+      case "parent-released-send":
+        let scoped:
+          ScopedStore<ParentReleasedFeature, ParentReleasedFeature.Child, ParentReleasedFeature.ChildAction> =
+            {
+              let store = Store(reducer: ParentReleasedFeature(), initialState: .init())
+              return store.scope(state: \.child, action: ParentReleasedFeature.Action.childCasePath)
+            }()
+        scoped.send(.noop)
+
+      case "collection-entry-removed-send":
+        // SwiftUI runs a removed row's onDisappear and a control's binding
+        // setter after the removal: the send is dropped and reported.
+        let drops = DropLog()
+        let store = Store(
+          reducer: CollectionRemovedFeature(),
+          initialState: .init(),
+          instrumentation: StoreInstrumentation(didDropAction: { event in
+            drops.append(event.reason, event.action)
+          })
+        )
         let targetID = store.state.todos[0].id
         let row = store.scope(
           collection: \.todos,
           action: CollectionRemovedFeature.Action.todoActionPath
         )[0]
         store.send(.remove(id: targetID))
-        row.send(.rename("Updated"))
+        let task = row.send(.rename("Updated"))
+        guard task.isFinished, store.state.routedActions.isEmpty,
+          drops.entries == [
+            "missingChildState \(CollectionRemovedFeature.Action.todo(id: targetID, action: .rename("Updated")))"
+          ]
+        else {
+          print("unexpected send through a removed row: \(drops.entries) \(store.state)")
+          Foundation.exit(1)
+        }
+        print("ok")
 
       case "selected-parent-released":
         let selected: SelectedStore<Int> = {
@@ -936,6 +1068,202 @@ private let staleScopedStoreHarnessSource = #"""
         let selectedTitle = row.select(\.title)
         store.send(.remove(id: targetID))
         _ = selectedTitle[dynamicMember: \.count]
+
+      case "collection-entry-removed-read":
+        // Nothing read the row before its removal: it had no view readers,
+        // so the read is a stale read.
+        let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+        let targetID = store.state.todos[0].id
+        let row = store.scope(
+          collection: \.todos,
+          action: CollectionRemovedFeature.Action.todoActionPath
+        )[0]
+        store.send(.remove(id: targetID))
+        _ = row.title
+
+      case "collection-entry-removed-after-read-value-change":
+        // A view read the row before its removal, so from then on its reads
+        // get the last snapshot, as when SwiftUI evaluates a body that read
+        // the row after dropping it.
+        let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+        let targetID = store.state.todos[0].id
+        let row = store.scope(
+          collection: \.todos,
+          action: CollectionRemovedFeature.Action.todoActionPath
+        )[0]
+        store.send(.todo(id: targetID, action: .rename("Updated")))
+        _ = row.title
+        store.send(.remove(id: targetID))
+        for _ in 0..<3 {
+          guard row.title == "Updated", row.state.title == "Updated", !row.isAlive else {
+            print("unexpected removed row \(row.title) alive=\(row.isAlive)")
+            Foundation.exit(1)
+          }
+        }
+        print("ok")
+
+      case "collection-entry-removed-after-unread-value-change":
+        // A value change notified the row, but nothing read the row before
+        // its removal: it had no view readers, so the read is a stale read.
+        let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+        let targetID = store.state.todos[0].id
+        let row = store.scope(
+          collection: \.todos,
+          action: CollectionRemovedFeature.Action.todoActionPath
+        )[0]
+        store.send(.todo(id: targetID, action: .rename("Updated")))
+        store.send(.remove(id: targetID))
+        _ = row.title
+
+      case "collection-entry-removed-after-optional-read":
+        // `optionalState` reads the row without making it a view reader's
+        // row: it reports the removal itself, so a later state read is a
+        // stale read.
+        let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+        let targetID = store.state.todos[0].id
+        let row = store.scope(
+          collection: \.todos,
+          action: CollectionRemovedFeature.Action.todoActionPath
+        )[0]
+        guard row.optionalState != nil else {
+          print("unexpected missing row")
+          Foundation.exit(1)
+        }
+        store.send(.remove(id: targetID))
+        _ = row.title
+
+      case "collection-entry-removed-after-read-require-alive":
+        // A row that views read still traps on `requireAlive()`.
+        let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+        let targetID = store.state.todos[0].id
+        let row = store.scope(
+          collection: \.todos,
+          action: CollectionRemovedFeature.Action.todoActionPath
+        )[0]
+        _ = row.title
+        store.send(.remove(id: targetID))
+        _ = row.requireAlive()
+
+      case "selected-dynamic-member-source-removed-after-view-read":
+        // A view read the row through a selection created on it, or read the
+        // row itself, before its removal: from then on every selection
+        // created on the row, also one created after the removal, answers
+        // dynamic-member reads with its last value, as when SwiftUI evaluates
+        // a body that read the row after dropping it.
+        for readsThroughSelection in [true, false] {
+          let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+          let targetID = store.state.todos[0].id
+          let row = store.scope(
+            collection: \.todos,
+            action: CollectionRemovedFeature.Action.todoActionPath
+          )[0]
+          let held = row.select(\.title)
+          if readsThroughSelection {
+            _ = held[dynamicMember: \.count]
+          } else {
+            _ = row.title
+          }
+          store.send(.todo(id: targetID, action: .rename("Updated")))
+          store.send(.remove(id: targetID))
+          let created: [SelectedStore<String>] = [
+            row.select(\.title),
+            row.select(dependingOn: \.title) { $0 },
+            row.select(dependingOnAll: \.id, \.title) { _, title in title },
+            row.select { $0.title },
+            row.select(memoize: true) { $0.title },
+            row.select(id: "title") { $0.title },
+          ]
+          for selection in [held] + created {
+            guard selection[dynamicMember: \.self] == "Updated", selection.optionalValue == nil,
+              !selection.isAlive
+            else {
+              print("unexpected selection of a removed row \(selection[dynamicMember: \.self])")
+              Foundation.exit(1)
+            }
+          }
+          guard row.title == "Updated" else {
+            print("unexpected removed row \(row.title)")
+            Foundation.exit(1)
+          }
+        }
+        print("ok")
+
+      case "selected-dynamic-member-source-removed-after-optional-read":
+        // `optionalValue`, `isAlive` and `requireAlive()` read a selection
+        // without making its row a view reader's row: a later dynamic-member
+        // read is a stale read.
+        let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+        let targetID = store.state.todos[0].id
+        let row = store.scope(
+          collection: \.todos,
+          action: CollectionRemovedFeature.Action.todoActionPath
+        )[0]
+        let selectedTitle = row.select(\.title)
+        guard selectedTitle.optionalValue == "One", selectedTitle.isAlive,
+          selectedTitle.requireAlive() == "One"
+        else {
+          print("unexpected missing selection")
+          Foundation.exit(1)
+        }
+        store.send(.remove(id: targetID))
+        _ = selectedTitle[dynamicMember: \.count]
+
+      case "selected-require-alive-source-removed-after-view-read":
+        // A selection that views read still traps on `requireAlive()`.
+        let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+        let targetID = store.state.todos[0].id
+        let row = store.scope(
+          collection: \.todos,
+          action: CollectionRemovedFeature.Action.todoActionPath
+        )[0]
+        let selectedTitle = row.select(\.title)
+        _ = selectedTitle[dynamicMember: \.count]
+        store.send(.remove(id: targetID))
+        _ = selectedTitle.requireAlive()
+
+      case "selected-dynamic-member-viewed-row-released":
+        // Once the row itself is released, the parent-released diagnostic
+        // applies, whatever read the row before.
+        let selectedTitle: SelectedStore<String> = {
+          let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+          let targetID = store.state.todos[0].id
+          let row = store.scope(
+            collection: \.todos,
+            action: CollectionRemovedFeature.Action.todoActionPath
+          )[0]
+          let selectedTitle = row.select(\.title)
+          _ = selectedTitle[dynamicMember: \.count]
+          store.send(.remove(id: targetID))
+          return selectedTitle
+        }()
+        _ = selectedTitle[dynamicMember: \.count]
+
+      case "selected-dynamic-member-viewed-row-store-released":
+        // A removed row that views read keeps the diagnostic for its
+        // selections once its parent store is released, as its own state
+        // read does.
+        let (row, selectedTitle) = {
+          () -> (
+            ScopedStore<
+              CollectionRemovedFeature, CollectionRemovedFeature.Todo,
+              CollectionRemovedFeature.TodoAction
+            >,
+            SelectedStore<String>
+          ) in
+          let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+          let targetID = store.state.todos[0].id
+          let row = store.scope(
+            collection: \.todos,
+            action: CollectionRemovedFeature.Action.todoActionPath
+          )[0]
+          let selectedTitle = row.select(\.title)
+          _ = selectedTitle[dynamicMember: \.count]
+          store.send(.remove(id: targetID))
+          return (row, selectedTitle)
+        }()
+        withExtendedLifetime(row) {
+          _ = selectedTitle[dynamicMember: \.count]
+        }
 
       default:
         fatalError("Unknown stale scope scenario")

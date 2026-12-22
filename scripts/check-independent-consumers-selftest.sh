@@ -15,7 +15,7 @@ echo level-one >>"$ROOT_DIR/order"
 echo level-one-output
 [[ "${CONSUMER_FAILURE:-}" != level-one ]] || exit 1
 STUB
-for entry in test-dispatch dispatch-identity effect-execution collection-lifetime; do
+for entry in test-dispatch dispatch-identity effect-execution collection-lifetime default-isolation; do
   cat >"$root/scripts/check-$entry-consumer.sh" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -50,14 +50,14 @@ chmod +x "$root/scripts/check-level-one-consumer.sh" "$root/scripts/check-swiftu
 export ROOT_DIR="$root" PRINCIPLE_GATES_NICE=0 PRINCIPLE_GATES_SWIFTPM_JOBS=1
 "$root/scripts/check-independent-consumers.sh" >"$root/pass.log" 2>&1 ||
   { cat "$root/pass.log" >&2; echo "[independent-consumers-selftest] Passing consumers failed" >&2; exit 1; }
-[[ "$(cat "$root/order")" == $'level-one\ntest-dispatch\ndispatch-identity\neffect-execution\ncollection-lifetime\nswiftui\ncodemod' ]] ||
+[[ "$(cat "$root/order")" == $'level-one\ntest-dispatch\ndispatch-identity\neffect-execution\ncollection-lifetime\ndefault-isolation\nswiftui\ncodemod' ]] ||
   { echo "[independent-consumers-selftest] Consumers ran out of order: $(tr '\n' ' ' <"$root/order")" >&2; exit 1; }
 # The successful nested Swift Testing log must stay outside root-suite counts.
-if grep -E 'level-one-output|test-dispatch-output|dispatch-identity-output|effect-execution-output|collection-lifetime-output|swiftui-output|codemod-output' "$root/pass.log" >/dev/null; then
+if grep -E 'level-one-output|test-dispatch-output|dispatch-identity-output|effect-execution-output|collection-lifetime-output|default-isolation-output|swiftui-output|codemod-output' "$root/pass.log" >/dev/null; then
   echo "[independent-consumers-selftest] Successful consumer output reached the root log" >&2
   exit 1
 fi
-for failure in level-one test-dispatch dispatch-identity effect-execution collection-lifetime swiftui codemod; do
+for failure in level-one test-dispatch dispatch-identity effect-execution collection-lifetime default-isolation swiftui codemod; do
   : >"$root/order"
   if CONSUMER_FAILURE="$failure" "$root/scripts/check-independent-consumers.sh" >"$root/fail.log" 2>&1; then
     echo "[independent-consumers-selftest] Masked $failure failure" >&2
