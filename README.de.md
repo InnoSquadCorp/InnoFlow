@@ -20,7 +20,7 @@ Diese README beschreibt **6.1.0**, am **2026-12-17** auf `f887c27768d44be0adb251
 
 ## Installation
 
-Swift **6.3+**, Swift-Sprachmodus **6**; iOS **18+**, macOS **15+**, tvOS **18+**, watchOS **11+**, visionOS **2+**. SwiftSyntax benötigt `>=603.0.0, <605.0.0`; die Lockdateien verwenden 604.0.0. Wähle Xcode/SDK passend zum Ziel. Deklarierte Mindestversionen beweisen keine Ausführung auf jeder älteren Runtime.
+Swift **6.2+** (6.1.0 und älter benötigen 6.3+; CI prüft 6.3 und 6.4, nicht 6.2), Swift-Sprachmodus **6**; iOS **18+**, macOS **15+**, tvOS **18+**, watchOS **11+**, visionOS **2+**. SwiftSyntax benötigt `>=603.0.0, <605.0.0`; die Lockdateien verwenden 604.0.0. Wähle Xcode/SDK passend zum Ziel. Deklarierte Mindestversionen beweisen keine Ausführung auf jeder älteren Runtime.
 
 Füge das Paket hinzu und wähle Produkte ausdrücklich. `from:` erlaubt spätere kompatible Versionen; prüfe die tatsächliche `Package.resolved`. Verwende `exact: "6.1.0"` zur Reproduktion dieses Releases.
 

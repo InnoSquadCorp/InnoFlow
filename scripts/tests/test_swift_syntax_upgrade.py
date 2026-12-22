@@ -24,7 +24,8 @@ class SwiftSyntaxUpgradeTests(unittest.TestCase):
                 shutil.copy2(ROOT / file, dest)
             policy.coherence(root)
             manifest = (root / 'Package.swift').read_text()
-            mutations = [manifest.replace('swift-tools-version: 6.3', 'swift-tools-version: 6.4'),
+            mutations = [manifest.replace('swift-tools-version: 6.2', 'swift-tools-version: 6.3'),
+                         manifest.replace('swift-tools-version: 6.2', 'swift-tools-version: 6.1'),
                          manifest.replace('"603.0.0"..<"605.0.0"', '"604.0.0"..<"605.0.0"'),
                          manifest.replace('"603.0.0"..<"605.0.0"', '"603.0.0"..<"606.0.0"')]
             for text in mutations:

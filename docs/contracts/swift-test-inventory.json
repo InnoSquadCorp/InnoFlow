@@ -15,7 +15,7 @@
     "InnoFlowTests"
   ],
   "sourceFiles": {
-    "Package.swift": "4c4350c940a793d4a1f53f955c8a202b41bbdb7b888201bdad5a27ca56efe773",
+    "Package.swift": "9f88165328cf3f73816a899a9c459e0b56de9ea9614e5b4ea66a52ebf4db5dba",
     "Tests/InnoFlowAuthoringTestSupport/AuthoringFixtures.swift": "cfacb5307d306845a4c326fdb3f23fff9df5113555bad9d7b293db9f5844da14",
     "Tests/InnoFlowCoreTestSupport/AsyncAndEffectSupport.swift": "aa8d85837cc75610b2a488b68ed97709488ef81c9116b8066ac03e28d3fdc05e",
     "Tests/InnoFlowCoreTestSupport/CoreFixtures.swift": "5b13286ed778b0e2bc8f9fca70b699b21b1276edabb96ac523a862e893953136",
@@ -62,7 +62,7 @@
     "Tests/InnoFlowCoreTests/ReductionTurnFootprintTests.swift": "b39914cdafda7e4b1a385bbfa626793250d101ac88cad7bc7e500c9371b291ff",
     "Tests/InnoFlowCoreTests/ReductionTurnLaterBranchFoldTests.swift": "5d1df552ab57300361c0562a52834c5673fd7f9598367f3bdd0fe68048067a16",
     "Tests/InnoFlowCoreTests/RunLaneSnapshotConsistencyTests.swift": "e66c242be821db94376435d588b1ed891be1d3b0693d70b8e4fa3bf165cc708b",
-    "Tests/InnoFlowCoreTests/SnapshotBoundaryConsistencyTests.swift": "aee8ab7d6bf54ec3e837c43c21f32efe53e6e447de395c067540388ea5145b12",
+    "Tests/InnoFlowCoreTests/SnapshotBoundaryConsistencyTests.swift": "e7c5450ce7ca8dbb94ba2f92364d7a4c5a6af7249e4e4fcdd27c7628d7e829ed",
     "Tests/InnoFlowCoreTests/StoreActionQueueTests.swift": "2c203a51b05d390bf6e426ebec0cb1122d54b31413062021f16934d566e4ca74",
     "Tests/InnoFlowCoreTests/StoreEffectBridgeIsolationTests.swift": "67284ffbcff95b428ad03f3aa11b24dbb58a155c32ebbeffc49eddd3738b36be",
     "Tests/InnoFlowCoreTests/StoreInstrumentationMetricsTests.swift": "5c6de85265d409ab36f74e94028d8ad33c71ab77604c84bb71e80c18eca191b3",
@@ -77,7 +77,7 @@
     "Tests/InnoFlowCoreTests/ThrottleWindowIndexTests.swift": "3f6e4d384b8fe5e75f17af393319217bac75ba0e4ee1686cfadfbab8c7243f6e",
     "Tests/InnoFlowCoreTests/ViewDispatchLifetimeConsistencyTests.swift": "b394bd9f9742e86e56d861aea705bdc29410713cdcb589e48cde5b095c9366eb",
     "Tests/InnoFlowInspectorTests/InspectorGraphConsistencyTests.swift": "d148769d0ff1f9f00fb48fe7881f0e1b9f9ec942d5270eab52ba5bb2188dd19d",
-    "Tests/InnoFlowMacrosTests/ActionPathShapeMacroTests.swift": "6bcae763052694347a658f2436de1a7e882f92bed02df035fa10144b88650c21",
+    "Tests/InnoFlowMacrosTests/ActionPathShapeMacroTests.swift": "eb04518315fc1bfb1c52f08a47e7c61088368dc496bda0ba4b284b39d3051b0a",
     "Tests/InnoFlowMacrosTests/CasePathDeclarationSiteParityTests.swift": "bec19bd2bfac5439100f571700a6a15cb603cda35017c181bb7a7661df56d1d5",
     "Tests/InnoFlowMacrosTests/ConditionTriviaMacroTests.swift": "3065e9fde67f840cd2fc774f34e98a9606e330dd44517c208315e6bc86ad3391",
     "Tests/InnoFlowMacrosTests/ConditionalMacroConsistencyTests.swift": "919fa1183ea9b3b624e777fd285f33b41fd81167d17dda347207c167d3bc722c",
@@ -89,15 +89,15 @@
     "Tests/InnoFlowMacrosTests/InnoFlowMacrosTests.swift": "da2b53f9a36c7ff42bd77db97463e4c2f72d335c1d4b3aad59c318fb5bf180be",
     "Tests/InnoFlowMacrosTests/InnoFlowSharedContextDiagnosticsTests.swift": "a2eb7071f6d7c431e8897b320eaeecade505417f9b240f879552267c0a04c394",
     "Tests/InnoFlowMacrosTests/LogicalNameMacroTests.swift": "492bc26f950831d58c0545522016994036327553fb99f18d876534fd4811ea42",
-    "Tests/InnoFlowMacrosTests/MacroExpansionTesting.swift": "ccb8197ae7541b4f64449825f0697584022123325409de7d89a935fc8306aa47",
+    "Tests/InnoFlowMacrosTests/MacroExpansionTesting.swift": "571e4b5ad078870323167bfe7dcac6d4bef1f73a366657a0f1df8148f09c0741",
     "Tests/InnoFlowMacrosTests/OptionalPayloadShapeMacroTests.swift": "21d85f47e775ab291caa0cbba7786a254140b7d8d9edc6c8420e3b2ff13deb3e",
     "Tests/InnoFlowMacrosTests/OutputGenericMigrationMacroTests.swift": "d20f6256ed2c798426b6db85bd85aa450b667c4aa5694a42e60781b0a46b5735",
-    "Tests/InnoFlowMacrosTests/OutputKeywordLabelMacroTests.swift": "48b2a49c07a764072f12d03f387ad6478c0e208d2adf7ed1758b2a9786af367f",
+    "Tests/InnoFlowMacrosTests/OutputKeywordLabelMacroTests.swift": "3d046263fa69c966537d4a5cb3360c835f290c5701c5ff94667565e8bfe58782",
     "Tests/InnoFlowMacrosTests/PhaseTotalityCalleeSpellingMacroTests.swift": "579b3d94706857917d65d0b12370ac928dc14123d8609c4d481b523247d497cb",
     "Tests/InnoFlowMacrosTests/PhaseTotalityMapTypeMacroTests.swift": "5d1605c24e485956c6f5bfea166e617ad9d3e14e96fb86bf094fe2b0333d7407",
-    "Tests/InnoFlowMacrosTests/ReduceHelperMacroTests.swift": "f76853da1651d359bc83ba1ee04b0724bbf8f4c18398de3fbbdb0292ac1ba7e9",
-    "Tests/InnoFlowMacrosTests/ReduceThroughTypealiasMacroTests.swift": "d268128d1ba4d4b1c97551a8a4eb0e79284afedef89878d6d09b82e890b64548",
-    "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift": "f5b4ecc76ab6d71334180a6c293a7273c1fc3b50bf14f7f822ae6cd92c19cbaa",
+    "Tests/InnoFlowMacrosTests/ReduceHelperMacroTests.swift": "9492d3e4d269b5c85f324e78faef677e684bec64b01f9f71f561f495f264292c",
+    "Tests/InnoFlowMacrosTests/ReduceThroughTypealiasMacroTests.swift": "5a2971a19a40bead06c8539f9fc462c4fbee415a804cbca1e00ffb1d4a305cbd",
+    "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift": "a255e068780467687b77cf77fdf2bef39436fe41c1497249c0ea13be29cc160b",
     "Tests/InnoFlowMacrosTests/StrictPhaseTotalityMacroTests.swift": "bcff11bda89ff43af4a4c75ffb9054fafe3e2b152b23d5bf2997777977614713",
     "Tests/InnoFlowSwiftUIIntegrationTests/EffectTaskTests.swift": "85dd38ebfb87df9403a42df9390d33094a33ff25cfc777e2e11c9d7f32724339",
     "Tests/InnoFlowSwiftUIIntegrationTests/ScopedStoreIdentityTests.swift": "d6baf3d689d22915fe37080b31020c7a3d8d3dfc69b457d84f17f69889198c20",
@@ -168,7 +168,7 @@
     "Tests/InnoFlowTestingTests/TestingLocationConsistencyTests.swift": "d36a87fbbb8e063391c9b9ee2b9dda8cd75b520b5aae9beccd3e85bc1c836366",
     "Tests/InnoFlowTests/CapturedProcessTests.swift": "f409704038d014a67162e071c43ca0c87abcd6bcf97e52b3da3b0bd5c68626fb",
     "Tests/InnoFlowTests/CollectionScopeCacheTests.swift": "e0f0ea66edde0a710f4705a63633a46bb1fefc9be3cd4ed1299a2c88f60a33a3",
-    "Tests/InnoFlowTests/CompileContractTests.swift": "7236f09031cb641a655b2c69be4e8943c1e4a1b6e20cdfc198d0a60c4e789c0e",
+    "Tests/InnoFlowTests/CompileContractTests.swift": "de2b1bfb2f960938aee782e3ce9ee47cc4df145a2f3502f1ccb484c8b460e6d2",
     "Tests/InnoFlowTests/CompiledHarnessCacheTests.swift": "ac6e8f0f3a74e896b9691206bd43cf1dc3f82ad7653150df8506caff969d01b6",
     "Tests/InnoFlowTests/DiagnosticAdapterPrivacyTests.swift": "10d80477f4ea71b72f25a303746e28026a58b25800e435e1ec40cfad01c5a744",
     "Tests/InnoFlowTests/EffectTimingBaselineGate.swift": "a1c6976cb43fcf70a8786e81d03831439afd69ababb44e5ccd353bd66c1beedb",
@@ -179,9 +179,9 @@
     "Tests/InnoFlowTests/ForEachIdentifiedReducerTests.swift": "a0c66001e80a6d555030f067b1c307d09b839faa13671c7e358e48b0291ecf00",
     "Tests/InnoFlowTests/IdentifiedArrayModifyContractTests.swift": "8f95be5a28b71acc0eb23e04f1288b75dbb79dbe3d73330438a57f08367bb63b",
     "Tests/InnoFlowTests/MacroAcceptedShapeTests.swift": "7b497e22b27b8329b1a11523cf54f283de2d68f82c29de015f21dfdedc5f5ea9",
-    "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift": "c96509ec1cad98fdd9d7f250f0150b50b2741686add4e5195f393a0036c23971",
+    "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift": "cc9688b2989a85daf8fc22f6d817800f0b5e822f7d9c8c6d3f26f402371b0bcf",
     "Tests/InnoFlowTests/MacroIdentifierConsistencyTests.swift": "e6bc3f5ec0a0edad95d95cb0f01005c13982593a19fbc0e2863539e53ac7f85a",
-    "Tests/InnoFlowTests/MacroMigrationConsistencyTests.swift": "ed0fa430b7516c5461943bae5245201fdd8923c0316b3bf303998ca847d3d339",
+    "Tests/InnoFlowTests/MacroMigrationConsistencyTests.swift": "3da67c0fc92611400c212c30d18e8957d7248493590b2f9c3e4c6cdad891646c",
     "Tests/InnoFlowTests/OnChangePhaseMapPlacementTests.swift": "8a0b467e9df38bc19c6c37793b31f75afbefa7239801a7b19edb98cf4e657e2a",
     "Tests/InnoFlowTests/OutputCasePathTests.swift": "dafb8c5ed4fd694d20cf712f9663f1ec13761d9338d0b4c107e7b107b9b44cf6",
     "Tests/InnoFlowTests/OutputPromotionTests.swift": "9bdf4b38af8ac92af28ae34b421237d6f699af54154462bf72ddf3872ac27c62",
@@ -3413,7 +3413,7 @@
       "displayName": "Generated Action paths mirror availability and skip unavailable cases",
       "file": "Tests/InnoFlowMacrosTests/ActionPathShapeMacroTests.swift",
       "identifier": "ActionPathShapeMacroTests/actionPathsMirrorAvailability()",
-      "line": 418,
+      "line": 422,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -3422,7 +3422,7 @@
       "displayName": "A child reducer may apply its own phase map inside a phase-managed parent",
       "file": "Tests/InnoFlowMacrosTests/ActionPathShapeMacroTests.swift",
       "identifier": "ActionPathShapeMacroTests/childPhaseMapInsideScopeIsNotTheParentsPhaseMap()",
-      "line": 515,
+      "line": 519,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -3431,7 +3431,7 @@
       "displayName": "A phase map inside a child-domain argument is not the feature's own",
       "file": "Tests/InnoFlowMacrosTests/ActionPathShapeMacroTests.swift",
       "identifier": "ActionPathShapeMacroTests/childPhaseMapIsNotTheFeaturesOwn(composition:)",
-      "line": 694,
+      "line": 698,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -3458,7 +3458,7 @@
       "displayName": "An optional payload with a local name synthesizes without a warning",
       "file": "Tests/InnoFlowMacrosTests/ActionPathShapeMacroTests.swift",
       "identifier": "ActionPathShapeMacroTests/optionalPayloadWithLocalNameDoesNotWarn()",
-      "line": 395,
+      "line": 397,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -3467,7 +3467,7 @@
       "displayName": "A phase map in the feature's own domain is still diagnosed",
       "file": "Tests/InnoFlowMacrosTests/ActionPathShapeMacroTests.swift",
       "identifier": "ActionPathShapeMacroTests/ownDomainPhaseMapIsStillDiagnosed(composition:)",
-      "line": 728,
+      "line": 732,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -3476,7 +3476,7 @@
       "displayName": "A phase map applied to the receiver of a child-domain combinator is still the parent's",
       "file": "Tests/InnoFlowMacrosTests/ActionPathShapeMacroTests.swift",
       "identifier": "ActionPathShapeMacroTests/phaseMapOnCombinatorReceiverIsStillDiagnosed()",
-      "line": 604,
+      "line": 608,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -3494,7 +3494,7 @@
       "displayName": "A feature that states Reducer conformance itself receives no extension",
       "file": "Tests/InnoFlowMacrosTests/ActionPathShapeMacroTests.swift",
       "identifier": "ActionPathShapeMacroTests/statedReducerConformanceReceivesNoExtension()",
-      "line": 476,
+      "line": 480,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -4610,7 +4610,7 @@
       "displayName": "a payload-free case's value type is the empty tuple, whatever Void names",
       "file": "Tests/InnoFlowMacrosTests/OutputKeywordLabelMacroTests.swift",
       "identifier": "OutputKeywordLabelMacroTests/payloadFreeValueTypeIsTheEmptyTuple()",
-      "line": 43,
+      "line": 49,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -4736,7 +4736,7 @@
       "displayName": "an instance reduce over the feature's State and Action is still rejected",
       "file": "Tests/InnoFlowMacrosTests/ReduceHelperMacroTests.swift",
       "identifier": "ReduceHelperMacroTests/explicitReducerIsStillRejected(declaration:)",
-      "line": 43,
+      "line": 45,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -4790,7 +4790,7 @@
       "displayName": "a feature that declares names spelled InnoFlowCore expands with module selectors",
       "file": "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift",
       "identifier": "SourceCompatibilityMacroTests/featureWithModuleNamedMembersExpandsWithModuleSelectors()",
-      "line": 369,
+      "line": 384,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -4799,7 +4799,7 @@
       "displayName": "generated code names runtime types through the module selector",
       "file": "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift",
       "identifier": "SourceCompatibilityMacroTests/generatedCodeNamesRuntimeTypesThroughTheModuleSelector()",
-      "line": 337,
+      "line": 341,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -4826,7 +4826,7 @@
       "displayName": "a path 6.0.x synthesized keeps a copy of availability the macro cannot evaluate",
       "file": "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift",
       "identifier": "SourceCompatibilityMacroTests/legacyPathKeepsUnevaluableAvailability()",
-      "line": 472,
+      "line": 487,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -4880,7 +4880,7 @@
       "displayName": "an Output case with a local payload name still diagnoses a collision",
       "file": "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift",
       "identifier": "SourceCompatibilityMacroTests/outputLocalNameStillDiagnosesACollision(members:)",
-      "line": 494,
+      "line": 509,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -4889,7 +4889,7 @@
       "displayName": "an Output path still diagnoses a member declared inside an overlapping #if",
       "file": "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift",
       "identifier": "SourceCompatibilityMacroTests/outputPathStillDiagnosesConditionalMembers()",
-      "line": 295,
+      "line": 297,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -4907,7 +4907,7 @@
       "displayName": "a static property bound in a tuple pattern takes the path's name",
       "file": "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift",
       "identifier": "SourceCompatibilityMacroTests/tuplePatternPropertyTakesThePathName(property:)",
-      "line": 309,
+      "line": 311,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -12533,7 +12533,7 @@
       "displayName": "Store.binding accepts projected key paths from @BindableField authoring",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/bindingAcceptsBindableFieldProjectedKeyPath()",
-      "line": 2139,
+      "line": 2144,
       "target": "InnoFlowTests"
     },
     {
@@ -12542,7 +12542,7 @@
       "displayName": "Store.binding keeps parenthesized unlabeled source compatibility",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/bindingAcceptsParenthesizedUnlabeledCallAtCompileTime()",
-      "line": 2225,
+      "line": 2230,
       "target": "InnoFlowTests"
     },
     {
@@ -12551,7 +12551,7 @@
       "displayName": "Store.binding keeps unlabeled trailing-closure source compatibility",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/bindingAcceptsUnlabeledTrailingClosureAtCompileTime()",
-      "line": 2183,
+      "line": 2188,
       "target": "InnoFlowTests"
     },
     {
@@ -12560,7 +12560,7 @@
       "displayName": "Store.binding rejects non-bindable key paths at compile time",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/bindingRejectsNonBindableKeyPathAtCompileTime()",
-      "line": 2009,
+      "line": 2014,
       "target": "InnoFlowTests"
     },
     {
@@ -12569,7 +12569,7 @@
       "displayName": "EffectContext no longer exposes synchronous isCancelled",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/effectContextDoesNotExposeSynchronousIsCancelled()",
-      "line": 356,
+      "line": 361,
       "target": "InnoFlowTests"
     },
     {
@@ -12578,7 +12578,7 @@
       "displayName": "EffectContext exposes async cancellation probe",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/effectContextExposesAsyncCancellationProbe()",
-      "line": 327,
+      "line": 332,
       "target": "InnoFlowTests"
     },
     {
@@ -12596,7 +12596,7 @@
       "displayName": "Public and package InnoFlow macro features work across target boundaries with source fallback",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/exportedMacroFeaturesWorkAcrossTargetBoundaries()",
-      "line": 620,
+      "line": 625,
       "target": "InnoFlowTests"
     },
     {
@@ -12614,7 +12614,7 @@
       "displayName": "InnoFlowCore does not expose macro declarations",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/innoFlowCoreDoesNotExposeMacroDeclarations()",
-      "line": 1405,
+      "line": 1410,
       "target": "InnoFlowTests"
     },
     {
@@ -12623,7 +12623,7 @@
       "displayName": "InnoFlowCore product builds without compiling macro implementation targets",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/innoFlowCoreProductBuildsWithoutCompilingMacroImplementationTargets()",
-      "line": 1864,
+      "line": 1869,
       "target": "InnoFlowTests"
     },
     {
@@ -12632,7 +12632,7 @@
       "displayName": "InnoFlow core typechecks without SwiftUI bridge",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/innoFlowCoreTypechecksWithoutSwiftUIBridge()",
-      "line": 540,
+      "line": 545,
       "target": "InnoFlowTests"
     },
     {
@@ -12641,7 +12641,7 @@
       "displayName": "InnoFlow facade reexports core runtime types",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/innoFlowFacadeReexportsCoreRuntimeTypes()",
-      "line": 581,
+      "line": 586,
       "target": "InnoFlowTests"
     },
     {
@@ -12659,7 +12659,7 @@
       "displayName": "Module lookup supports custom SwiftPM build paths",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/moduleLookupSupportsCustomSwiftPMBuildPaths()",
-      "line": 383,
+      "line": 388,
       "target": "InnoFlowTests"
     },
     {
@@ -12668,7 +12668,7 @@
       "displayName": "external consumers can promote Never and match non-equatable outputs",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/outputErgonomicsArePublicAPI()",
-      "line": 242,
+      "line": 247,
       "target": "InnoFlowTests"
     },
     {
@@ -12677,7 +12677,7 @@
       "displayName": "output promotion cannot discard a real reducer or effect output",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/outputPromotionCannotDiscardRealOutputs()",
-      "line": 214,
+      "line": 219,
       "target": "InnoFlowTests"
     },
     {
@@ -12686,7 +12686,7 @@
       "displayName": "ReducerBuilder implementation wrappers are not public API",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/reducerBuilderImplementationWrappersAreNotPublicAPI()",
-      "line": 275,
+      "line": 280,
       "target": "InnoFlowTests"
     },
     {
@@ -12695,7 +12695,7 @@
       "displayName": "Scope/IfLet/IfCaseLet reject public closure-based action lifting at compile time",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/reducerCompositionRejectsClosureActionLiftingAtCompileTime()",
-      "line": 2385,
+      "line": 2390,
       "target": "InnoFlowTests"
     },
     {
@@ -12704,7 +12704,7 @@
       "displayName": "ScopedStore.binding keeps parenthesized unlabeled source compatibility",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/scopedBindingAcceptsParenthesizedUnlabeledCallAtCompileTime()",
-      "line": 2326,
+      "line": 2331,
       "target": "InnoFlowTests"
     },
     {
@@ -12713,7 +12713,7 @@
       "displayName": "ScopedStore.binding keeps unlabeled trailing-closure source compatibility",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/scopedBindingAcceptsUnlabeledTrailingClosureAtCompileTime()",
-      "line": 2267,
+      "line": 2272,
       "target": "InnoFlowTests"
     },
     {
@@ -12722,7 +12722,7 @@
       "displayName": "ScopedStore.binding rejects non-bindable child key paths at compile time",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/scopedBindingRejectsNonBindableKeyPathAtCompileTime()",
-      "line": 2070,
+      "line": 2075,
       "target": "InnoFlowTests"
     },
     {
@@ -12731,7 +12731,7 @@
       "displayName": "Store.binding is isolated to InnoFlowSwiftUI",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/storeBindingRequiresInnoFlowSwiftUIImport()",
-      "line": 1965,
+      "line": 1970,
       "target": "InnoFlowTests"
     },
     {
@@ -12740,7 +12740,7 @@
       "displayName": "StoreInstrumentation events accept typed EffectID values",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/storeInstrumentationEventsAcceptTypedEffectIDValues()",
-      "line": 444,
+      "line": 449,
       "target": "InnoFlowTests"
     },
     {
@@ -12758,7 +12758,7 @@
       "displayName": "Store.scope rejects public closure-based action lifting at compile time",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/storeScopeRejectsClosureActionLiftingAtCompileTime()",
-      "line": 2476,
+      "line": 2481,
       "target": "InnoFlowTests"
     },
     {
@@ -12767,7 +12767,7 @@
       "displayName": "SwiftUI product does not expose macro declarations",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/swiftUIProductDoesNotExposeMacroDeclarations()",
-      "line": 1485,
+      "line": 1490,
       "target": "InnoFlowTests"
     },
     {
@@ -12776,7 +12776,7 @@
       "displayName": "SwiftUI product reexports core runtime types",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/swiftUIProductReexportsCoreRuntimeTypes()",
-      "line": 1447,
+      "line": 1452,
       "target": "InnoFlowTests"
     },
     {
@@ -12785,7 +12785,7 @@
       "displayName": "TestStore.scope keeps only CasePath-based public scoping APIs",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/testStoreScopeRejectsClosureActionLiftingAtCompileTime()",
-      "line": 2533,
+      "line": 2538,
       "target": "InnoFlowTests"
     },
     {
@@ -12794,7 +12794,7 @@
       "displayName": "Testing product does not expose macro declarations",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/testingProductDoesNotExposeMacroDeclarations()",
-      "line": 1757,
+      "line": 1762,
       "target": "InnoFlowTests"
     },
     {
@@ -12803,7 +12803,7 @@
       "displayName": "Testing product reexports core runtime types",
       "file": "Tests/InnoFlowTests/CompileContractTests.swift",
       "identifier": "CompileContractTests/testingProductReexportsCoreRuntimeTypes()",
-      "line": 1527,
+      "line": 1532,
       "target": "InnoFlowTests"
     },
     {
@@ -13210,7 +13210,7 @@
       "displayName": "A commented or rename-only availability attribute still yields a working path",
       "file": "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift",
       "identifier": "MacroDeclarationSiteConsumerTests/availabilityLayoutDoesNotBreakThePath()",
-      "line": 613,
+      "line": 622,
       "target": "InnoFlowTests"
     },
     {
@@ -13219,7 +13219,7 @@
       "displayName": "Commented multi-line conditions leave working Action and Output paths",
       "file": "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift",
       "identifier": "MacroDeclarationSiteConsumerTests/commentedConditionsLeaveWorkingPaths()",
-      "line": 795,
+      "line": 807,
       "target": "InnoFlowTests"
     },
     {
@@ -13228,7 +13228,7 @@
       "displayName": "Conditional and locally named Action cases have working paths",
       "file": "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift",
       "identifier": "MacroDeclarationSiteConsumerTests/conditionalAndLocallyNamedCasesHavePaths()",
-      "line": 587,
+      "line": 596,
       "target": "InnoFlowTests"
     },
     {
@@ -13237,7 +13237,7 @@
       "displayName": "A deprecated Action case keeps a path that carries the same deprecation",
       "file": "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift",
       "identifier": "MacroDeclarationSiteConsumerTests/deprecatedCaseKeepsItsPath()",
-      "line": 604,
+      "line": 613,
       "target": "InnoFlowTests"
     },
     {
@@ -13246,7 +13246,7 @@
       "displayName": "Manual Action paths replace synthesis; an inactive one leaves it in place",
       "file": "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift",
       "identifier": "MacroDeclarationSiteConsumerTests/manualActionPathsReplaceSynthesis()",
-      "line": 649,
+      "line": 658,
       "target": "InnoFlowTests"
     },
     {
@@ -13255,7 +13255,7 @@
       "displayName": "Declarations named like the runtime module do not capture generated code",
       "file": "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift",
       "identifier": "MacroDeclarationSiteConsumerTests/moduleNamedDeclarationsDoNotCaptureGeneratedCode()",
-      "line": 767,
+      "line": 776,
       "target": "InnoFlowTests"
     },
     {
@@ -13264,7 +13264,7 @@
       "displayName": "A multi-line deprecation message leaves working Action and Output paths",
       "file": "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift",
       "identifier": "MacroDeclarationSiteConsumerTests/multilineMessageKeepsPaths()",
-      "line": 625,
+      "line": 634,
       "target": "InnoFlowTests"
     },
     {
@@ -13273,7 +13273,7 @@
       "displayName": "Nested types named like runtime types do not capture generated code",
       "file": "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift",
       "identifier": "MacroDeclarationSiteConsumerTests/nestedRuntimeNamesDoNotCaptureGeneratedCode()",
-      "line": 745,
+      "line": 754,
       "target": "InnoFlowTests"
     },
     {
@@ -13282,7 +13282,7 @@
       "displayName": "The OptionalChildLifetime initializer keeps parent and child phase maps apart",
       "file": "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift",
       "identifier": "MacroDeclarationSiteConsumerTests/optionalChildInitializerKeepsPhaseMapsApart()",
-      "line": 824,
+      "line": 836,
       "target": "InnoFlowTests"
     },
     {
@@ -13291,7 +13291,7 @@
       "displayName": "Output payloads with a local name synthesize like unlabeled payloads",
       "file": "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift",
       "identifier": "MacroDeclarationSiteConsumerTests/outputLocalPayloadNamesHavePaths()",
-      "line": 681,
+      "line": 690,
       "target": "InnoFlowTests"
     },
     {
@@ -13300,7 +13300,7 @@
       "displayName": "Parent and child each apply their own phase map",
       "file": "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift",
       "identifier": "MacroDeclarationSiteConsumerTests/parentAndChildApplyTheirOwnPhaseMaps()",
-      "line": 811,
+      "line": 823,
       "target": "InnoFlowTests"
     },
     {
@@ -13309,7 +13309,7 @@
       "displayName": "One case name repeated across conditions has a path in the active one",
       "file": "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift",
       "identifier": "MacroDeclarationSiteConsumerTests/repeatedCaseNameHasAPathInTheActiveCondition()",
-      "line": 669,
+      "line": 678,
       "target": "InnoFlowTests"
     },
     {
@@ -13318,7 +13318,7 @@
       "displayName": "Declarations 6.0.x compiled keep compiling, with the paths 6.0.x provided",
       "file": "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift",
       "identifier": "MacroDeclarationSiteConsumerTests/sixZeroDeclarationsKeepCompiling()",
-      "line": 699,
+      "line": 708,
       "target": "InnoFlowTests"
     },
     {
@@ -13327,7 +13327,7 @@
       "displayName": "Members 6.0.x compiled next to its paths keep compiling, with the same paths",
       "file": "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift",
       "identifier": "MacroDeclarationSiteConsumerTests/sixZeroMembersKeepCompiling()",
-      "line": 722,
+      "line": 731,
       "target": "InnoFlowTests"
     },
     {
@@ -13336,7 +13336,7 @@
       "displayName": "A feature that states Reducer conformance itself still reduces through its body",
       "file": "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift",
       "identifier": "MacroDeclarationSiteConsumerTests/statedConformanceFeatureReduces()",
-      "line": 580,
+      "line": 589,
       "target": "InnoFlowTests"
     },
     {
@@ -13345,7 +13345,7 @@
       "displayName": "Declarations that compiled without a warning keep compiling without one",
       "file": "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift",
       "identifier": "MacroDeclarationSiteConsumerTests/warningFreeCompatibilityDeclarationsHavePaths()",
-      "line": 634,
+      "line": 643,
       "target": "InnoFlowTests"
     },
     {

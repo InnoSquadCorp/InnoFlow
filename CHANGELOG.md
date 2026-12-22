@@ -14,6 +14,17 @@ a Swift package tag.
 
 ### Added
 
+- **Swift**: the package builds with Swift 6.2 (Xcode 26.3); 6.1.0 requires
+  Swift 6.3. Nothing changes on Swift 6.3 and later. Swift 6.2 cannot parse the
+  module selector `InnoFlowCore::`, so there `@InnoFlow` generates
+  `InnoFlowCore.CasePath` and the like, which a visible declaration named
+  `InnoFlowCore` captures. It also gives macros no build configuration, so a
+  phase enum or `phaseMap` with `#if` cases or rules gets the "cannot validate
+  conditional" diagnostic (an error under `strictPhaseTotality: true`), and its
+  Swift Testing has no issue severity, so `TestStore` prints the warnings of
+  `.off(showSkippedAssertions: true)` instead of recording them. CI has no Swift
+  6.2 lane yet; the sample, `Tools`, benchmark and consumer fixture packages
+  still require Swift 6.3.
 - **Swift**: `IdentifiedArray.modify(id:_:)` mutates a stored element in place
   and returns the closure's result, or `nil` for a missing id. A write through
   `subscript(id:)` copies the element's arrays and strings on every write.

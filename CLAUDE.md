@@ -70,6 +70,10 @@ required policy check into isolated jobs (at most six concurrent), provisions
 only each job's exact runtime if missing, then verifies all 28 required receipts
 against the same SHA before uploading a complete bundle. Do not replace a
 missing pinned toolchain/runtime with an unverified newer version.
+The package manifest accepts Swift 6.2 (Xcode 26.3), which no CI lane covers:
+keep code that needs a newer compiler or Swift Testing behind
+`#if compiler(>=6.3)`, inside the test body for a test, and state a Swift 6.2
+result as local evidence only.
 
 The 2026-10-06 policy supersedes the earlier 32-check requirement: only
 `runtime-ios-18.5`, `runtime-tvos-18.5`, `runtime-watchos-11.5`, and
@@ -579,7 +583,11 @@ module selector `InnoFlowCore::` (`InnoFlowCore::CasePath`,
 `InnoFlowCore::CollectionActionPath`, `InnoFlowCore::EffectTask`,
 `InnoFlowCore::ReducerEffect`), so no declaration visible from the feature
 captures it: neither a type of the same name nor a declaration named
-`InnoFlowCore`. The conformance the macro adds keeps the compiler's spelling
+`InnoFlowCore`. The package's minimum compiler, Swift 6.2, cannot parse the
+selector, so there `runtimeTypeSource(_:)` emits `InnoFlowCore.CasePath`, which
+a visible declaration named `InnoFlowCore` captures; macro test expectations
+are written with the selector and pass through `generatedSource(_:)`. The
+conformance the macro adds keeps the compiler's spelling
 `Reducer`: a feature whose module sees another top-level `Reducer` states
 `: InnoFlow.Reducer` itself, because Swift 6.3 accepts a generated
 `InnoFlowCore::Reducer` as the macro's conformance without making the

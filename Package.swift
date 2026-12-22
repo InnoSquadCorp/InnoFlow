@@ -1,4 +1,4 @@
-// swift-tools-version: 6.3
+// swift-tools-version: 6.2
 
 import CompilerPluginSupport
 import PackageDescription
@@ -45,9 +45,10 @@ let package = Package(
     ),
   ],
   dependencies: [
-    // Bound the reviewed SwiftSyntax 603/604 lines. Swift 6.3 remains the
-    // minimum toolchain; CI tests the committed 604 resolution and the 603
-    // floor without weakening macro, consumer or performance contracts.
+    // Bound the reviewed SwiftSyntax 603/604 lines. Swift 6.2 is the minimum
+    // toolchain; CI starts at Swift 6.3 and tests the committed 604 resolution
+    // and the 603 floor without weakening macro, consumer or performance
+    // contracts.
     // Maintainer reproducibility comes from Package.resolved, not the
     // manifest (docs/MACRO_OPERATIONS.md).
     .package(url: "https://github.com/swiftlang/swift-syntax.git", "603.0.0"..<"605.0.0")

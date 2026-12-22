@@ -20,7 +20,7 @@ This README describes **6.1.0**, tagged on **2026-12-17** at `f887c27768d44be0ad
 
 ## Installation
 
-Swift **6.3+**, Swift **6 language mode**; iOS **18+**, macOS **15+**, tvOS **18+**, watchOS **11+**, visionOS **2+**. The SwiftSyntax requirement is `>=603.0.0, <605.0.0`; repository locks use 604.0.0. Match Xcode/SDK to your destination. Declared deployment support does not mean every legacy runtime was exercised.
+Swift **6.2+** (6.1.0 and earlier need 6.3+; CI covers 6.3 and 6.4, not 6.2), Swift **6 language mode**; iOS **18+**, macOS **15+**, tvOS **18+**, watchOS **11+**, visionOS **2+**. The SwiftSyntax requirement is `>=603.0.0, <605.0.0`; repository locks use 604.0.0. Match Xcode/SDK to your destination. Declared deployment support does not mean every legacy runtime was exercised.
 
 Add the package, then choose products explicitly. `from:` permits compatible future versions; inspect your actual `Package.resolved`. Use `exact: "6.1.0"` when reproducing this release.
 

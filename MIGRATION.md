@@ -17,6 +17,12 @@ These changes were merged after the 6.1.0 tag and are in no tag yet. The
 [changelog](CHANGELOG.md) lists every change under Unreleased; the items below
 can need test or source updates when you upgrade from 6.1.0.
 
+- The package builds with Swift 6.2 (Xcode 26.3) as well as Swift 6.3 and
+  later; 6.1.0 requires Swift 6.3. Nothing changes on Swift 6.3 and later. On
+  Swift 6.2 generated code spells `InnoFlowCore.CasePath`, not
+  `InnoFlowCore::CasePath`, so a declaration named `InnoFlowCore` that the
+  feature can see captures it. The other differences are in
+  [Macro operations](docs/MACRO_OPERATIONS.md#swift-62-differences).
 - `TestStore` reports every failure through the framework that created the
   store. A failed assertion made from a task that does not inherit the test's
   task-local values (a detached task, or a task created in a callback) went to

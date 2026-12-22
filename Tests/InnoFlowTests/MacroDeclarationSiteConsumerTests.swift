@@ -18,7 +18,13 @@ import Testing
 /// would be. 6.0.x compiled features next to such a type; generated code
 /// names runtime types through the module selector `InnoFlowCore::`, which
 /// it does not capture (`InnoFlowCore.CasePath` would resolve to it).
-private enum InnoFlowCore {}
+///
+/// Swift 6.2 cannot parse the selector, so there generated code spells
+/// `InnoFlowCore.CasePath` and such a type captures it. This type and the
+/// features below that declare the name exist on Swift 6.3 and later only.
+#if compiler(>=6.3)
+  private enum InnoFlowCore {}
+#endif
 
 @InnoFlow
 struct DeclarationSiteChild {
@@ -349,65 +355,68 @@ struct RuntimeNameShadowingFeature {
   }
 }
 
-/// Declares a type, `Action` cases and `Output` cases named like the runtime
-/// module, in addition to the file-scope `InnoFlowCore` above. Generated code
-/// names runtime types through the module selector, so none of them captures
-/// it: not the paths 6.0.x synthesized, the paths added since, or the
-/// `reduce(into:action:)` witness.
-@InnoFlow
-struct ModuleNamedMembersFeature {
-  enum InnoFlowCore {}
-
-  struct State: Equatable, Sendable, DefaultInitializable {
-    var total = 0
-  }
-
-  enum Action: Equatable, Sendable {
-    // swift-format-ignore: AlwaysUseLowerCamelCase
-    case InnoFlowCore
-    case child(Int)
-    case rows(id: Int, action: Int)
-    case named(_ value: Int)
-    #if canImport(Swift)
-      case conditional(Int)
-    #endif
-  }
-
-  enum Output: Equatable, Sendable {
-    // swift-format-ignore: AlwaysUseLowerCamelCase
-    case InnoFlowCore
-    case value(Int)
-  }
-
-  var body: some Reducer<State, Action, Output> {
-    Reduce { state, action in
-      if case .child(let value) = action {
-        state.total += value
-      }
-      return .none
-    }
-  }
-}
-
-/// A type named like the runtime module that encloses the feature.
-enum ModuleNamedNamespace {
-  enum InnoFlowCore {}
-
-  /// Generic, so its paths are computed properties.
+// Swift 6.2: see the file-scope `InnoFlowCore` above.
+#if compiler(>=6.3)
+  /// Declares a type, `Action` cases and `Output` cases named like the runtime
+  /// module, in addition to the file-scope `InnoFlowCore` above. Generated code
+  /// names runtime types through the module selector, so none of them captures
+  /// it: not the paths 6.0.x synthesized, the paths added since, or the
+  /// `reduce(into:action:)` witness.
   @InnoFlow
-  struct Feature<Value: Equatable & Sendable> {
-    struct State: Equatable, Sendable, DefaultInitializable {}
+  struct ModuleNamedMembersFeature {
+    enum InnoFlowCore {}
+
+    struct State: Equatable, Sendable, DefaultInitializable {
+      var total = 0
+    }
 
     enum Action: Equatable, Sendable {
-      case child(Value)
-      case rows(id: Int, action: Value)
+      // swift-format-ignore: AlwaysUseLowerCamelCase
+      case InnoFlowCore
+      case child(Int)
+      case rows(id: Int, action: Int)
+      case named(_ value: Int)
+      #if canImport(Swift)
+        case conditional(Int)
+      #endif
     }
 
-    var body: some Reducer<State, Action, Never> {
-      Reduce { _, _ in .none }
+    enum Output: Equatable, Sendable {
+      // swift-format-ignore: AlwaysUseLowerCamelCase
+      case InnoFlowCore
+      case value(Int)
+    }
+
+    var body: some Reducer<State, Action, Output> {
+      Reduce { state, action in
+        if case .child(let value) = action {
+          state.total += value
+        }
+        return .none
+      }
     }
   }
-}
+
+  /// A type named like the runtime module that encloses the feature.
+  enum ModuleNamedNamespace {
+    enum InnoFlowCore {}
+
+    /// Generic, so its paths are computed properties.
+    @InnoFlow
+    struct Feature<Value: Equatable & Sendable> {
+      struct State: Equatable, Sendable, DefaultInitializable {}
+
+      enum Action: Equatable, Sendable {
+        case child(Value)
+        case rows(id: Int, action: Value)
+      }
+
+      var body: some Reducer<State, Action, Never> {
+        Reduce { _, _ in .none }
+      }
+    }
+  }
+#endif
 
 /// Compilation conditions that span lines and carry comments. The macro
 /// writes conditions derived from them into generated code, which must parse
@@ -766,30 +775,33 @@ struct MacroDeclarationSiteConsumerTests {
 
   @Test("Declarations named like the runtime module do not capture generated code")
   func moduleNamedDeclarationsDoNotCaptureGeneratedCode() {
-    typealias Action = ModuleNamedMembersFeature.Action
-    typealias Output = ModuleNamedMembersFeature.Output
+    // Swift 6.2 has no such feature to test: see the file-scope `InnoFlowCore`.
+    #if compiler(>=6.3)
+      typealias Action = ModuleNamedMembersFeature.Action
+      typealias Output = ModuleNamedMembersFeature.Output
 
-    let child: CasePath<Action, Int> = Action.childCasePath
-    #expect(child.extract(child.embed(1)) == 1)
-    #expect(child.extract(.InnoFlowCore) == nil)
-    #expect(Action.namedCasePath.extract(.named(2)) == 2)
-    #expect(Action.conditionalCasePath.extract(.conditional(3)) == 3)
-    let rows: CollectionActionPath<Action, Int, Int> = Action.rowsActionPath
-    #expect(rows.extract(rows.embed(4, 5))?.1 == 5)
-    #expect(Output.InnoFlowCoreCasePath.extract(.InnoFlowCore) != nil)
-    #expect(Output.valueCasePath.extract(.value(6)) == 6)
+      let child: CasePath<Action, Int> = Action.childCasePath
+      #expect(child.extract(child.embed(1)) == 1)
+      #expect(child.extract(.InnoFlowCore) == nil)
+      #expect(Action.namedCasePath.extract(.named(2)) == 2)
+      #expect(Action.conditionalCasePath.extract(.conditional(3)) == 3)
+      let rows: CollectionActionPath<Action, Int, Int> = Action.rowsActionPath
+      #expect(rows.extract(rows.embed(4, 5))?.1 == 5)
+      #expect(Output.InnoFlowCoreCasePath.extract(.InnoFlowCore) != nil)
+      #expect(Output.valueCasePath.extract(.value(6)) == 6)
 
-    let store = Store(reducer: ModuleNamedMembersFeature())
-    store.send(.child(7))
-    #expect(store.state.total == 7)
+      let store = Store(reducer: ModuleNamedMembersFeature())
+      store.send(.child(7))
+      #expect(store.state.total == 7)
 
-    typealias GenericAction = ModuleNamedNamespace.Feature<String>.Action
-    let generic: CasePath<GenericAction, String> = GenericAction.childCasePath
-    #expect(generic.extract(.child("a")) == "a")
-    #expect(GenericAction.rowsActionPath.extract(.rows(id: 1, action: "b"))?.1 == "b")
-    let genericStore = Store(reducer: ModuleNamedNamespace.Feature<String>())
-    genericStore.send(.child("c"))
-    #expect(genericStore.state == ModuleNamedNamespace.Feature<String>.State())
+      typealias GenericAction = ModuleNamedNamespace.Feature<String>.Action
+      let generic: CasePath<GenericAction, String> = GenericAction.childCasePath
+      #expect(generic.extract(.child("a")) == "a")
+      #expect(GenericAction.rowsActionPath.extract(.rows(id: 1, action: "b"))?.1 == "b")
+      let genericStore = Store(reducer: ModuleNamedNamespace.Feature<String>())
+      genericStore.send(.child("c"))
+      #expect(genericStore.state == ModuleNamedNamespace.Feature<String>.State())
+    #endif
   }
 
   @Test("Commented multi-line conditions leave working Action and Output paths")

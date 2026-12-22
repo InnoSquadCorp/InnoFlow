@@ -30,12 +30,18 @@ struct OutputKeywordLabelMacroTests {
         """)
       #expect(result.diagnostics.map(\.message).isEmpty)
       #expect(result.parses)
-      #expect(result.source.contains("InnoFlowCore::CasePath<Self, (`self`: Int, other: Int)>("))
+      #expect(
+        result.source.contains(
+          generatedSource("InnoFlowCore::CasePath<Self, (`self`: Int, other: Int)>(")))
       #expect(result.source.contains(".owner(self: value.0, other: value.1)"))
       #expect(result.source.contains("return .some((self: value0, other: value1))"))
-      #expect(result.source.contains("InnoFlowCore::CasePath<Self, (`init`: Int, other: Int)>("))
+      #expect(
+        result.source.contains(
+          generatedSource("InnoFlowCore::CasePath<Self, (`init`: Int, other: Int)>(")))
       #expect(result.source.contains(".made(init: value.0, other: value.1)"))
-      #expect(result.source.contains("InnoFlowCore::CasePath<Self, (`class`: Int, `func`: Int)>("))
+      #expect(
+        result.source.contains(
+          generatedSource("InnoFlowCore::CasePath<Self, (`class`: Int, `func`: Int)>(")))
       #expect(result.source.contains(".kind(class: value.0, func: value.1)"))
     #endif
   }
@@ -49,7 +55,9 @@ struct OutputKeywordLabelMacroTests {
         case done
         """)
       #expect(result.diagnostics.map(\.message).isEmpty)
-      #expect(result.source.contains("static let doneCasePath = InnoFlowCore::CasePath<Self, ()>("))
+      #expect(
+        result.source.contains(
+          generatedSource("static let doneCasePath = InnoFlowCore::CasePath<Self, ()>(")))
     #endif
   }
 

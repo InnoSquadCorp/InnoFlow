@@ -12,7 +12,7 @@ from pathlib import Path
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST_SHA256 = "4c4350c940a793d4a1f53f955c8a202b41bbdb7b888201bdad5a27ca56efe773"
+MANIFEST_SHA256 = "9f88165328cf3f73816a899a9c459e0b56de9ea9614e5b4ea66a52ebf4db5dba"
 DEPENDENCIES = {
     "InnoFlowCore": set(),
     "InnoFlowMacros": set(),
