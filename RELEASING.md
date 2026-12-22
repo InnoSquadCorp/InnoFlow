@@ -57,8 +57,13 @@ Release target: `6.1.0` (candidate prepared 2026-12-16; tagged 2026-12-17 at `f8
 completed the exact-SHA validation, evidence and publication gates at tag commit
 `1176de1e4783b638c03a9334f43cc49378957148`. The post-publication development
 branch promotes the stable API baseline to 6.0.2. The historical candidate
-procedure below does not alter the immutable release tag. 6.1.0 has none of
-that evidence yet and needs its own run of every step below.
+procedure below does not alter the immutable release tag. For 6.1.0, steps 19
+and 20 below are done at tag commit `f887c27768d44be0adb2512899730dd74cf00a59`:
+[Release Preflight run 49736358034](https://github.com/InnoSquadCorp/InnoFlow/actions/runs/49736358034)
+and [Release Evidence Producer run 50054239424](https://github.com/InnoSquadCorp/InnoFlow/actions/runs/50054239424)
+succeeded. Its verify-only Release Gate (step 21, with that producer run ID),
+its publication and the `STABLE_VERSION` promotion remain, each with its own
+authorization.
 
 ## Current and historical release state
 

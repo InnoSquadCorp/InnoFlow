@@ -360,8 +360,9 @@ a Swift package tag.
   shape with warnings as errors, with default isolation alone and with the
   approachable concurrency upcoming feature, and checks that an unmarked
   feature is rejected; Principle Gates builds it as an independent consumer.
-- **Swift** (docs): the READMEs, the user guide, DocC, the release notes and the
-  migration notes say that 6.1.0 is tagged at `f887c27` but not published,
+- **Swift** (docs): the READMEs, the user guide, DocC, the architecture
+  contract, the phase modeling guide, the release notes, the release process
+  and the migration notes say that 6.1.0 is tagged at `f887c27` but not published,
   instead of calling it an untagged candidate. The hosted documentation
   follows main, so each behavior merged after the tag is marked *After 6.1.0*
   together with what 6.1.0 does instead: the stored `static let phaseMap` of

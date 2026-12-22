@@ -42,9 +42,12 @@ can need test or source updates when you upgrade from 6.1.0.
   can see these. In 6.1.0 such a selection stays registered, with its key
   path evaluated, for the life of its owner.
 - The signpost adapters of `StoreInstrumentation`, `PhaseMapDiagnostics` and
-  `PhaseValidationDiagnostics` mark the payloads you opt into public, so they
-  appear in captured traces instead of `<private>`. Check what you opt into
-  before you capture traces outside development.
+  `PhaseValidationDiagnostics` mark public the action payloads
+  (`includeActions`, `includeActionPayload`), cancellation identifiers
+  (`includeCancellationIDs`) and phase information (`includePhaseInfo`) you
+  opt into, so they appear in captured traces instead of `<private>`. Error
+  descriptions stay private, also with `includeErrorPayload`. Check what you
+  opt into before you capture traces outside development.
 
 ## 6.1.0
 

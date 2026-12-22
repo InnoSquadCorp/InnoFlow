@@ -80,6 +80,9 @@ struct ProfileFeature {
 }
 ```
 
+The map is a stored `static let` (*After 6.1.0*). 6.1.0's `PhaseMap` is not `Sendable`, so
+with 6.1.0 declare it as a computed `static var phaseMap` in Swift 6 language mode.
+
 ## Test-side validation
 
 ```swift
@@ -143,7 +146,8 @@ struct ProfileFeature {
 ```
 
 The macro turns a missing direct source or target reference to the map's phase
-enum, the enum the static `phaseMap` is typed over, into a compile-time error.
+enum, the enum the static `phaseMap` is typed over, into a compile-time error
+(*After 6.1.0*; 6.1.0 checks the nested `Phase`).
 This is intentionally syntax-level declaration coverage:
 it does not execute `On(where:)` predicates, inspect helper-built DSL
 fragments, prove dynamic `resolve` results, or compute graph reachability.
