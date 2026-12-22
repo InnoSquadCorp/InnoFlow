@@ -147,7 +147,11 @@ struct ProfileFeature {
 
 The macro turns a missing direct source or target reference to the map's phase
 enum, the enum the static `phaseMap` is typed over, into a compile-time error
-(*After 6.1.0*; 6.1.0 checks the nested `Phase`).
+(*After 6.1.0*; 6.1.0 checks the nested `Phase`). Within 6.x it checks an enum
+other than the nested `Phase` only where 6.0.x reported an error: when the
+nested `Phase` has a case no rule references, or when the feature declares no
+`Phase`. A feature whose nested `Phase` is fully referenced gets no diagnostic
+for the map's enum, even when that enum has a case no rule references.
 This is intentionally syntax-level declaration coverage:
 it does not execute `On(where:)` predicates, inspect helper-built DSL
 fragments, prove dynamic `resolve` results, or compute graph reachability.

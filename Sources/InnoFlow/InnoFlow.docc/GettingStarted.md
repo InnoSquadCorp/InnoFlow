@@ -113,7 +113,9 @@ coverage, and use `mermaidDiagram()` / `dotGraph(name:)` when the declared
 topology should also drive documentation.
 When every declared case of the map's phase enum (*After 6.1.0*; in 6.1.0 the nested `Phase`)
 must appear directly in the static map, use
-`@InnoFlow(phaseManaged: true, strictPhaseTotality: true)`. This is a
+`@InnoFlow(phaseManaged: true, strictPhaseTotality: true)`. Within 6.x it
+checks an enum other than the nested `Phase` only when the nested `Phase` has a
+case no rule references or the feature declares no `Phase`. This is a
 compile-time declaration-coverage gate, not a replacement for trigger samples:
 predicate evaluation, helper-built DSL fragments, dynamic target resolution,
 and graph reachability remain test responsibilities.

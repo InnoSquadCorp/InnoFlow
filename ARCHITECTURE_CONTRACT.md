@@ -441,7 +441,11 @@ children, and derived `SelectedStore` projections.
   declared there); otherwise strict mode checks the nested `Phase` and the
   warning reports nothing. Reading that enum is *After 6.1.0*; 6.1.0 checks
   the nested `Phase` in both modes. Within 6.x a declaration 6.0.x accepted gains no
-  diagnostic. The syntax-only macro does not claim arbitrary predicate,
+  diagnostic: an enum other than the nested `Phase` is checked only where the
+  check of `Phase` reports, when `Phase` has a case no rule references, or, in
+  strict mode, where the feature declares no `Phase`. A feature whose `Phase`
+  is fully referenced therefore gets no diagnostic for the map's enum. The
+  syntax-only macro does not claim arbitrary predicate,
   helper-built DSL, or payload-domain exhaustiveness; those remain
   `requireComplete(...)` tests.
 - `PhaseTransitionGraph.mermaidDiagram()` and `dotGraph(name:)` export stable,

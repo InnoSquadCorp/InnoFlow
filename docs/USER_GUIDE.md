@@ -868,8 +868,10 @@ Use these rules:
 - `@InnoFlow(phaseManaged: true, strictPhaseTotality: true)` makes every
   directly declared case of the map's phase enum appear as a static `From`
   source or `On` target at compile time (*After 6.1.0*; 6.1.0 checks the
-  feature's nested `Phase`). Predicate and payload semantics still
-  require `requireComplete(...)` tests.
+  feature's nested `Phase`). Within 6.x an enum other than the nested `Phase`
+  is checked only when the nested `Phase` has a case no rule references or the
+  feature declares no `Phase` (see the design rationale below). Predicate and
+  payload semantics still require `requireComplete(...)` tests.
 - `PhaseTransitionGraph` remains a topology validation tool, not a general state-machine runtime.
 - `validatePhaseTransitions(...)` still exists for backward compatibility, but new examples should prefer `PhaseMap`.
 - Generated action path members strip one leading underscore, so `_loadedCasePath` becomes `loadedCasePath`.
@@ -889,7 +891,11 @@ Design rationale:
   declaration check to an error and checks the nested `Phase` when the type
   cannot be found; neither mode claims graph reachability, arbitrary
   predicate, or payload-domain exhaustiveness. Within 6.x a declaration that
-  6.0.x accepted gains no diagnostic from either mode. Reading the phase type
+  6.0.x accepted gains no diagnostic from either mode: an enum other than the
+  nested `Phase` is checked only where the check of `Phase` reports, when
+  `Phase` has a case no rule references, or, in strict mode, where the feature
+  declares no `Phase`. A feature whose `Phase` is fully referenced therefore
+  gets no diagnostic for the map's enum. Reading the phase type
   from the map is *After 6.1.0*; 6.1.0 checks the nested `Phase` in both modes.
 
 If you need the reasoning behind those boundaries, see
