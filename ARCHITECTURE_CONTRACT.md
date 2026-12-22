@@ -222,7 +222,8 @@ expose the same tiered read contract:
   and not read since is released. A read whose value never changes therefore
   keeps its key path evaluated for a bounded number of passes, not for the
   owner's life, and every reader is notified before a release (6.1.0 keeps
-  it, with its key path evaluated, for the owner's life). A released projection — a selection or a scope — retires in its
+  it, with its key path evaluated, until its owner is released or
+  deactivated). A released projection — a selection or a scope — retires in its
   deinitializer, which runs on the thread that released its last reference,
   right after that release, and a deactivated one retires too. No refresh
   pass that begins after a projection retired evaluates its key path on its

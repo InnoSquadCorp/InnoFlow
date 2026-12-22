@@ -20,8 +20,8 @@ can need test or source updates when you upgrade from 6.1.0.
 - `TestStore` reports every failure through the framework that created the
   store. A failed assertion made from a task that does not inherit the test's
   task-local values (a detached task, or a task created in a callback) went to
-  XCTest and was lost under Swift Testing, so the test passed. Such a test now
-  fails.
+  XCTest and was lost under Swift Testing, so the test passed. Swift Testing
+  now records such a failure as an issue without a test, and the run fails.
 - A drop report from `IfLet` or `IfCaseLet` is recorded while the store
   handles the action, before any work of its effect, and an effect beside it,
   as in `.merge(.send(x), report)`, is handled as if the report were `.none`:
@@ -40,7 +40,7 @@ can need test or source updates when you upgrade from 6.1.0.
   keeps the same handle; when no reader reads it again, the next sweep
   releases it. Code that counts the notifications of a key-path selection
   can see these. In 6.1.0 such a selection stays registered, with its key
-  path evaluated, for the life of its owner.
+  path evaluated, until its owner is released or deactivated.
 - The signpost adapters of `StoreInstrumentation`, `PhaseMapDiagnostics` and
   `PhaseValidationDiagnostics` mark public the action payloads
   (`includeActions`, `includeActionPayload`), cancellation identifiers

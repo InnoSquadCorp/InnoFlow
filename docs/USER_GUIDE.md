@@ -389,7 +389,7 @@ unchanged, its owner notifies the selection's readers now and then, at growing i
 releases the selection when none reads it again. A view that still shows the value evaluates its
 body once more and keeps the selection; see "Unreleased" in [MIGRATION.md](../MIGRATION.md). In
 6.1.0 a selection that was read and whose value never changes stays registered, with its key path
-evaluated, for the life of its owner.
+evaluated, until its owner is released or deactivated.
 
 A key-path selection, `store.select(\.phase)`, records no read of the parent when it is
 created, so a view body can create it. Creating a closure-based selection (`select { ... }`,
