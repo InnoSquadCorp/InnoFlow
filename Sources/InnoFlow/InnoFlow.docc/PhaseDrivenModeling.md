@@ -74,6 +74,9 @@ struct ItemsFeature {
 }
 ```
 
+The map is a stored `static let` (*After 6.1.0*). 6.1.0's `PhaseMap` is not `Sendable`, so
+with 6.1.0 declare it as a computed `static var phaseMap` in Swift 6 language mode.
+
 ## Validate transitions in tests
 
 ```swift
@@ -119,7 +122,7 @@ Rules:
 - A forbidden self-transition and a dynamic target outside the declared targets are reported
   like a direct phase mutation: an assertion in a debug build, a test failure while a `TestStore`
   reduces the action. A resolution to the source phase is never an undeclared target.
-- `@InnoFlow(phaseManaged: true)` applies `Self.phaseMap` automatically and warns for cases of the map's phase enum, the enum the static phase map is typed over, never referenced by name from it.
+- `@InnoFlow(phaseManaged: true)` applies `Self.phaseMap` automatically and warns for cases of the map's phase enum, the enum the static phase map is typed over, never referenced by name from it (*After 6.1.0*; 6.1.0 checks the feature's nested `Phase`). Within 6.x it warns for an enum other than the nested `Phase` only when the nested `Phase` has a case never referenced.
 - `@InnoFlow(phaseManaged: true, strictPhaseTotality: true)` promotes that direct declaration-coverage diagnostic to an error. It does not evaluate predicates, helper-built DSL fragments, dynamic targets, or graph reachability.
 - `PhaseTransitionGraph` is a topology validation tool, not a general state-machine runtime.
 - Prefer `On(CasePath, ...)` when payload drives the phase decision, `On(.equatableAction, ...)`
@@ -180,7 +183,10 @@ precondition(totalityReport.isEmpty)
 
 The default phase-managed compile-time warning is intentionally name-based.
 Add `strictPhaseTotality: true` to promote missing direct source/target
-coverage of the map's phase enum to an error. Both modes are syntax-level only: graph reachability,
+coverage of the map's phase enum (*After 6.1.0*; 6.1.0 checks the nested `Phase`) to an error.
+Within 6.x an enum other than the nested `Phase` is checked only when the nested `Phase` has a
+case no rule references or the feature declares no `Phase`.
+Both modes are syntax-level only: graph reachability,
 arbitrary predicate exhaustiveness, payload domains, and helper-built DSL
 remain runtime/test responsibilities.
 

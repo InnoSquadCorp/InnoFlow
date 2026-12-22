@@ -329,6 +329,9 @@ struct ManagedSearchFeature {
 }
 ```
 
+The map is a stored `static let` (*After 6.1.0*). 6.1.0's `PhaseMap` is not `Sendable`, so
+with 6.1.0 declare it as a computed `static var phaseMap` in Swift 6 language mode.
+
 `PhaseMap` runs after composed reduction and owns `phase`; the base reducer never
 writes it. The phase-managed macro applies the map, so do not also append
 `.phaseMap(...)`. Strict totality checks direct phase declarations at compile time,

@@ -98,7 +98,7 @@ Use `@BindableField` for reducer-facing value fields, and pass the projected key
 - Use ``/InnoFlowCore/IfLet`` when child state is optional.
 - Use ``/InnoFlowCore/IfCaseLet`` when child state lives behind an enum case.
 - Use ``/InnoFlowCore/ForEachReducer`` when child state is a collection of `Identifiable` rows.
-- Use ``/InnoFlowCore/SelectedStore`` when a view needs a read-only derived value that should refresh when the selected `Equatable` output changes rather than on every state change. While a key-path selection's value stays unchanged, its owner still notifies the selection's readers now and then, at growing intervals and without a value change, so it can release the selection once no reader reads it. Use `select(dependingOn:)` when that value comes from a single explicit state slice and the variadic `select(dependingOnAll:)` for two or more slices. Keep plain `select { ... }` for always-refresh fallback cases where the dependency cannot be expressed as key paths.
+- Use ``/InnoFlowCore/SelectedStore`` when a view needs a read-only derived value that should refresh when the selected `Equatable` output changes rather than on every state change. While a key-path selection's value stays unchanged, its owner still notifies the selection's readers now and then, at growing intervals and without a value change, so it can release the selection once no reader reads it (*After 6.1.0*; 6.1.0 keeps a selection that was read and whose value never changes until its owner is released or deactivated). Use `select(dependingOn:)` when that value comes from a single explicit state slice and the variadic `select(dependingOnAll:)` for two or more slices. Keep plain `select { ... }` for always-refresh fallback cases where the dependency cannot be expressed as key paths.
 
 If a feature needs constructor-time services, define an explicit nested `Dependencies` bundle and
 pass it from the app/coordinator layer instead of relying on reducer-side global lookup. That keeps
@@ -111,8 +111,11 @@ escape-hatch cases where the trigger cannot be expressed more directly.
 Use `requireComplete(...)` only for features that opt into explicit trigger
 coverage, and use `mermaidDiagram()` / `dotGraph(name:)` when the declared
 topology should also drive documentation.
-When every declared case of the map's phase enum must appear directly in the static map, use
-`@InnoFlow(phaseManaged: true, strictPhaseTotality: true)`. This is a
+When every declared case of the map's phase enum (*After 6.1.0*; in 6.1.0 the nested `Phase`)
+must appear directly in the static map, use
+`@InnoFlow(phaseManaged: true, strictPhaseTotality: true)`. Within 6.x it
+checks an enum other than the nested `Phase` only when the nested `Phase` has a
+case no rule references or the feature declares no `Phase`. This is a
 compile-time declaration-coverage gate, not a replacement for trigger samples:
 predicate evaluation, helper-built DSL fragments, dynamic target resolution,
 and graph reachability remain test responsibilities.

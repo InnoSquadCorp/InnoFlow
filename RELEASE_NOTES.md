@@ -2,10 +2,12 @@
 
 ## 6.1.0 Release
 
-Release candidate prepared on **2026-12-16**. It is not tagged or published:
-6.0.2 remains the published stable release until this candidate's main CI,
-28-check Release Preflight, evidence producer and verify-only Release Gate
-succeed and its publication is separately approved.
+Release candidate prepared on **2026-12-16** and tagged on **2026-12-17** at
+`f887c27768d44be0adb2512899730dd74cf00a59`; its 28-check Release Preflight and
+evidence producer succeeded. It is not published: 6.0.2 remains the published
+stable release until the verify-only Release Gate for this tag succeeds and
+its publication is separately approved. Changes merged after the tag are
+listed under Unreleased in the [changelog](CHANGELOG.md).
 
 This minor release adds public testing API and changes documented runtime
 behavior. Against 6.0.2 the API digester reports no public breakage; its

@@ -2,19 +2,57 @@
 
 This file tracks release-to-release migration guidance when behavior, defaults, or artifact contracts change in a way that users must react to.
 
-The published stable release is **6.0.2**. **6.1.0** is a prepared release
-candidate that is not tagged or published yet. The entries below describe
+The published stable release is **6.0.2**. **6.1.0** is tagged at
+`f887c27768d44be0adb2512899730dd74cf00a59` but not published yet; changes
+merged after that tag are listed under Unreleased. The entries below describe
 changes in their respective tags; 6.0.0 and 6.0.1 tags do not have published
 GitHub releases.
 The current development skill fixture now validates exact 6.0.2. Its
 [fresh consumer evidence](skills/validation.md) is separate from the historical
 6.0.0 receipt retained in the 6.0.1 and 6.0.2 tags.
 
+## Unreleased
+
+These changes were merged after the 6.1.0 tag and are in no tag yet. The
+[changelog](CHANGELOG.md) lists every change under Unreleased; the items below
+can need test or source updates when you upgrade from 6.1.0.
+
+- `TestStore` reports every failure through the framework that created the
+  store. A failed assertion made from a task that does not inherit the test's
+  task-local values (a detached task, or a task created in a callback) went to
+  XCTest and was lost under Swift Testing, so the test passed. Swift Testing
+  now records such a failure as an issue without a test, and the run fails.
+- A drop report from `IfLet` or `IfCaseLet` is recorded while the store
+  handles the action, before any work of its effect, and an effect beside it,
+  as in `.merge(.send(x), report)`, is handled as if the report were `.none`:
+  `x` is reduced with the action, where 6.1.0 reduced it in a later MainActor
+  job. `TestStore` delivers in the same order. `ForEachReducer` and
+  `ForEachIdentifiedReducer` now report a row action whose row is gone with
+  reason `.missingChildState`, without an assertion: their `reduce` returns
+  the report, an effect whose `isNone` is `false`, where 6.1.0 returned
+  `.none`.
+- A key-path selection that was read and whose value then stops changing is
+  asked whether it is still read: every 64 refresh passes its owner sweeps the
+  selections it retains, and 65 to 128 passes after the read, then after
+  twice as many sweeps each time a reader answers (at most 1,024 sweeps,
+  about 65,000 passes), the selection's readers get one notification without
+  a value change. A view re-evaluates its body, reads the selection again and
+  keeps the same handle; when no reader reads it again, the next sweep
+  releases it. Code that counts the notifications of a key-path selection
+  can see these. In 6.1.0 such a selection stays registered, with its key
+  path evaluated, until its owner is released or deactivated.
+- The signpost adapters of `StoreInstrumentation`, `PhaseMapDiagnostics` and
+  `PhaseValidationDiagnostics` mark public the action payloads
+  (`includeActions`, `includeActionPayload`), cancellation identifiers
+  (`includeCancellationIDs`) and phase information (`includePhaseInfo`) you
+  opt into, so they appear in captured traces instead of `<private>`. Error
+  descriptions stay private, also with `includeErrorPayload`. Check what you
+  opt into before you capture traces outside development.
+
 ## 6.1.0
 
-These notes describe the upgrade from 6.0.2 to the 6.1.0 release candidate;
-until 6.1.0 is tagged and published they describe unreleased development. No
-public API is removed, but the behavior changes below can require test or
+These notes describe the upgrade from 6.0.2 to 6.1.0, which is tagged but not
+published yet. No public API is removed, but the behavior changes below can require test or
 source updates.
 
 ### Key-path selection lifetime
@@ -48,11 +86,9 @@ What to check:
   the handle or reading it in between may now see a new handle.
 - A selection's key path is no longer evaluated after the selection is
   released. A selection that was read stays registered until its value has
-  changed twice, whether or not the read was tracked, or, while its value
-  does not change, until its owner has asked its readers and none read it
-  again (see the next item), so a key path that can trap for some states
-  (for example an `Array` index) is still evaluated for that long, and while
-  a reader holds or observes the selection. A single
+  changed twice, whether or not the read was tracked, so a key path that can
+  trap for some states (for example an `Array` index) is still evaluated for
+  that long, and while a reader holds or observes the selection. A single
   `ScopedStore`'s key path is no longer evaluated after the scope is released
   either. A release takes effect when the projection's deinitializer runs,
   on the thread that released the last reference: on the main actor before
@@ -72,15 +108,6 @@ What to check:
   collections by identity (a subscript that looks the section up by its ID
   and yields an empty collection once it is gone) instead of by position
   (`\.sections[2].rows`).
-- A selection that was read and whose value then stops changing is asked
-  whether it is still read: every 64 refresh passes its owner sweeps the
-  selections it retains, and 65 to 128 passes after the read, then after
-  twice as many sweeps each time a reader answers (at most 1,024 sweeps,
-  about 65,000 passes), the selection's readers get one notification without
-  a value change. A view re-evaluates its body, reads the selection again and
-  keeps the same handle; when no reader reads it again, the next sweep
-  releases it. Code that counts the notifications of a key-path selection
-  can see these.
 - Selecting on a `ScopedStore` whose collection element was removed, or whose
   parent store was released, returns a selection that is not alive:
   `optionalValue` is `nil` and `requireAlive()` traps. A key-path selection,

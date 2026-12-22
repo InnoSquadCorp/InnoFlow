@@ -360,6 +360,19 @@ a Swift package tag.
   shape with warnings as errors, with default isolation alone and with the
   approachable concurrency upcoming feature, and checks that an unmarked
   feature is rejected; Principle Gates builds it as an independent consumer.
+- **Swift** (docs): the READMEs, the user guide, DocC, the architecture
+  contract, the phase modeling guide, the release notes, the release process
+  and the migration notes say that 6.1.0 is tagged at `f887c27` but not published,
+  instead of calling it an untagged candidate. The hosted documentation
+  follows main, so each behavior merged after the tag is marked *After 6.1.0*
+  together with what 6.1.0 does instead: the stored `static let phaseMap` of
+  the examples, which 6.1.0 rejects in the Swift 6 language mode because its
+  `PhaseMap` is not `Sendable`, `IdentifiedArray.modify(id:_:)`, removed
+  collection rows, selection notifications without a value change, the phase
+  enum the totality check reads, `ForEachReducer` drop reports, the `TestStore`
+  diff and failure channel, and signpost privacy. The migration notes move the
+  selection notifications out of the 6.1.0 section into a new Unreleased
+  section with the other changes that can need test or source updates.
 - Every wall-clock deadline that a package test states as a failure backstop
   now follows `INNOFLOW_TEST_WAIT_SCALE`. 46 deadlines bypassed it, among them
   the one-second `receive` in `RuntimeConsistencyTests` that failed the
