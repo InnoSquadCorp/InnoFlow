@@ -51,7 +51,7 @@ This document defines the minimum release quality bar for InnoFlow.
 
 Current stable public release: `6.0.2` (published on GitHub Releases, 2026-10-08)
 
-Release target: `6.1.0` (candidate prepared 2026-12-16; not tagged or published)
+Release target: `6.1.0` (candidate prepared 2026-12-16; tagged 2026-12-17 at `f887c27768d44be0adb2512899730dd74cf00a59`; not published)
 
 6.0.2's [Release Gate run 37826649872](https://github.com/InnoSquadCorp/InnoFlow/actions/runs/37826649872)
 completed the exact-SHA validation, evidence and publication gates at tag commit

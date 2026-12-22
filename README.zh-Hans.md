@@ -14,7 +14,7 @@
 
 ## InnoFlow 6.1.0
 
-本 README 描述尚未打标签或发布的 **6.1.0 候选版本**。已发布的稳定版本仍是 **6.0.2**，发布于 **2026-10-08**，提交为 `1176de1e4783b638c03a9334f43cc49378957148`。[6.0.2 源码](https://github.com/InnoSquadCorp/InnoFlow/tree/6.0.2) · [发布说明](RELEASE_NOTES.md) · [迁移](MIGRATION.md)。
+本 README 描述 **6.1.0**：它于 **2026-12-17** 在 `f887c27768d44be0adb2512899730dd74cf00a59` 打上标签，但尚未发布。该标签之后合并的变更尚未发布：`CHANGELOG.md` 在 Unreleased 下列出这些变更，指南会标明它们与 6.1.0 的不同之处。已发布的稳定版本仍是 **6.0.2**，发布于 **2026-10-08**，提交为 `1176de1e4783b638c03a9334f43cc49378957148`。[6.0.2 源码](https://github.com/InnoSquadCorp/InnoFlow/tree/6.0.2) · [发布说明](RELEASE_NOTES.md) · [迁移](MIGRATION.md)。
 
 6.1.0 为 `ManualTestClock` 的等待设置期限，并改变 reducer 返回的取消何时生效、键路径 selection 的存活时间、执行哪个节流请求以及 `@InnoFlow` 合成哪些 case path；升级前请阅读迁移说明。在确认发布之前，`STABLE_VERSION` 仍为 6.0.2。托管 DocC 跟随部署版本；确认已安装版本时请查看标签源码。七份 README 提供相同的入门内容，详细指南使用英语。
 

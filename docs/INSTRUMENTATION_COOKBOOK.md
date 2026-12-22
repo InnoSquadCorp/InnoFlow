@@ -130,6 +130,9 @@ struct Feature {
 }
 ```
 
+The map is a stored `static let` (*After 6.1.0*). 6.1.0's `PhaseMap` is not `Sendable`, so
+with 6.1.0 declare it as a computed `static var phaseMap` in Swift 6 language mode.
+
 Action payloads are redacted by default in `.osLog` and `.signpost` because
 violation traces routinely escape the device. Pass `includeActionPayload:
 true` only in local debugging sessions.
@@ -286,7 +289,7 @@ show in traces. Keep `includeCancellationIDs` false unless dynamic effect IDs
 cannot contain user or tenant data. A signpost marks public only what you opt
 into (action payloads, cancellation IDs, and phase information where an adapter
 offers `includePhaseInfo`), so it appears in captured traces instead of
-`<private>`; counters stay public. Tokens, error types and sequence numbers stay
+`<private>` (*After 6.1.0*; 6.1.0 shows them as `<private>`); counters stay public. Tokens, error types and sequence numbers stay
 private, and so does an error description, also with `includeErrorPayload`, as
 in the `osLog` adapter. `PhaseMapDiagnostics.signpost(...)` keeps its phase
 values private, because a phase can carry associated values. The signpost
