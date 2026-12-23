@@ -202,7 +202,7 @@ check(asan_trigger.keys == ["workflow_dispatch"],
 minimum = load_yaml.call(File.join(workflow_dir, "swift-6-2.yml"))
 minimum_trigger = minimum["on"] || minimum[true]
 check(minimum_trigger.keys.sort == %w[push workflow_dispatch] &&
-  minimum_trigger.dig("push", "branches") == ["main", "**swift-6.2-*"] &&
+  minimum_trigger.dig("push", "branches") == ["main", "**swift-6.2-**"] &&
   (%w[Sources/** Tests/** Package.swift Package.resolved] - Array(minimum_trigger.dig("push", "paths"))).empty?,
   "Swift 6.2 lane must follow source changes on main and stay off pull requests")
 minimum_job = minimum.fetch("jobs").fetch("core-package")

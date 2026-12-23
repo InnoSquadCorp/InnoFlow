@@ -88,6 +88,7 @@ Dir.mktmpdir("innoflow-ci-efficiency") do |root|
     "ASan duplicates every PR" => [".github/workflows/asan.yml", ->(doc) { (doc["on"] || doc[true])["pull_request"] = {} }],
     "Swift 6.2 lane runs on pull requests" => [".github/workflows/swift-6-2.yml", ->(doc) { (doc["on"] || doc[true])["pull_request"] = {} }],
     "Swift 6.2 lane leaves main" => [".github/workflows/swift-6-2.yml", ->(doc) { (doc["on"] || doc[true])["push"]["branches"].delete("main") }],
+    "Swift 6.2 lane misses nested branch names" => [".github/workflows/swift-6-2.yml", ->(doc) { (doc["on"] || doc[true])["push"]["branches"] = ["main", "**swift-6.2-*"] }],
     "Swift 6.2 lane ignores test changes" => [".github/workflows/swift-6-2.yml", ->(doc) { (doc["on"] || doc[true])["push"]["paths"].delete("Tests/**") }],
     "Swift 6.2 lane hides failure" => [".github/workflows/swift-6-2.yml", ->(doc) { doc["jobs"]["core-package"]["continue-on-error"] = true }],
     "Swift 6.2 lane uses another Xcode" => [".github/workflows/swift-6-2.yml", ->(doc) { doc["jobs"]["core-package"]["env"]["DEVELOPER_DIR"] = "/Applications/Xcode_26.6.app/Contents/Developer" }],
