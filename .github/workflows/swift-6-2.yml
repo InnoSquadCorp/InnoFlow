@@ -1,0 +1,65 @@
+name: Swift 6.2 (advisory)
+
+# Swift 6.2 is the package's minimum compiler. This lane is advisory: it is
+# outside ci.yml, CI Required and Release Preflight, and a red run blocks no
+# merge or release. It has no pull_request trigger. The Dependabot merge policy
+# needs every check on a pull request's head to succeed, so that trigger would
+# make the lane required there, and a run holds one of the few shared macOS
+# runners. To check a branch before it merges, run
+#   gh workflow run swift-6-2.yml --ref <branch>
+# or push it under a name that contains swift-6.2-.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, '**swift-6.2-*']
+    paths:
+      - 'Sources/**'
+      - 'Tests/**'
+      - 'Package.swift'
+      - 'Package.resolved'
+      - '.github/workflows/swift-6-2.yml'
+
+permissions:
+  contents: read
+
+# A burst of merges to main leaves one running and one waiting run.
+concurrency:
+  group: swift-6-2-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  core-package:
+    name: Core Package (Swift 6.2, advisory)
+    # macOS 15 is the newest system of the Macs that need Xcode 26.3.
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify pinned minimum toolchain
+        run: |
+          set -euo pipefail
+          sw_vers
+          xcodebuild -version
+          swift --version
+          xcodebuild -version | awk '$1 == "Xcode" && $2 == "26.3" { found = 1 } END { exit !found }'
+          swift --version | awk '
+            $1 == "Apple" && $2 == "Swift" && $3 == "version" {
+              split($4, version, ".")
+              if (version[1] "." version[2] == "6.2") found = 1
+            }
+            END { exit !found }
+          '
+
+      - name: Build package and tests
+        run: swift build --build-tests --jobs 1 -Xswiftc -warnings-as-errors
+
+      - name: Run package tests
+        run: swift test --skip-build --no-parallel -Xswiftc -warnings-as-errors
+
+      - name: Build release configuration
+        run: swift build --configuration release --jobs 1 -Xswiftc -warnings-as-errors

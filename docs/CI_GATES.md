@@ -119,6 +119,21 @@ gate derives the numbers of `swift-6.4-toolchain`, `full-principle`,
 `tsan-focused` and `asan-focused` from the source inventory, and their real
 output is first read in Release Preflight.
 
+`Core Package (Swift 6.2, advisory)` in `swift-6-2.yml` builds the core package
+and its tests, runs the tests and builds the release configuration with the
+minimum compiler, Swift 6.2 (Xcode 26.3 on `macos-15`). It is not in
+`CI Required`, branch protection or the 28 release checks, so a red run blocks
+nothing and has to be read. It runs when a source, test, manifest or lock change
+reaches `main`, on a push to a branch named `swift-6.2-*` (after any prefix), and
+by manual dispatch; to check a branch before it merges, run
+`gh workflow run swift-6-2.yml --ref <branch>`. It has no `pull_request` trigger,
+because the Dependabot merge policy requires every check on a pull request's head
+to succeed and the shared macOS runners are the bottleneck of pull request
+validation. `check-ci-efficiency.rb` holds the triggers and commands. The lane
+covers the macOS host with the locked SwiftSyntax only: no other platform, no
+simulator, and not the sample, `Tools`, benchmark or consumer fixture packages,
+which require Swift 6.3.
+
 `Release Gate /
 release-evidence` requires `release-coverage` and the five-platform package
 build matrix before processing candidate evidence. Each platform job builds
