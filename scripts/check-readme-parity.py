@@ -24,7 +24,7 @@ CRITICAL = ('InnoFlowCore', 'InnoFlowSwiftUI', 'InnoFlowInspector', 'InnoFlowTes
             'optionalValue', 'requireAlive()', 'PhaseTransitionGraph', 'strictPhaseTotality:',
             'requireComplete(...)', 'innoFlowTask', 'StoreDiagnostics', 'payload',
             'VoiceOver', 'Dynamic Type', 'accessibilityIdentifier', 'STABLE_VERSION',
-            '6.3+', '18+', '15+', '11+', '2+', '603.0.0', '605.0.0', '604.0.0', '28',
+            '6.2+', '6.3+', '18+', '15+', '11+', '2+', '603.0.0', '605.0.0', '604.0.0', '28',
             '18.5', '11.5', '2.5', 'OS 27')
 RELEASE_SECTION = re.compile(r'^## ([0-9]+\.[0-9]+\.[0-9]+) Release$', re.M)
 # A SwiftPM version requirement: `from: "x.y.z"`, `exact: "x.y.z"` or `.exact("x.y.z")`.

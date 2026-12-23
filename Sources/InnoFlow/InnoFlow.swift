@@ -42,11 +42,16 @@
 /// path. Move a manual path into the enum body, or mark the case
 /// `@InnoFlowCasePathIgnored`.
 ///
-/// Generated code names the runtime types it uses through the module selector
-/// `InnoFlowCore::`, so no declaration visible from the feature captures
-/// them. The conformance the macro adds keeps the spelling `Reducer`: where
-/// the feature's module sees another top-level `Reducer`, declare the feature
-/// as `struct Feature: InnoFlow.Reducer`.
+/// With Swift 6.3 and later, generated code names the runtime types it uses
+/// through the module selector `InnoFlowCore::`, so no declaration visible
+/// from the feature captures them. Swift 6.2 cannot parse a module selector,
+/// so there generated code writes `InnoFlowCore.CasePath`: a type named
+/// `CasePath` still does not capture it, but a declaration named
+/// `InnoFlowCore` that the feature sees does, and the feature does not
+/// compile until that declaration is renamed. With every compiler, the
+/// conformance the macro adds keeps the spelling `Reducer`: where the
+/// feature's module sees another top-level `Reducer`, declare the feature as
+/// `struct Feature: InnoFlow.Reducer`.
 ///
 /// ## Example
 /// ```swift

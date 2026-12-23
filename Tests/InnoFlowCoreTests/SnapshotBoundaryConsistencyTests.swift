@@ -189,11 +189,11 @@ struct SnapshotBoundaryConsistencyTests {
     }
     sendSnapshotAction(.append(4), to: store, animated: animated, events: events)
     let first = ["root.3", "reduce.append", "selected.3.root.4"]
-    #expect(
-      events.values
-        == (animated
-          ? ["animation.begin"] + first + ["animation.end", "reduce.other"]
-          : first + ["reduce.other"]))
+    let expected: [String] =
+      animated
+      ? ["animation.begin"] + first + ["animation.end", "reduce.other"]
+      : first + ["reduce.other"]
+    #expect(events.values == expected)
     #expect(store.state.other == 1)
     #expect(selected.requireAlive() == 4 && handles.selection?.requireAlive() == 4)
     store.send(.append(5))

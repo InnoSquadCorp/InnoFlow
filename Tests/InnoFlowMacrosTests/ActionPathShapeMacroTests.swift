@@ -379,10 +379,12 @@ struct ActionPathShapeMacroTests {
       #expect(result.diagnostics.allSatisfy { $0.diagMessage.severity == .warning })
       #expect(result.parses)
       #expect(
-        result.source.contains("static let maybeCasePath = InnoFlowCore::CasePath<Self, Int?>"))
+        result.source.contains(
+          generatedSource("static let maybeCasePath = InnoFlowCore::CasePath<Self, Int?>")))
       #expect(
         result.source.contains(
-          "#elseif DEBUG\nstatic let debugMaybeCasePath = InnoFlowCore::CasePath<Self, Int?>"))
+          generatedSource(
+            "#elseif DEBUG\nstatic let debugMaybeCasePath = InnoFlowCore::CasePath<Self, Int?>")))
       for caseName in ["log", "pair", "linuxLog", "linuxPair", "flagLog", "releasePair"] {
         #expect(!result.source.contains("\(caseName)CasePath"))
       }
@@ -409,9 +411,11 @@ struct ActionPathShapeMacroTests {
         ])
       #expect(result.parses)
       #expect(
-        result.source.contains("static let selectCasePath = InnoFlowCore::CasePath<Self, Int?>"))
+        result.source.contains(
+          generatedSource("static let selectCasePath = InnoFlowCore::CasePath<Self, Int?>")))
       #expect(
-        result.source.contains("static let maybeCasePath = InnoFlowCore::CasePath<Self, Int?>"))
+        result.source.contains(
+          generatedSource("static let maybeCasePath = InnoFlowCore::CasePath<Self, Int?>")))
     #endif
   }
 

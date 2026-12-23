@@ -207,7 +207,12 @@ struct CompileContractTests {
     let result = try typecheckSource(source, moduleDirectory: moduleDirectory)
 
     #expect(result.status != 0, Comment(rawValue: result.normalizedOutput))
-    #expect(result.normalizedOutput.contains("String"))
+    // Swift 6.2 names the child's output by its alias only.
+    #if compiler(>=6.3)
+      #expect(result.normalizedOutput.contains("String"))
+    #else
+      #expect(result.normalizedOutput.contains("Child.Output"))
+    #endif
     #expect(result.normalizedOutput.contains("Int"))
   }
 
@@ -651,7 +656,7 @@ struct CompileContractTests {
     func writeConsumerManifest(defines: [String] = []) throws {
       let settings = defines.map { ".define(\"\($0)\")" }.joined(separator: ", ")
       let manifest = """
-        // swift-tools-version: 6.3
+        // swift-tools-version: 6.2
         import PackageDescription
 
         let package = Package(
@@ -1543,7 +1548,7 @@ struct CompileContractTests {
       .replacingOccurrences(of: "\"", with: "\\\"")
 
     let manifest = """
-      // swift-tools-version: 6.3
+      // swift-tools-version: 6.2
       import PackageDescription
 
       let package = Package(
@@ -1776,7 +1781,7 @@ struct CompileContractTests {
       .replacingOccurrences(of: "\"", with: "\\\"")
 
     let manifest = """
-      // swift-tools-version: 6.3
+      // swift-tools-version: 6.2
       import PackageDescription
 
       let package = Package(
@@ -1880,7 +1885,7 @@ struct CompileContractTests {
       .replacingOccurrences(of: "\"", with: "\\\"")
 
     let manifest = """
-      // swift-tools-version: 6.3
+      // swift-tools-version: 6.2
       import PackageDescription
 
       let package = Package(

@@ -68,8 +68,14 @@ package struct TestStoreSourceLocation: Sendable {
   package var reportedCoordinates: (fileID: String, filePath: String, line: UInt, column: UInt) {
     #if canImport(Testing)
       if let runningTestLocation {
+        // Swift 6.2's Swift Testing has the path only as `_filePath`.
+        #if compiler(>=6.3)
+          let filePath = runningTestLocation.filePath
+        #else
+          let filePath = runningTestLocation._filePath
+        #endif
         return (
-          runningTestLocation.fileID, runningTestLocation.filePath,
+          runningTestLocation.fileID, filePath,
           UInt(clamping: runningTestLocation.line), UInt(clamping: runningTestLocation.column)
         )
       }
@@ -201,7 +207,9 @@ func testStoreAssertionFailure(_ message: String, location: TestStoreSourceLocat
 }
 
 func testStoreAssertionWarning(_ message: String, location: TestStoreSourceLocation) {
-  #if canImport(Testing)
+  // Swift 6.2's Swift Testing has no issue severity, and an issue without one
+  // would fail the test, so a warning is printed there.
+  #if canImport(Testing) && compiler(>=6.3)
     if TestStoreReportingContext.reportsThroughSwiftTesting {
       Issue.record(
         Comment(rawValue: message), severity: .warning, sourceLocation: location.testingLocation)

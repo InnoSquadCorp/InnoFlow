@@ -16,7 +16,8 @@ that deliberately hand-author `Reducer` conformances.
 - Runtime-only targets may depend on `InnoFlowCore`; that product does not
   expose macro declarations or compile SwiftSyntax products.
 
-The 6.0 development line still requires Swift 6.3. The reviewed SwiftSyntax
+The package requires Swift 6.2; 6.1.0 and earlier require Swift 6.3. No CI lane
+covers Swift 6.2 yet ([differences](#swift-62-differences)). The reviewed SwiftSyntax
 range is `"603.0.0"..<"605.0.0"`, admitting only the 603 and 604 lines.
 Maintainer, sample and DocC locks now record 604.0.0 together. Existing full
 CI runs that resolution on Xcode 26.6 / Swift 6.3; additional mandatory lanes
@@ -140,9 +141,11 @@ feature or exported by another library, and not a declaration named
 a type enclosing or nested in the feature, or an `Action` or `Output` case.
 The member-style spelling `InnoFlowCore.CasePath` would resolve to such a
 declaration first. `InnoFlow` re-exports `InnoFlowCore`, so the selector
-resolves wherever `@InnoFlow` is used. Swift 6.3 and the SwiftSyntax lines the
-package accepts parse module selectors in the Swift 5 and Swift 6 language
-modes without a feature flag.
+resolves wherever `@InnoFlow` is used. Swift 6.3 and later and the SwiftSyntax
+lines the package accepts parse module selectors in the Swift 5 and Swift 6
+language modes without a feature flag. Swift 6.2 does not parse them, so there
+generated code uses the member-style spelling (see
+[Swift 6.2 differences](#swift-62-differences)).
 
 The conformance the macro adds, `extension Feature: Reducer`, keeps the
 spelling the compiler passes to the macro. Where the feature's module sees
@@ -159,6 +162,23 @@ A module built with library evolution prints every runtime type in its
 interface as `InnoFlowCore.Name`, whatever the source spelled. A type named
 `InnoFlowCore` nested in a public feature therefore still fails interface
 verification, as it did with 6.0.x.
+
+### Swift 6.2 differences
+
+*After 6.1.0* the package builds with Swift 6.2. With Swift 6.3 and later the
+macro behaves as described in this document; with Swift 6.2:
+
+- Generated code names runtime types as `InnoFlowCore.CasePath` instead of
+  `InnoFlowCore::CasePath`. A type named `CasePath` still does not capture the
+  name, but a declaration named `InnoFlowCore` that the feature can see does,
+  and the expansion then fails to compile. Rename that declaration.
+- The compiler gives macros no build configuration. A phase-managed feature
+  whose phase enum or `phaseMap` rules contain `#if` therefore gets the
+  "cannot validate conditional" diagnostic: an error under
+  `strictPhaseTotality: true`, otherwise a warning. Make those declarations
+  unconditional or, in strict mode, drop the flag.
+- `TestStore` prints the warnings of `.off(showSkippedAssertions: true)`
+  instead of recording them, because Swift Testing has no issue severity there.
 
 ### Manual paths
 

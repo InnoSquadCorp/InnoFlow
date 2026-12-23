@@ -5,6 +5,20 @@ import SwiftSyntaxMacros
 import SwiftSyntaxMacrosGenericTestSupport
 import Testing
 
+/// Expected generated code, in the spelling the macro uses with this compiler.
+///
+/// Expectations are written with the module selector `InnoFlowCore::`, which
+/// the macro emits on Swift 6.3 and later. Swift 6.2 cannot parse a selector,
+/// so there the macro emits `InnoFlowCore.` instead
+/// (`InnoFlowMacro.runtimeTypeSource(_:)`).
+func generatedSource(_ source: String) -> String {
+  #if compiler(>=6.3)
+    source
+  #else
+    source.replacing("InnoFlowCore::", with: "InnoFlowCore.")
+  #endif
+}
+
 /// Runs SwiftSyntax macro assertions through Swift Testing's failure channel.
 ///
 /// `SwiftSyntaxMacrosTestSupport.assertMacroExpansion` reports with `XCTFail`.
@@ -39,7 +53,7 @@ func assertSwiftTestingMacroExpansion(
   }
   SwiftSyntaxMacrosGenericTestSupport.assertMacroExpansion(
     originalSource,
-    expandedSource: expectedExpandedSource,
+    expandedSource: generatedSource(expectedExpandedSource),
     diagnostics: diagnostics,
     macroSpecs: macroSpecs,
     applyFixIts: applyFixIts,

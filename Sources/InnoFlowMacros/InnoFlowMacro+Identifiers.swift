@@ -34,11 +34,21 @@ extension InnoFlowMacro {
   /// `InnoFlowCore.CasePath` would resolve `InnoFlowCore` to such a
   /// declaration first. `InnoFlow`, which declares `@InnoFlow`, re-exports
   /// `InnoFlowCore`, so the module is imported wherever the macro can be
-  /// used. Swift 6.3, the package's minimum compiler, and the SwiftSyntax
-  /// lines it accepts (603 and 604) parse module selectors in the Swift 5 and
-  /// Swift 6 language modes without a feature flag.
+  /// used. Swift 6.3 and later, and the SwiftSyntax lines the package accepts
+  /// (603 and 604), parse module selectors in the Swift 5 and Swift 6 language
+  /// modes without a feature flag.
+  ///
+  /// Swift 6.2 cannot parse a module selector, so there the generated code
+  /// uses the member-style spelling: a type of the same name still does not
+  /// capture it, but a visible declaration named `InnoFlowCore` does. The
+  /// compiler that builds this plugin also compiles the code it generates, so
+  /// its version decides the spelling.
   static func runtimeTypeSource(_ name: String) -> String {
-    "InnoFlowCore::\(name)"
+    #if compiler(>=6.3)
+      "InnoFlowCore::\(name)"
+    #else
+      "InnoFlowCore.\(name)"
+    #endif
   }
 
   /// Whether a parameter name is the wildcard `_`, which declares no label.

@@ -155,7 +155,9 @@ struct ReduceThroughTypealiasMacroTests {
       #expect(feature.diagnostics.map(\.message).isEmpty)
       #expect(
         feature.members.contains(
-          "func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action>"
+          generatedSource(
+            "func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action>"
+          )
         ))
     #endif
   }

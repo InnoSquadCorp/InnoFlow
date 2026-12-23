@@ -15,7 +15,7 @@ EffectContext service callbacks retain their own existing delivery semantics.
 
 Swift's [SE-0461](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0461-async-function-isolation.md)
 specifies concurrent function types and their conversions. The language feature
-shipped in [Swift 6.2](https://www.swift.org/blog/swift-6.2-released/), before this
+shipped in [Swift 6.2](https://www.swift.org/blog/swift-6.2-released/), this
 package's minimum toolchain. Actual pinned Swift 6.3 and 6.4 consumer/runtime jobs
 still provide release evidence; language documentation does not replace them.
 

@@ -16,8 +16,13 @@ Read these files first:
 
 Those files define the current framework contract.
 
-The published 6.0.2 release and current development checkout require Swift 6.3 or newer. Run validation with a
-toolchain that satisfies that minimum before committing changes.
+The core package in the current development checkout requires Swift 6.2 or
+newer; the published 6.0.2 release and the 6.1.0 tag require Swift 6.3 or newer.
+The sample, `Tools`, benchmark and consumer fixture packages still require
+Swift 6.3. CI runs Swift 6.3 and 6.4 and has no Swift 6.2 lane, so run
+validation with Swift 6.3 or newer before committing changes, and build and test
+the core package with Swift 6.2 as well when a change touches a
+`#if compiler(>=6.3)` branch or uses a newer language or Swift Testing feature.
 
 ## Non-negotiable rules
 

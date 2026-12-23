@@ -23,12 +23,15 @@ struct MacroMigrationConsistencyTests {
 
   @Test("strict totality follows the real compiler’s conditional configuration")
   func conditionalPhaseConsumer() {
-    var state = ConditionalPhaseConsumer.State()
-    _ = ConditionalPhaseConsumer().reduce(into: &state, action: .go)
-    #if os(macOS)
-      #expect(state.phase == .desktop)
-    #else
-      #expect(state.phase == .portable)
+    // Swift 6.2 has no such consumer to test: see `ConditionalPhaseConsumer`.
+    #if compiler(>=6.3)
+      var state = ConditionalPhaseConsumer.State()
+      _ = ConditionalPhaseConsumer().reduce(into: &state, action: .go)
+      #if os(macOS)
+        #expect(state.phase == .desktop)
+      #else
+        #expect(state.phase == .portable)
+      #endif
     #endif
   }
 }
@@ -65,30 +68,34 @@ private struct PromotedLegacyOutputFeature {
   }
 }
 
-@InnoFlow(phaseManaged: true, strictPhaseTotality: true)
-private struct ConditionalPhaseConsumer {
-  struct State: Equatable, Sendable {
-    enum Phase: Hashable, Sendable {
-      case idle
-      #if os(macOS)
-        case desktop
-      #else
-        case portable
-      #endif
-    }
-    var phase: Phase = .idle
-  }
-  enum Action: Equatable, Sendable { case go }
-  static var phaseMap: PhaseMap<State, Action, State.Phase> {
-    PhaseMap(\State.phase) {
-      From(.idle) {
+// Swift 6.2 gives macros no build configuration, so strict totality rejects
+// conditional phases there with its explicit error.
+#if compiler(>=6.3)
+  @InnoFlow(phaseManaged: true, strictPhaseTotality: true)
+  private struct ConditionalPhaseConsumer {
+    struct State: Equatable, Sendable {
+      enum Phase: Hashable, Sendable {
+        case idle
         #if os(macOS)
-          On(.go, to: .desktop)
+          case desktop
         #else
-          On(.go, to: .portable)
+          case portable
         #endif
       }
+      var phase: Phase = .idle
     }
+    enum Action: Equatable, Sendable { case go }
+    static var phaseMap: PhaseMap<State, Action, State.Phase> {
+      PhaseMap(\State.phase) {
+        From(.idle) {
+          #if os(macOS)
+            On(.go, to: .desktop)
+          #else
+            On(.go, to: .portable)
+          #endif
+        }
+      }
+    }
+    var body: some Reducer<State, Action, Never> { Reduce { _, _ in .none } }
   }
-  var body: some Reducer<State, Action, Never> { Reduce { _, _ in .none } }
-}
+#endif

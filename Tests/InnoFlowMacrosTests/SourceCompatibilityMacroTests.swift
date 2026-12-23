@@ -283,9 +283,11 @@ struct SourceCompatibilityMacroTests {
       #expect(result.parses)
       // Emitted unconditionally, as 6.0.x emitted it.
       #expect(
-        result.source.hasPrefix("static let childCasePath = InnoFlowCore::CasePath<Self, Int>(")
+        result.source.hasPrefix(
+          generatedSource("static let childCasePath = InnoFlowCore::CasePath<Self, Int>("))
           || result.source.hasPrefix(
-            "static let rowsActionPath = InnoFlowCore::CollectionActionPath<Self, Int, Int>(")
+            generatedSource(
+              "static let rowsActionPath = InnoFlowCore::CollectionActionPath<Self, Int, Int>("))
       )
     #endif
   }
@@ -333,7 +335,9 @@ struct SourceCompatibilityMacroTests {
   // enum can see (a nested `CasePath`, another library's) captured them. The
   // member-style `InnoFlowCore.CasePath` is captured instead by anything
   // named `InnoFlowCore` that 6.0.x compiled next to the macro. The module
-  // selector `InnoFlowCore::` is captured by neither.
+  // selector `InnoFlowCore::` is captured by neither. Swift 6.2 cannot parse
+  // the selector, so there generated code uses the member-style spelling
+  // throughout (`generatedSource(_:)`).
   @Test("generated code names runtime types through the module selector")
   func generatedCodeNamesRuntimeTypesThroughTheModuleSelector() throws {
     #if canImport(InnoFlowMacros)
@@ -351,14 +355,25 @@ struct SourceCompatibilityMacroTests {
       let output = try paths("enum Output { case InnoFlowCore, done, value(Int) }", output: true)
       for source in [action.source, output.source] {
         #expect(!source.isEmpty)
-        #expect(!source.contains("InnoFlowCore."))
-        let selected = source.replacingOccurrences(of: "InnoFlowCore::CasePath<", with: "")
-          .replacingOccurrences(of: "InnoFlowCore::CollectionActionPath<", with: "")
+        #if compiler(>=6.3)
+          #expect(!source.contains("InnoFlowCore."))
+        #else
+          #expect(!source.contains("InnoFlowCore::"))
+        #endif
+        let selected =
+          source
+          .replacingOccurrences(of: generatedSource("InnoFlowCore::CasePath<"), with: "")
+          .replacingOccurrences(
+            of: generatedSource("InnoFlowCore::CollectionActionPath<"), with: "")
         #expect(!selected.contains("CasePath<"))
         #expect(!selected.contains("CollectionActionPath<"))
       }
-      #expect(action.source.contains("InnoFlowCore::CollectionActionPath<Self, Int, Int>("))
-      #expect(output.source.contains("InnoFlowCoreCasePath = InnoFlowCore::CasePath<Self, ()>("))
+      #expect(
+        action.source.contains(
+          generatedSource("InnoFlowCore::CollectionActionPath<Self, Int, Int>(")))
+      #expect(
+        output.source.contains(
+          generatedSource("InnoFlowCoreCasePath = InnoFlowCore::CasePath<Self, ()>(")))
     #endif
   }
 
