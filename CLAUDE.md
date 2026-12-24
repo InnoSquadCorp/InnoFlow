@@ -70,11 +70,11 @@ required policy check into isolated jobs (at most six concurrent), provisions
 only each job's exact runtime if missing, then verifies all 28 required receipts
 against the same SHA before uploading a complete bundle. Do not replace a
 missing pinned toolchain/runtime with an unverified newer version.
-The package manifest accepts Swift 6.2 (Xcode 26.3): keep code that needs a newer
-compiler or Swift Testing behind `#if compiler(>=6.3)`, inside the test body for a
-test. Only the advisory `swift-6-2.yml` workflow covers Swift 6.2, on `macos-15`:
-after source changes reach `main`, on `swift-6.2-*` branches and by manual
-dispatch. It is not part of `CI Required` or Release Preflight; do not add it to
+The package and canonical sample manifests accept Swift 6.2 (Xcode 26.3): keep
+code that needs a newer compiler or Swift Testing behind `#if compiler(>=6.3)`,
+inside the test body for a test. Only the advisory `swift-6-2.yml` workflow covers
+Swift 6.2, on `macos-15`, with the core and sample package tests: after source
+changes reach `main`, on `swift-6.2-*` branches and by manual dispatch. It is not part of `CI Required` or Release Preflight; do not add it to
 either, or give it a `pull_request` trigger, without the owner's approval.
 
 The 2026-10-06 policy supersedes the earlier 32-check requirement: only

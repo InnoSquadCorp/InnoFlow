@@ -23,8 +23,12 @@ a Swift package tag.
   conditional" diagnostic (an error under `strictPhaseTotality: true`), and its
   Swift Testing has no issue severity, so `TestStore` prints the warnings of
   `.off(showSkippedAssertions: true)` instead of recording them. An advisory CI
-  lane builds and tests the package with Swift 6.2; the sample, `Tools`,
-  benchmark and consumer fixture packages still require Swift 6.3.
+  lane builds and tests the package and the canonical sample package with Swift
+  6.2; the `Tools`, benchmark and consumer fixture packages still require Swift
+  6.3.
+- **Swift** (sample): the canonical sample app builds and runs with Xcode 26.3
+  (Swift 6.2). Its package declared `swift-tools-version: 6.3`, so Xcode 26.3
+  stopped at package resolution. It now declares 6.2, as the core package does.
 - **Swift**: `IdentifiedArray.modify(id:_:)` mutates a stored element in place
   and returns the closure's result, or `nil` for a missing id. A write through
   `subscript(id:)` copies the element's arrays and strings on every write.
@@ -303,6 +307,22 @@ a Swift package tag.
   call instead of folding them, and the leading-only `throttle(_:for:)` says
   that the request opening a window keeps its dispatch's `FlowTask` open until
   the window ends, as the leading/trailing overload already did.
+- **Swift** (sample): opening "List + Detail + Pagination" from the sample hub
+  works. The demo wrapped itself in a second `NavigationStack`: a tap did not
+  open it, and no other hub link opened until the app was relaunched. The demo
+  now uses the hub's stack, and a UI test opens it from the hub. 6.0.2 and 6.1.0
+  have the same sample code.
+- **Swift** (sample): the Authentication Flow demo accepts corrected credentials
+  after a failed sign-in. "Sign In" stayed enabled in the `failed` phase, but the
+  phase map declared only `retry` and `dismissError` from it, so a successful
+  sign-in cleared the error and left the phase at `failed` without showing the
+  session. The map now declares `submitCredentials` from `failed`, and the button
+  is disabled once the user is signed in. 6.0.2 and 6.1.0 have the same sample
+  code.
+- **Swift** (sample): the agent instructions of the sample folder (`CLAUDE.md`
+  and the Copilot file) describe the sample and point to the repository's
+  authoring rules. They were a generic app template that told an agent to write
+  features without reducers.
 - Validate Kotlin store capacity before attaching its owned Job, so rejected
   construction leaves the parent and existing siblings unchanged.
 - Preserve generic owner/inner type arguments in KSP factories, including
@@ -407,6 +427,10 @@ a Swift package tag.
   changed only prose skipped Principle Gates, the only job that ran them, so a
   dead relative link or a parity contract change was evaluated green and broke
   main's Principle Gates after the merge.
+- The advisory Swift 6.2 lane also runs the canonical sample package's tests and
+  starts for a change to the sample. `check-ci-efficiency.rb` pins both. The
+  script that compiled the Swift examples of the sample's former agent
+  instructions is removed with them.
 - A separate Multiplatform CI workflow gates Kotlin ABI and Maven artifacts,
   Android lint/APK assembly, npm package/type manifests, and platform-specific
   consumer builds alongside the existing Swift workflow.

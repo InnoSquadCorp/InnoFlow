@@ -1,7 +1,7 @@
 # Sample App Setup Guide
 
-Requires Swift 6.3 or newer (Swift 6 language mode), with Xcode/SDK support for
-the destination. The sample consumes this checkout through a local path; it does
+Requires Swift 6.2 (Xcode 26.3) or newer in Swift 6 language mode, with Xcode/SDK
+support for the destination. The sample consumes this checkout through a local path; it does
 not prove a remotely installed release. See [version boundaries](../docs/DOCUMENTATION.md).
 
 ## Run the Canonical Sample
