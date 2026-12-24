@@ -14,9 +14,9 @@ SwiftUI-orientierte unidirektionale Zustandsverwaltung für Geschäfts- und Dom�
 
 ## InnoFlow 6.1.0
 
-Diese README beschreibt **6.1.0**, am **2026-12-17** auf `f887c27768d44be0adb2512899730dd74cf00a59` getaggt, aber noch nicht veröffentlicht. Nach diesem Tag zusammengeführte Änderungen sind unveröffentlicht: `CHANGELOG.md` führt sie unter Unreleased auf, und die Leitfäden kennzeichnen, wo sie von 6.1.0 abweichen. **6.0.2** bleibt das veröffentlichte stabile Release, erschienen am **2026-10-08** aus `1176de1e4783b638c03a9334f43cc49378957148`. [Quellcode von 6.0.2](https://github.com/InnoSquadCorp/InnoFlow/tree/6.0.2) · [Release Notes](RELEASE_NOTES.md) · [Migration](MIGRATION.md).
+Diese README beschreibt **6.1.0**, das veröffentlichte stabile Release, erschienen am **2026-12-24** aus dem Tag-Commit `f887c27768d44be0adb2512899730dd74cf00a59`. Nach diesem Tag zusammengeführte Änderungen sind unveröffentlicht: `CHANGELOG.md` führt sie unter Unreleased auf, und die Leitfäden kennzeichnen, wo sie von 6.1.0 abweichen. [Quellcode von 6.1.0](https://github.com/InnoSquadCorp/InnoFlow/tree/6.1.0) · [Release Notes](RELEASE_NOTES.md) · [Migration](MIGRATION.md).
 
-6.1.0 begrenzt Wartevorgänge von `ManualTestClock` und ändert, wann vom Reducer zurückgegebene Abbrüche wirken, wie lange Key-Path-Selektionen leben, welche Throttle-Anfrage ausgeführt wird und welche Case Paths `@InnoFlow` synthetisiert; lies vor dem Upgrade die Migrationshinweise. `STABLE_VERSION` bleibt 6.0.2, bis die Veröffentlichung bestätigt ist. Gehostetes DocC folgt der bereitgestellten Revision; prüfe installierte Versionen anhand des Tags. Alle sieben READMEs behandeln denselben Einstieg; ausführliche Leitfäden sind auf Englisch.
+6.1.0 begrenzt Wartevorgänge von `ManualTestClock` und ändert, wann vom Reducer zurückgegebene Abbrüche wirken, wie lange Key-Path-Selektionen leben, welche Throttle-Anfrage ausgeführt wird und welche Case Paths `@InnoFlow` synthetisiert; lies vor dem Upgrade die Migrationshinweise. `STABLE_VERSION` ist im Entwicklungsbranch 6.1.0; der unveränderliche Tag bewahrt seine damaligen Kandidatenmetadaten. Gehostetes DocC folgt der bereitgestellten Revision; prüfe installierte Versionen anhand des Tags. Alle sieben READMEs behandeln denselben Einstieg; ausführliche Leitfäden sind auf Englisch.
 
 ## Installation
 

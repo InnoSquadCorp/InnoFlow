@@ -17,7 +17,7 @@ Read these files first:
 Those files define the current framework contract.
 
 The core package in the current development checkout requires Swift 6.2 or
-newer; the published 6.0.2 release and the 6.1.0 tag require Swift 6.3 or newer.
+newer; the published 6.0.2 and 6.1.0 releases require Swift 6.3 or newer.
 The sample, `Tools`, benchmark and consumer fixture packages still require
 Swift 6.3. CI runs Swift 6.3 and 6.4 and has no Swift 6.2 lane, so run
 validation with Swift 6.3 or newer before committing changes, and build and test

@@ -2,11 +2,10 @@
 
 This file tracks release-to-release migration guidance when behavior, defaults, or artifact contracts change in a way that users must react to.
 
-The published stable release is **6.0.2**. **6.1.0** is tagged at
-`f887c27768d44be0adb2512899730dd74cf00a59` but not published yet; changes
-merged after that tag are listed under Unreleased. The entries below describe
-changes in their respective tags; 6.0.0 and 6.0.1 tags do not have published
-GitHub releases.
+The published stable release is **6.1.0**, published on 2026-12-24 from tag
+commit `f887c27768d44be0adb2512899730dd74cf00a59`; changes merged after that
+tag are listed under Unreleased. The entries below describe changes in their
+respective tags; 6.0.0 and 6.0.1 tags do not have published GitHub releases.
 The current development skill fixture now validates exact 6.0.2. Its
 [fresh consumer evidence](skills/validation.md) is separate from the historical
 6.0.0 receipt retained in the 6.0.1 and 6.0.2 tags.
@@ -57,8 +56,8 @@ can need test or source updates when you upgrade from 6.1.0.
 
 ## 6.1.0
 
-These notes describe the upgrade from 6.0.2 to 6.1.0, which is tagged but not
-published yet. No public API is removed, but the behavior changes below can require test or
+These notes describe the upgrade from 6.0.2 to 6.1.0, published on 2026-12-24.
+No public API is removed, but the behavior changes below can require test or
 source updates.
 
 ### Key-path selection lifetime
