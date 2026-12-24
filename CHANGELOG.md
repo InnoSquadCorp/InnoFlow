@@ -312,6 +312,13 @@ a Swift package tag.
   open it, and no other hub link opened until the app was relaunched. The demo
   now uses the hub's stack, and a UI test opens it from the hub. 6.0.2 and 6.1.0
   have the same sample code.
+- **Swift** (sample): the Authentication Flow demo accepts corrected credentials
+  after a failed sign-in. "Sign In" stayed enabled in the `failed` phase, but the
+  phase map declared only `retry` and `dismissError` from it, so a successful
+  sign-in cleared the error and left the phase at `failed` without showing the
+  session. The map now declares `submitCredentials` from `failed`, and the button
+  is disabled once the user is signed in. 6.0.2 and 6.1.0 have the same sample
+  code.
 - Validate Kotlin store capacity before attaching its owned Job, so rejected
   construction leaves the parent and existing siblings unchanged.
 - Preserve generic owner/inner type arguments in KSP factories, including
