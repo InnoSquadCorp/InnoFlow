@@ -1,13 +1,14 @@
 name: Swift 6.2 (advisory)
 
 # Swift 6.2 is the package's minimum compiler. This lane is advisory: it is
-# outside ci.yml, CI Required and Release Preflight, and a red run blocks no
-# merge or release. It has no pull_request trigger. The Dependabot merge policy
-# needs every check on a pull request's head to succeed, so that trigger would
-# make the lane required there, and a run holds one of the few shared macOS
-# runners. To check a branch before it merges, run
+# outside ci.yml, CI Required and Release Preflight. It has no pull_request
+# trigger. The Dependabot merge policy needs every check on a pull request's head
+# to succeed, so that trigger would make the lane required there, and a run holds
+# one of the few shared macOS runners. To check a branch before it merges, run
 #   gh workflow run swift-6-2.yml --ref <branch>
-# or push such a change to a branch whose name contains swift-6.2-.
+# or push such a change to a branch whose name contains swift-6.2-. A red run
+# blocks no merge or release, except that a run on the head commit of a Dependabot
+# pull request holds its auto-merge until the latest run there succeeds.
 on:
   workflow_dispatch:
   push:
