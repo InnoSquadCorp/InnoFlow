@@ -23,8 +23,12 @@ a Swift package tag.
   conditional" diagnostic (an error under `strictPhaseTotality: true`), and its
   Swift Testing has no issue severity, so `TestStore` prints the warnings of
   `.off(showSkippedAssertions: true)` instead of recording them. An advisory CI
-  lane builds and tests the package with Swift 6.2; the sample, `Tools`,
-  benchmark and consumer fixture packages still require Swift 6.3.
+  lane builds and tests the package and the canonical sample package with Swift
+  6.2; the `Tools`, benchmark and consumer fixture packages still require Swift
+  6.3.
+- **Swift** (sample): the canonical sample app builds and runs with Xcode 26.3
+  (Swift 6.2). Its package declared `swift-tools-version: 6.3`, so Xcode 26.3
+  stopped at package resolution. It now declares 6.2, as the core package does.
 - **Swift**: `IdentifiedArray.modify(id:_:)` mutates a stored element in place
   and returns the closure's result, or `nil` for a missing id. A write through
   `subscript(id:)` copies the element's arrays and strings on every write.
@@ -407,6 +411,8 @@ a Swift package tag.
   changed only prose skipped Principle Gates, the only job that ran them, so a
   dead relative link or a parity contract change was evaluated green and broke
   main's Principle Gates after the merge.
+- The advisory Swift 6.2 lane also runs the canonical sample package's tests and
+  starts for a change to the sample. `check-ci-efficiency.rb` pins both.
 - A separate Multiplatform CI workflow gates Kotlin ABI and Maven artifacts,
   Android lint/APK assembly, npm package/type manifests, and platform-specific
   consumer builds alongside the existing Swift workflow.

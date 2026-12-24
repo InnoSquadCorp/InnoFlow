@@ -18,7 +18,8 @@ class SwiftSyntaxUpgradeTests(unittest.TestCase):
     def test_minimum_and_reviewed_range_cannot_be_silently_changed(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for file in policy.LOCKS + ['Package.swift', 'Tools/generate-docc.sh']:
+            sample = policy.SAMPLE + '/Package.swift'
+            for file in policy.LOCKS + ['Package.swift', sample, 'Tools/generate-docc.sh']:
                 dest = root / file
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(ROOT / file, dest)
@@ -33,6 +34,13 @@ class SwiftSyntaxUpgradeTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     policy.coherence(root)
             (root / 'Package.swift').write_text(manifest)
+            sample_manifest = (root / sample).read_text()
+            (root / sample).write_text(
+                sample_manifest.replace('swift-tools-version: 6.2', 'swift-tools-version: 6.3'))
+            with self.assertRaisesRegex(ValueError, 'sample manifest'):
+                policy.coherence(root)
+            (root / sample).write_text(sample_manifest)
+            policy.coherence(root)
             for file in policy.LOCKS:
                 doc = json.loads((root / file).read_text())
                 next(p for p in doc['pins'] if p['identity'] == 'swift-syntax')['state']['version'] = '605.0.0'

@@ -203,8 +203,9 @@ minimum = load_yaml.call(File.join(workflow_dir, "swift-6-2.yml"))
 minimum_trigger = minimum["on"] || minimum[true]
 check(minimum_trigger.keys.sort == %w[push workflow_dispatch] &&
   minimum_trigger.dig("push", "branches") == ["main", "**swift-6.2-**"] &&
-  (%w[Sources/** Tests/** Package.swift Package.resolved] - Array(minimum_trigger.dig("push", "paths"))).empty?,
-  "Swift 6.2 lane must follow source changes on main and stay off pull requests")
+  (%w[Sources/** Tests/** Package.swift Package.resolved Examples/InnoFlowSampleApp/**] -
+    Array(minimum_trigger.dig("push", "paths"))).empty?,
+  "Swift 6.2 lane must follow source and sample changes on main and stay off pull requests")
 minimum_job = minimum.fetch("jobs").fetch("core-package")
 minimum_steps = minimum_job.fetch("steps")
 check(minimum.fetch("jobs").length == 1 && minimum["permissions"] == {"contents" => "read"} &&
@@ -216,11 +217,13 @@ check(minimum_job["runs-on"] == "macos-15" &&
   minimum_steps.any? { |step| step["name"] == "Verify pinned minimum toolchain" &&
     step["run"].include?('$2 == "26.3"') && step["run"].include?('== "6.2"') },
   "Swift 6.2 lane must verify its exact toolchain")
-check(minimum_steps.last(3).map { |step| step["run"] } == [
+check(minimum_steps.last(4).map { |step| step["run"] } == [
   "swift build --build-tests --jobs 1 -Xswiftc -warnings-as-errors",
   "swift test --skip-build --no-parallel -Xswiftc -warnings-as-errors",
   "swift build --configuration release --jobs 1 -Xswiftc -warnings-as-errors",
-], "Swift 6.2 lane must build and run the complete package tests and build Release")
+  "swift test --package-path Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage " \
+    "--disable-automatic-resolution --jobs 1 --no-parallel -Xswiftc -warnings-as-errors",
+], "Swift 6.2 lane must build and run the complete core and sample package tests and build Release")
 
 # Both existing protected contexts run for validation events. A skipped selected job
 # is an error, never a successful no-op, including reused workflow/matrix jobs.

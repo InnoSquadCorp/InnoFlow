@@ -497,10 +497,10 @@ If a release changes package-consumer behavior or authoring contracts, update th
 ## SwiftSyntax Upgrade Policy
 
 `swift-syntax` is bounded to the reviewed `"603.0.0"..<"605.0.0"` range.
-All live maintainer/sample/DocC locks record 604.0.0; the manifest accepts Swift
-6.2, which only the advisory `swift-6-2.yml` lane runs; Swift 6.3 remains the
-lowest toolchain of mandatory CI and Release Preflight, and Xcode 26.6 remains
-the primary. Mandatory CI also validates the
+All live maintainer/sample/DocC locks record 604.0.0; the root and sample
+manifests accept Swift 6.2, which only the advisory `swift-6-2.yml` lane runs;
+Swift 6.3 remains the lowest toolchain of mandatory CI and Release Preflight,
+and Xcode 26.6 remains the primary. Mandatory CI also validates the
 603.0.0 floor on Swift 6.3 and the 604 line on Xcode 27 / Swift 6.4. Source
 fallback remains an existing supported path, with clean-build diagnostics;
 a green build is not evidence of matching prebuilt use. No runtime performance,

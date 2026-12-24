@@ -6,8 +6,8 @@
 
 ### InnoFlowSampleApp
 
-The canonical app uses this checkout's local package and requires Swift 6.3 or
-newer. It contains ten demos listed in [the complete sample guide](InnoFlowSampleApp/README.md).
+The canonical app uses this checkout's local package and requires Swift 6.2
+(Xcode 26.3) or newer. It contains ten demos listed in [the complete sample guide](InnoFlowSampleApp/README.md).
 Start with these four:
 
 - `Basics`: `@InnoFlow`, `Store`, `@BindableField`, queue-based follow-up actions

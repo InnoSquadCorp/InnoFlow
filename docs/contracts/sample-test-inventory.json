@@ -5,7 +5,7 @@
     "InnoFlowSampleAppFeatureTests"
   ],
   "sourceFiles": {
-    "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Package.swift": "47d6956b51b38315d4ccbeb88b657486bf5487f3795e26ba4d17fb1ca023f4ca",
+    "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Package.swift": "af7025bbc8de339015567c9c9703a06d2abb5fd36593d41a7beb3b8e1aaa91e8",
     "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/AdvancedTestingTests.swift": "aa833b10958eb419c5ad3dcaa47f36d007da1eebe43190f294eafdd7383453b1",
     "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift": "47d464bcbefb915e1cc229c7134dc4549200b1f12bb568e1c9bf565195d9665c",
     "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/OptionalChildLifetimeExampleTests.swift": "6bdbe060dca150229a2e7d6c5d0b5c664fa4b31656e24c0ce564e131ec318aac",
