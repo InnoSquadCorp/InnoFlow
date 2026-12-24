@@ -6,9 +6,9 @@ name: Swift 6.2 (advisory)
 # to succeed, so that trigger would make the lane required there, and a run holds
 # one of the few shared macOS runners. To check a branch before it merges, run
 #   gh workflow run swift-6-2.yml --ref <branch>
-# or push such a change to a branch whose name contains swift-6.2-. A red run
-# blocks no merge or release, except that a run on the head commit of a Dependabot
-# pull request holds its auto-merge until the latest run there succeeds.
+# or push such a change to a branch whose name contains swift-6.2-. The lane gates
+# no merge or release, but a run on the head commit of a Dependabot pull request
+# can hold back its auto-merge (docs/CI_GATES.md).
 on:
   workflow_dispatch:
   push:

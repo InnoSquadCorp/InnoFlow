@@ -122,9 +122,8 @@ output is first read in Release Preflight.
 `Core Package (Swift 6.2, advisory)` in `swift-6-2.yml` builds the core package
 and its tests, runs the tests and builds the release configuration with the
 minimum compiler, Swift 6.2 (Xcode 26.3 on `macos-15`). It is not in
-`CI Required`, branch protection or the 28 release checks, so a red run has to be
-read: it blocks nothing except the auto-merge of a Dependabot pull request whose
-head commit it ran on. It runs when a change to a source, a test, the
+`CI Required`, branch protection or the 28 release checks, so it gates no merge
+or release and a red run has to be read. It runs when a change to a source, a test, the
 manifest, the lock file or the workflow itself is pushed to `main` or to a branch
 whose name contains `swift-6.2-`, and by manual dispatch; to check a branch
 before it merges, run
@@ -132,9 +131,11 @@ before it merges, run
 because the Dependabot merge policy requires every check on a pull request's head
 to succeed and the shared macOS runners are the bottleneck of pull request
 validation. That policy reads the checks of the commit, whatever event started
-them, so a dispatch on a Dependabot branch holds its auto-merge until the latest
-run on that commit succeeds; to check such an update without that effect, run the
-lane on another branch that adds a commit of its own.
+them, so a dispatch on a Dependabot branch can hold back its auto-merge while the
+latest run on that commit is pending or red. It is not a gate there either: a run
+does not make the policy evaluate the pull request again, so one approved before
+the run can merge without its result. To check such an update without that effect,
+run the lane on another branch that adds a commit of its own.
 `check-ci-efficiency.rb` holds the triggers and commands. The lane
 covers the macOS host with the locked SwiftSyntax only: no other platform, no
 simulator, and not the sample, `Tools`, benchmark or consumer fixture packages,
