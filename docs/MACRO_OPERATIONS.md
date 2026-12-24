@@ -16,8 +16,9 @@ that deliberately hand-author `Reducer` conformances.
 - Runtime-only targets may depend on `InnoFlowCore`; that product does not
   expose macro declarations or compile SwiftSyntax products.
 
-The package requires Swift 6.2; 6.1.0 and earlier require Swift 6.3. No CI lane
-covers Swift 6.2 yet ([differences](#swift-62-differences)). The reviewed SwiftSyntax
+The package requires Swift 6.2; 6.1.0 and earlier require Swift 6.3. An advisory
+CI lane, not a required check, builds and tests the package with Swift 6.2 and
+the locked SwiftSyntax ([differences](#swift-62-differences)). The reviewed SwiftSyntax
 range is `"603.0.0"..<"605.0.0"`, admitting only the 603 and 604 lines.
 Maintainer, sample and DocC locks now record 604.0.0 together. Existing full
 CI runs that resolution on Xcode 26.6 / Swift 6.3; additional mandatory lanes

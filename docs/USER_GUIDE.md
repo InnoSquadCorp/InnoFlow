@@ -29,7 +29,8 @@ published stable release is still
 InnoFlow 6.1.0 requires a Swift 6.3 or newer toolchain and compiles all package
 targets in Swift 6 language mode. The canonical sample and DocC workflow use
 the same toolchain contract. *After 6.1.0* the package also builds with Swift
-6.2 (Xcode 26.3), which CI does not cover; the sample still needs Swift 6.3.
+6.2 (Xcode 26.3), which CI covers in an advisory lane; the sample still needs
+Swift 6.3.
 [Macro operations](MACRO_OPERATIONS.md#swift-62-differences) lists what
 differs there.
 
