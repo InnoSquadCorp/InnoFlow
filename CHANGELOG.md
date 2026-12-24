@@ -307,6 +307,11 @@ a Swift package tag.
   call instead of folding them, and the leading-only `throttle(_:for:)` says
   that the request opening a window keeps its dispatch's `FlowTask` open until
   the window ends, as the leading/trailing overload already did.
+- **Swift** (sample): opening "List + Detail + Pagination" from the sample hub
+  works. The demo wrapped itself in a second `NavigationStack`: a tap did not
+  open it, and no other hub link opened until the app was relaunched. The demo
+  now uses the hub's stack, and a UI test opens it from the hub. 6.0.2 and 6.1.0
+  have the same sample code.
 - Validate Kotlin store capacity before attaching its owned Job, so rejected
   construction leaves the parent and existing siblings unchanged.
 - Preserve generic owner/inner type arguments in KSP factories, including
