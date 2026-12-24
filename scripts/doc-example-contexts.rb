@@ -4,14 +4,6 @@
 # boundaries. Missing application types are fixtures; InnoFlow APIs are real
 # external products. Sample-specific recipes use the actual candidate sources.
 module DocExampleContexts
-  SAMPLE_FENCES = %w[
-    6dbfbdd6350adb29b8db7d13b0371a064856893d8646106d68c9b5ae057ea241
-    6661228456c622277cfbe0af566e73f18cacf06f3d7d21474194051c82d7fd6f
-    2d5c19bb7a67bd7b09d94eaa659c60301a081bfdcfcee3e2a1f56d1a926fa0e4
-    f335acc6031828a423b8cd79d198f2b03172824a01fa13f340483195ace3f73d
-    7cee953eb63a188c659392505d93de7fde7594cbbc6317d7ab77ae5241c08fbd
-    bb0c32e1cd20a4428ea162be6e1a55aa15155b5e7af704c875bee6e4e2948bf9
-  ].freeze
   EXAMPLES = {
     "SearchTutorial" => [
       ["Sources/InnoFlow/InnoFlow.docc/SearchFeatureTutorial.md", "c1b3adcc39fee5d2158ff9371e4c5d22a30930bb6201f891b0de811a7ad69a88"],

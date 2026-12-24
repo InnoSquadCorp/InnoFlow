@@ -319,6 +319,10 @@ a Swift package tag.
   session. The map now declares `submitCredentials` from `failed`, and the button
   is disabled once the user is signed in. 6.0.2 and 6.1.0 have the same sample
   code.
+- **Swift** (sample): the agent instructions of the sample folder (`CLAUDE.md`
+  and the Copilot file) describe the sample and point to the repository's
+  authoring rules. They were a generic app template that told an agent to write
+  features without reducers.
 - Validate Kotlin store capacity before attaching its owned Job, so rejected
   construction leaves the parent and existing siblings unchanged.
 - Preserve generic owner/inner type arguments in KSP factories, including
@@ -424,7 +428,9 @@ a Swift package tag.
   dead relative link or a parity contract change was evaluated green and broke
   main's Principle Gates after the merge.
 - The advisory Swift 6.2 lane also runs the canonical sample package's tests and
-  starts for a change to the sample. `check-ci-efficiency.rb` pins both.
+  starts for a change to the sample. `check-ci-efficiency.rb` pins both. The
+  script that compiled the Swift examples of the sample's former agent
+  instructions is removed with them.
 - A separate Multiplatform CI workflow gates Kotlin ABI and Maven artifacts,
   Android lint/APK assembly, npm package/type manifests, and platform-specific
   consumer builds alongside the existing Swift workflow.

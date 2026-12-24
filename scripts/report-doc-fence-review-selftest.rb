@@ -42,8 +42,8 @@ Dir.mktmpdir("innoflow-doc-review-selftest-") do |fixture|
     "copyable-pair-substitution" => ->(source) {
       source.sub("\tpartial\tdoc-copyable-install-manifest", "\tpartial\tdoc-copyable-examples")
     },
-    "sample-proof-substitution" => ->(source) {
-      source.sub("\trunnable\tdoc-copyable-examples", "\trunnable\tsample-concurrency-snippet")
+    "readme-proof-substitution" => ->(source) {
+      source.sub("\trunnable\tdoc-copyable-examples", "\trunnable\treadme-parity-compiled")
     },
   }
   controls.each do |name, mutate|

@@ -67,9 +67,6 @@ review.each do |row|
       %w[README.md README.ko.md README.es.md README.de.md README.zh-Hans.md README.ja.md README.ru.md].include?(file) && canonical &&
       copyable_pairs.any? { |source_file, sha| sha == digest &&
         ["README.md", "docs/USER_GUIDE.md"].include?(source_file) }
-  when "sample-concurrency-snippet"
-    abort "[doc-fence-review] Invalid sample evidence: #{file}" unless
-      file == "Examples/InnoFlowSampleApp/CLAUDE.md" && DocExampleContexts::SAMPLE_FENCES.include?(digest)
   when "versioned-section-noncopyable"
     abort "[doc-fence-review] Invalid historical classification: #{file}" unless
       row.fetch("classification") == "versioned-historical"
