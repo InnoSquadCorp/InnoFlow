@@ -198,79 +198,79 @@ struct ListDetailPaginationDemoView: View {
   @State private var selectedArticleID: UUID?
 
   var body: some View {
-    NavigationStack {
-      List {
-        Section {
-          DemoCard(
-            title: "What this demonstrates",
-            summary:
-              "Queue-driven pagination. Each row is a `ForEachReducer` child, and the detail view uses `scope(collection:id:action:)` to project a single article by id."
-          )
+    // No stack of its own: the hub pushes this view onto its stack, and a
+    // nested stack breaks every hub link until the app is relaunched.
+    List {
+      Section {
+        DemoCard(
+          title: "What this demonstrates",
+          summary:
+            "Queue-driven pagination. Each row is a `ForEachReducer` child, and the detail view uses `scope(collection:id:action:)` to project a single article by id."
+        )
+      }
+
+      Section("Articles") {
+        let articleStores = store.scope(
+          collection: \.articles,
+          action: ListDetailPaginationFeature.Action.articleActionPath
+        )
+        if articleStores.isEmpty, !store.isLoading {
+          Text("No articles yet. Tap Load.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
         }
 
-        Section("Articles") {
-          let articleStores = store.scope(
-            collection: \.articles,
-            action: ListDetailPaginationFeature.Action.articleActionPath
-          )
-          if articleStores.isEmpty, !store.isLoading {
-            Text("No articles yet. Tap Load.")
+        ForEach(articleStores) { rowStore in
+          NavigationLink(value: rowStore.id) {
+            SampleArticleRowView(store: rowStore)
+          }
+        }
+
+        if store.isLoading {
+          HStack {
+            ProgressView()
+            Text("Loading...")
               .font(.footnote)
               .foregroundStyle(.secondary)
           }
-
-          ForEach(articleStores) { rowStore in
-            NavigationLink(value: rowStore.id) {
-              SampleArticleRowView(store: rowStore)
-            }
+          .accessibilityIdentifier("list.loading")
+        } else if store.hasReachedEnd {
+          Text("End of feed")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("list.end-of-feed")
+        } else if store.currentPage < 0 {
+          Button("Load First Page") {
+            store.send(.loadFirstPage)
           }
+          .buttonStyle(.borderedProminent)
+          .accessibilityIdentifier("list.load-first-page")
+        } else {
+          Button("Load Next Page") {
+            store.send(.loadNextPage)
+          }
+          .buttonStyle(.bordered)
+          .accessibilityIdentifier("list.load-next-page")
+        }
 
-          if store.isLoading {
-            HStack {
-              ProgressView()
-              Text("Loading...")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            }
-            .accessibilityIdentifier("list.loading")
-          } else if store.hasReachedEnd {
-            Text("End of feed")
+        if let errorMessage = store.errorMessage {
+          VStack(alignment: .leading, spacing: 6) {
+            Text(errorMessage)
               .font(.footnote)
-              .foregroundStyle(.secondary)
-              .accessibilityIdentifier("list.end-of-feed")
-          } else if store.currentPage < 0 {
-            Button("Load First Page") {
-              store.send(.loadFirstPage)
-            }
-            .buttonStyle(.borderedProminent)
-            .accessibilityIdentifier("list.load-first-page")
-          } else {
-            Button("Load Next Page") {
-              store.send(.loadNextPage)
+              .foregroundStyle(.red)
+              .accessibilityIdentifier("list.error-message")
+            Button("Retry") {
+              store.send(.retryAfterError)
             }
             .buttonStyle(.bordered)
-            .accessibilityIdentifier("list.load-next-page")
-          }
-
-          if let errorMessage = store.errorMessage {
-            VStack(alignment: .leading, spacing: 6) {
-              Text(errorMessage)
-                .font(.footnote)
-                .foregroundStyle(.red)
-                .accessibilityIdentifier("list.error-message")
-              Button("Retry") {
-                store.send(.retryAfterError)
-              }
-              .buttonStyle(.bordered)
-              .accessibilityIdentifier("list.retry")
-            }
+            .accessibilityIdentifier("list.retry")
           }
         }
       }
-      .navigationTitle("List + Detail")
-      .navigationDestination(for: UUID.self) { id in
-        ListDetailPaginationDetailView(parentStore: store, articleID: id)
-      }
+    }
+    .navigationTitle("List + Detail")
+    .navigationDestination(for: UUID.self) { id in
+      ListDetailPaginationDetailView(parentStore: store, articleID: id)
     }
   }
 }
@@ -355,7 +355,9 @@ struct ListDetailPaginationDetailView: View {
 
 #if !INNOFLOW_DISABLE_PREVIEWS
   #Preview("List + Detail") {
-    ListDetailPaginationDemoView()
+    NavigationStack {
+      ListDetailPaginationDemoView()
+    }
   }
 // PreviewsMacros is unavailable in the Swift 6.3 command-line SDK.
 #endif

@@ -132,6 +132,7 @@ struct AuthenticationFlowFeature {
       On(Action.failedCasePath, to: .failed)
     }
     From(.failed) {
+      On(.submitCredentials, to: .submitting)
       On(.retry, targets: [.submitting, .submittingMFA]) { state in
         switch state.lastSubmissionStage {
         case .credentials:
@@ -328,7 +329,7 @@ struct AuthenticationFlowDemoView: View {
               store.send(primaryAction)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(isSubmittingPhase)
+            .disabled(isSubmittingPhase || store.phase == .authenticated)
             .accessibilityIdentifier("auth.submit")
 
             if isSubmittingPhase {
@@ -380,7 +381,7 @@ struct AuthenticationFlowDemoView: View {
             "submitting -> mfaRequired | authenticated | failed",
             "mfaRequired -> submittingMFA",
             "submittingMFA -> authenticated | failed",
-            "failed -> submitting | submittingMFA (retry) | idle (dismiss)",
+            "failed -> submitting (sign in or retry) | submittingMFA (retry) | idle (dismiss)",
           ]
         )
       }

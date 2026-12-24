@@ -147,9 +147,13 @@ final class InnoFlowSampleAppUITests: XCTestCase {
       target: element.exists ? element.frame : .null,
       viewport: requiresFullyVisibleHubRow ? hubContentViewport(in: app) : app.frame
     )
+    // A default swipe carries the hub from one end of its list almost to the
+    // other, where a middle row can be cut off at both ends and never fully
+    // visible. A slow swipe stops in between.
+    let velocity: XCUIGestureVelocity = requiresFullyVisibleHubRow ? .slow : .default
     for swipeUp in [swipeUpFirst, !swipeUpFirst] {
       for _ in 0..<maxSwipes {
-        if swipeUp { app.swipeUp() } else { app.swipeDown() }
+        if swipeUp { app.swipeUp(velocity: velocity) } else { app.swipeDown(velocity: velocity) }
         // XCTest gestures already wait for idle. Do not wrap isHittable in a
         // short XCTWaiter: its timeout can interrupt nested AX requests and
         // turn an ordinary offscreen row into an invalid-activation-point error.
@@ -608,6 +612,60 @@ final class InnoFlowSampleAppUITests: XCTestCase {
         switchMatches(favorite, isOn: true, describedAs: "persisted favorite selection"),
         timeout: UIWait.transition
       )
+    )
+  }
+
+  @MainActor
+  func testDemoHubNavigatesThroughListDetailAndOpensAnotherDemo() throws {
+    // The launch token puts the demo at the root of a stack of its own, so
+    // only a push from the hub shows a demo that breaks the hub's stack: the
+    // demo does not open, and neither does any hub link after it.
+    let app = launchApp { app in
+      exists(
+        app.navigationBars["InnoFlow Samples"],
+        describedAs: "the sample hub navigation bar"
+      )
+    }
+
+    openDemoFromHub(
+      SampleDemo.listDetailPagination.metadata.accessibilityIdentifier,
+      in: app,
+      destinationAnchor: app.buttons["list.load-first-page"]
+    )
+
+    let firstArticle = app.staticTexts["Article #1"].firstMatch
+    tapButton(
+      "list.load-first-page",
+      in: app,
+      until: exists(firstArticle, describedAs: "the first loaded article")
+    )
+    XCTAssertTrue(scrollToHittable(firstArticle, in: app))
+    firstArticle.tap()
+    XCTAssertTrue(
+      waitForCondition(
+        exists(
+          app.switches["list.detail.favorite-toggle"], describedAs: "the detail favorite toggle"),
+        timeout: UIWait.transition
+      ),
+      "Expected the article detail to open on the hub's navigation stack"
+    )
+
+    let backToList = app.navigationBars.buttons["List + Detail"]
+    XCTAssertTrue(scrollToHittable(backToList, in: app))
+    backToList.tap()
+    XCTAssertTrue(
+      waitForCondition(
+        exists(firstArticle, describedAs: "the article after returning from detail"),
+        timeout: UIWait.transition
+      ),
+      "Expected the loaded list after leaving the article detail"
+    )
+    returnToHub(in: app)
+
+    openDemoFromHub(
+      SampleDemo.basics.metadata.accessibilityIdentifier,
+      in: app,
+      destinationAnchor: app.navigationBars["Basics"]
     )
   }
 

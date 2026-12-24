@@ -119,12 +119,13 @@ gate derives the numbers of `swift-6.4-toolchain`, `full-principle`,
 `tsan-focused` and `asan-focused` from the source inventory, and their real
 output is first read in Release Preflight.
 
-`Core Package (Swift 6.2, advisory)` in `swift-6-2.yml` builds the core package
-and its tests, runs the tests and builds the release configuration with the
-minimum compiler, Swift 6.2 (Xcode 26.3 on `macos-15`). It is not in
+`Core and Sample Packages (Swift 6.2, advisory)` in `swift-6-2.yml` builds the
+core package and its tests, runs the tests, builds the release configuration and
+runs the canonical sample package's tests with the minimum compiler, Swift 6.2
+(Xcode 26.3 on `macos-15`). It is not in
 `CI Required`, branch protection or the 28 release checks, so it gates no merge
 or release and a red run has to be read. It runs when a change to a source, a test, the
-manifest, the lock file or the workflow itself is pushed to `main` or to a branch
+manifest, the lock file, the sample app or the workflow itself is pushed to `main` or to a branch
 whose name contains `swift-6.2-`, and by manual dispatch; to check a branch
 before it merges, run
 `gh workflow run swift-6-2.yml --ref <branch>`. It has no `pull_request` trigger,
@@ -138,8 +139,9 @@ the run can merge without its result. To check such an update without that effec
 run the lane on another branch that adds a commit of its own.
 `check-ci-efficiency.rb` holds the triggers and commands. The lane
 covers the macOS host with the locked SwiftSyntax only: no other platform, no
-simulator, and not the sample, `Tools`, benchmark or consumer fixture packages,
-which require Swift 6.3 (`Benchmarks/Comparison`: Swift 6.4).
+simulator, not the sample's Xcode app target or its UI tests, and not the
+`Tools`, benchmark or consumer fixture packages, which require Swift 6.3
+(`Benchmarks/Comparison`: Swift 6.4).
 
 `Release Gate /
 release-evidence` requires `release-coverage` and the five-platform package

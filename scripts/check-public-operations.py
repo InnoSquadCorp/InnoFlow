@@ -196,7 +196,8 @@ def coherence(root):
     low, high = map(int, spans[0])
     require((low, high) == (603, 605), 'manifest must retain reviewed 603.0.0..<605.0.0 range')
     require(low <= int(version.split('.')[0]) < high, 'resolved SwiftSyntax is outside manifest toolchain range')
-    require(manifest.startswith('// swift-tools-version: 6.2\n'), 'minimum Swift 6.2 contract changed')
+    for name, source in [('root', manifest), ('sample', (root / SAMPLE / 'Package.swift').read_text())]:
+        require(source.startswith('// swift-tools-version: 6.2\n'), f'minimum Swift 6.2 contract changed: {name} manifest')
     generator = (root / 'Tools/generate-docc.sh').read_text()
     for key, value in [('DOCC_SWIFT_SYNTAX_VERSION', version), ('DOCC_SWIFT_SYNTAX_REVISION', revision)]:
         require(re.findall(r'^' + key + r'="([^"]+)"$', generator, re.M) == [value], 'DocC generator/lock mismatch: ' + key)

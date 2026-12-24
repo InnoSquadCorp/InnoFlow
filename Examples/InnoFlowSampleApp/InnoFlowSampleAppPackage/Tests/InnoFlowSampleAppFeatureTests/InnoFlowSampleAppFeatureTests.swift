@@ -468,6 +468,44 @@ struct InnoFlowSampleAppFeatureTests {
     await store.finish()
   }
 
+  @Test("Authentication flow accepts corrected credentials after a failure")
+  @MainActor
+  func authenticationFlowSubmitsCorrectedCredentialsAfterFailure() async {
+    let map:
+      PhaseMap<
+        AuthenticationFlowFeature.State, AuthenticationFlowFeature.Action,
+        AuthenticationFlowFeature.State.Phase
+      > = AuthenticationFlowFeature.phaseMap
+    let store = TestStore(
+      reducer: AuthenticationFlowFeature(authService: MockAuthService()),
+      initialState: .init(
+        phase: .failed,
+        username: "user@innosquad.com",
+        password: "wrong",
+        mfaCode: "",
+        challengeID: nil,
+        sessionID: nil,
+        errorMessage: "Invalid credentials"
+      )
+    )
+
+    await store.send(.setPassword("correct")) {
+      $0.password = "correct"
+    }
+
+    await store.send(.submitCredentials, through: map) {
+      $0.phase = .submitting
+      $0.errorMessage = nil
+    }
+
+    await store.receive(._authenticated("session-correct"), through: map) {
+      $0.phase = .authenticated
+      $0.sessionID = "session-correct"
+    }
+
+    await store.finish()
+  }
+
   @Test("Authentication flow MFA retry stays on the MFA path")
   @MainActor
   func authenticationFlowMFAFailureThenRetry() async {

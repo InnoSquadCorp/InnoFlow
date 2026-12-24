@@ -16,16 +16,17 @@ Read these files first:
 
 Those files define the current framework contract.
 
-The core package in the current development checkout requires Swift 6.2 or
-newer; the published 6.0.2 and 6.1.0 releases require Swift 6.3 or newer.
-The sample, `Tools`, benchmark and consumer fixture packages still require
-Swift 6.3. Required CI runs Swift 6.3 and 6.4, so run validation with Swift 6.3
-or newer before committing changes. An advisory lane
-(`.github/workflows/swift-6-2.yml`) builds and tests the core package with Swift
-6.2 after a source change reaches `main`, not on pull requests. When a change
-touches a `#if compiler(>=6.3)` branch or uses a newer language or Swift Testing
-feature, build and test the core package with Swift 6.2 before it merges:
-locally, or with `gh workflow run swift-6-2.yml --ref <branch>`.
+The core package and the canonical sample in the current development checkout
+require Swift 6.2 or newer; the published 6.0.2 and 6.1.0 releases require
+Swift 6.3 or newer. The `Tools`, benchmark and consumer fixture packages still
+require Swift 6.3. Required CI runs Swift 6.3 and 6.4, so run validation with
+Swift 6.3 or newer before committing changes. An advisory lane
+(`.github/workflows/swift-6-2.yml`) builds and tests the core and sample
+packages with Swift 6.2 after a source change reaches `main`, not on pull
+requests. When a change touches a `#if compiler(>=6.3)` branch or uses a newer
+language or Swift Testing feature, build and test the package it changes with
+Swift 6.2 before it merges: locally, or with
+`gh workflow run swift-6-2.yml --ref <branch>`.
 
 ## Non-negotiable rules
 

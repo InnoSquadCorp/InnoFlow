@@ -1,7 +1,7 @@
 name: Swift 6.2 (advisory)
 
-# Swift 6.2 is the package's minimum compiler. This lane is advisory: it is
-# outside ci.yml, CI Required and Release Preflight. It has no pull_request
+# Swift 6.2 is the minimum compiler of the core package and of the canonical
+# sample package. This lane is advisory: it is outside ci.yml, CI Required and Release Preflight. It has no pull_request
 # trigger. The Dependabot merge policy needs every check on a pull request's head
 # to succeed, so that trigger would make the lane required there, and a run holds
 # one of the few shared macOS runners. To check a branch before it merges, run
@@ -18,6 +18,7 @@ on:
       - 'Tests/**'
       - 'Package.swift'
       - 'Package.resolved'
+      - 'Examples/InnoFlowSampleApp/**'
       - '.github/workflows/swift-6-2.yml'
 
 permissions:
@@ -30,7 +31,7 @@ concurrency:
 
 jobs:
   core-package:
-    name: Core Package (Swift 6.2, advisory)
+    name: Core and Sample Packages (Swift 6.2, advisory)
     # macOS 15 is the newest system of the Macs that need Xcode 26.3.
     runs-on: macos-15
     timeout-minutes: 60
@@ -64,3 +65,7 @@ jobs:
 
       - name: Build release configuration
         run: swift build --configuration release --jobs 1 -Xswiftc -warnings-as-errors
+
+      # Last, so that a core failure is reported as one.
+      - name: Run sample package tests
+        run: swift test --package-path Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage --disable-automatic-resolution --jobs 1 --no-parallel -Xswiftc -warnings-as-errors
