@@ -44,8 +44,9 @@ This document defines the minimum release quality bar for InnoFlow.
 
 > Publication boundary: the Release Gate has a `publish_release=false` default
 > and requires an explicit true dispatch to enter the GitHub Release job.
-> The 6.0.2 validation and publication succeeded in run 37826649872. Future
-> releases still require their own exact-SHA evidence and publication approval.
+> The 6.0.2 and 6.1.0 validation and publication succeeded in runs 37826649872
+> and 51273972555. Future releases still require their own exact-SHA evidence
+> and publication approval.
 > A public `6.0.0` Git tag itself exposes the version to SPM consumers and
 > requires authorization separate from evidence review or GitHub Release publication.
 
@@ -183,21 +184,23 @@ tag, run and confirm the following in CI (not a local release matrix):
     See [gate mapping and limits](docs/CI_GATES.md) for the InnoRouter adoption.
 
 `STABLE_VERSION` records the public stable release at the source revision:
-currently `6.0.2`. The ongoing API checker uses that tag across all five public
+currently `6.1.0`. The ongoing API checker uses that tag across all five public
 products and fails if it is missing. An explicit `INNOFLOW_API_BASELINE` override
 is reserved for an intentional major-line comparison; it does not change the
 stable marker. The 5.1.1→6.0 migration consumer and
 [API breakage classification](docs/API_BREAKAGE_6_0.md) retain their historical
 baseline.
 
-The immutable 6.0.2 candidate/tag retains `STABLE_VERSION=5.1.1`. Promoting it
-before the tag existed would have invalidated that frozen snapshot. Publication
-has since completed; development metadata now records 6.0.2. Do not rewrite the
-release tag or interpret its prior-stable marker as the current release state.
+The immutable 6.0.2 candidate/tag retains `STABLE_VERSION=5.1.1`, and the
+immutable 6.1.0 candidate/tag retains `STABLE_VERSION=6.0.2`. Promoting either
+before its tag existed would have invalidated that frozen snapshot. Both
+publications have since completed; development metadata now records 6.1.0. Do
+not rewrite a release tag or interpret its prior-stable marker as the current
+release state.
 
-The following exact commands are the tag gate for the 6.1.0 candidate. For a
+The following exact commands were the tag gate for the 6.1.0 candidate. For a
 later release, substitute its reviewed numeric version; never use them to
-recreate the published 6.0.2 tag.
+recreate the published 6.0.2 or 6.1.0 tags.
 
 After separate authorization to create the exact candidate tag,
 release-tag enforcement must also pass:
