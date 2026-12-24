@@ -22,9 +22,9 @@ a Swift package tag.
   phase enum or `phaseMap` with `#if` cases or rules gets the "cannot validate
   conditional" diagnostic (an error under `strictPhaseTotality: true`), and its
   Swift Testing has no issue severity, so `TestStore` prints the warnings of
-  `.off(showSkippedAssertions: true)` instead of recording them. CI has no Swift
-  6.2 lane yet; the sample, `Tools`, benchmark and consumer fixture packages
-  still require Swift 6.3.
+  `.off(showSkippedAssertions: true)` instead of recording them. An advisory CI
+  lane builds and tests the package with Swift 6.2; the sample, `Tools`,
+  benchmark and consumer fixture packages still require Swift 6.3.
 - **Swift**: `IdentifiedArray.modify(id:_:)` mutates a stored element in place
   and returns the closure's result, or `nil` for a missing id. A write through
   `subscript(id:)` copies the element's arrays and strings on every write.

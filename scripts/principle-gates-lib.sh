@@ -1055,8 +1055,8 @@ run_macro_operations_checks() {
   fi
 
   # This upgrade deliberately admits only the reviewed 603/604 lines.
-  # The package accepts Swift 6.2; CI starts at Swift 6.3 and tests the 603
-  # floor and 604 resolution. Arbitrary widening remains a policy failure.
+  # The package accepts Swift 6.2; required CI starts at Swift 6.3 and tests
+  # the 603 floor and 604 resolution. Arbitrary widening remains a policy failure.
   syntax_range="$(
     sed -nE 's/.*swift-syntax\.git", "([0-9]+)\.0\.0"\.\.<"([0-9]+)\.0\.0".*/\1:\2/p' Package.swift
   )"

@@ -196,6 +196,32 @@ asan_trigger = asan["on"] || asan[true]
 check(asan_trigger.keys == ["workflow_dispatch"],
   "standalone ASan is manual-only; planned CI owns source, bot and run-asan label checks")
 
+# Swift 6.2, the minimum compiler, has an advisory lane. A pull_request trigger
+# would make it required for Dependabot, whose merge policy needs every check on
+# the head to succeed. Advisory is not ignored: a failing lane must show as red.
+minimum = load_yaml.call(File.join(workflow_dir, "swift-6-2.yml"))
+minimum_trigger = minimum["on"] || minimum[true]
+check(minimum_trigger.keys.sort == %w[push workflow_dispatch] &&
+  minimum_trigger.dig("push", "branches") == ["main", "**swift-6.2-**"] &&
+  (%w[Sources/** Tests/** Package.swift Package.resolved] - Array(minimum_trigger.dig("push", "paths"))).empty?,
+  "Swift 6.2 lane must follow source changes on main and stay off pull requests")
+minimum_job = minimum.fetch("jobs").fetch("core-package")
+minimum_steps = minimum_job.fetch("steps")
+check(minimum.fetch("jobs").length == 1 && minimum["permissions"] == {"contents" => "read"} &&
+  !minimum_job.key?("if") && !minimum_job.key?("continue-on-error") &&
+  minimum_steps.none? { |step| step.key?("if") || step.key?("continue-on-error") },
+  "Swift 6.2 lane must report every failure")
+check(minimum_job["runs-on"] == "macos-15" &&
+  minimum_job["env"] == {"DEVELOPER_DIR" => "/Applications/Xcode_26.3.app/Contents/Developer"} &&
+  minimum_steps.any? { |step| step["name"] == "Verify pinned minimum toolchain" &&
+    step["run"].include?('$2 == "26.3"') && step["run"].include?('== "6.2"') },
+  "Swift 6.2 lane must verify its exact toolchain")
+check(minimum_steps.last(3).map { |step| step["run"] } == [
+  "swift build --build-tests --jobs 1 -Xswiftc -warnings-as-errors",
+  "swift test --skip-build --no-parallel -Xswiftc -warnings-as-errors",
+  "swift build --configuration release --jobs 1 -Xswiftc -warnings-as-errors",
+], "Swift 6.2 lane must build and run the complete package tests and build Release")
+
 # Both existing protected contexts run for validation events. A skipped selected job
 # is an error, never a successful no-op, including reused workflow/matrix jobs.
 {
