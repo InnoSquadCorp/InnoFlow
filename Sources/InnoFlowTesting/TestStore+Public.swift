@@ -632,6 +632,9 @@ extension TestStore {
       actionEmbedder: { childAction in
         embedAction(id, childAction)
       },
+      valuePresence: { rootState in
+        rootState[keyPath: collection].contains { $0.id == id }
+      },
       stableID: AnyHashable(id)
     )
   }
@@ -669,12 +672,25 @@ extension TestStore {
   /// non-exhaustive `receive` skips — makes that call fail with a recorded
   /// issue instead: its state assertion fails, and a `send` whose row a
   /// buffered action removed does not send its action, as a removed row's
-  /// `ScopedStore` drops it. A call applies only to the row it began with.
-  /// Rows are identified by `id` after each reduction, as a collection scope
-  /// of a `Store` identifies them: once a reduction leaves no row with that
-  /// `id`, a row that a later action puts back with it is a different row,
-  /// and the removal is still reported, while a reduction that replaces the
-  /// row with another of the same `id` updates the row.
+  /// `ScopedStore` drops it. A non-exhaustive call without a state assertion
+  /// asserts nothing about the row, so only that `send` reports.
+  ///
+  /// A call looks for the row where it needs it: a `receive` when it begins,
+  /// and both calls on the state right before the action they send or
+  /// receive is reduced. The row is the element with `id` on that state. A
+  /// `send` therefore applies to a row that a buffered action added before
+  /// it, a row that buffered or skipped actions removed and put back with
+  /// the same `id` is the row the call applies to, and a reduction that
+  /// replaces the row with another of the same `id` updates the row. A
+  /// `send` that finds no row there reads the state it began with, to tell a
+  /// row a buffered action removed from a stale handle.
+  ///
+  /// Before the call's own action is reduced, `collection` is read on those
+  /// states only, as in 6.1.0. A key path through a force unwrap or a
+  /// positional subscript, such as `\.child!.rows`, therefore need not be
+  /// readable in between: buffered actions may close and reopen `child`
+  /// before the call's own action. A state assertion reads it again on the
+  /// state that action leaves.
   public func scope<CollectionState, ChildAction>(
     collection: WritableKeyPath<R.State, CollectionState>,
     id: CollectionState.Element.ID,
