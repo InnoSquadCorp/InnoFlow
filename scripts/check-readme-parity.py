@@ -84,7 +84,7 @@ def verify(root):
         for identifier in CRITICAL:
             if identifier not in source:
                 raise ValueError(file + ': missing contract identifier ' + identifier)
-        for value in ('2026-10-08', '1176de1e4783b638c03a9334f43cc49378957148'):
+        for value in ('2026-12-24', 'f887c27768d44be0adb2512899730dd74cf00a59'):
             if value not in source:
                 raise ValueError(file + ': published baseline provenance drift')
     for old, new in [('kr', 'ko'), ('jp', 'ja'), ('cn', 'zh-Hans')]:

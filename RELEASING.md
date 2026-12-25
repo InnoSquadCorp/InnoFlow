@@ -44,46 +44,47 @@ This document defines the minimum release quality bar for InnoFlow.
 
 > Publication boundary: the Release Gate has a `publish_release=false` default
 > and requires an explicit true dispatch to enter the GitHub Release job.
-> The 6.0.2 validation and publication succeeded in run 37826649872. Future
-> releases still require their own exact-SHA evidence and publication approval.
+> The 6.0.2 and 6.1.0 validation and publication succeeded in runs 37826649872
+> and 51273972555. Future releases still require their own exact-SHA evidence
+> and publication approval.
 > A public `6.0.0` Git tag itself exposes the version to SPM consumers and
 > requires authorization separate from evidence review or GitHub Release publication.
 
-Current stable public release: `6.0.2` (published on GitHub Releases, 2026-10-08)
+Current stable public release: `6.1.0` (published on GitHub Releases, 2026-12-24)
 
-Release target: `6.1.0` (candidate prepared 2026-12-16; tagged 2026-12-17 at `f887c27768d44be0adb2512899730dd74cf00a59`; not published)
+Release target: `6.1.0` (published; tag commit `f887c27768d44be0adb2512899730dd74cf00a59`)
 
-6.0.2's [Release Gate run 37826649872](https://github.com/InnoSquadCorp/InnoFlow/actions/runs/37826649872)
-completed the exact-SHA validation, evidence and publication gates at tag commit
-`1176de1e4783b638c03a9334f43cc49378957148`. The post-publication development
-branch promotes the stable API baseline to 6.0.2. The historical candidate
-procedure below does not alter the immutable release tag. For 6.1.0, steps 19
-and 20 below are done at tag commit `f887c27768d44be0adb2512899730dd74cf00a59`:
-[Release Preflight run 49736358034](https://github.com/InnoSquadCorp/InnoFlow/actions/runs/49736358034)
-and [Release Evidence Producer run 50054239424](https://github.com/InnoSquadCorp/InnoFlow/actions/runs/50054239424)
-succeeded. Its verify-only Release Gate (step 21, with that producer run ID),
-its publication and the `STABLE_VERSION` promotion remain, each with its own
-authorization.
+For 6.1.0, [Release Preflight run 49736358034](https://github.com/InnoSquadCorp/InnoFlow/actions/runs/49736358034)
+(step 19), [Release Evidence Producer run 50054239424](https://github.com/InnoSquadCorp/InnoFlow/actions/runs/50054239424)
+(step 20), the verify-only [Release Gate run 51073015139](https://github.com/InnoSquadCorp/InnoFlow/actions/runs/51073015139)
+and the publication [Release Gate run 51273972555](https://github.com/InnoSquadCorp/InnoFlow/actions/runs/51273972555)
+(step 21) completed the exact-SHA validation, evidence and publication gates at
+tag commit `f887c27768d44be0adb2512899730dd74cf00a59`. The post-publication
+development branch promotes the stable API baseline to 6.1.0. The historical
+candidate procedure below does not alter the immutable release tag. 6.0.2's
+[Release Gate run 37826649872](https://github.com/InnoSquadCorp/InnoFlow/actions/runs/37826649872)
+completed the same gates at tag commit `1176de1e4783b638c03a9334f43cc49378957148`.
 
 ## Current and historical release state
 
-6.0.2 is published. Do not create its tag again or rerun publication as routine
-maintenance. For the next release, record a new target version, candidate branch
-and immutable SHA, then align installation snippets and release metadata with
-that target. Retain the currently published stable marker until publication.
-Tag creation and GitHub Release publication remain separate gates.
+6.1.0 is published, as is 6.0.2. Do not create their tags again or rerun
+publication as routine maintenance. For the next release, record a new target
+version, candidate branch and immutable SHA, then align installation snippets
+and release metadata with that target. Retain the currently published stable
+marker until publication. Tag creation and GitHub Release publication remain
+separate gates.
 
-The next target is 6.1.0. Its changelog section, migration section, release
-notes, the seven README installation snippets, the user guide and this file
-name 6.1.0, while `STABLE_VERSION` stays 6.0.2. `scripts/check-readme-parity.py`
-takes the target from the newest `RELEASE_NOTES.md` section, as
-`scripts/check-release-sync.sh` does, requires every `from:` and `exact:` pin
-in the seven READMEs to name that target, and still requires every README to
-link the published stable source and name its publication date and tag commit.
-After publication, promote `STABLE_VERSION`, that README provenance (also
-pinned in `scripts/check-readme-parity.py`) and the published wording together
-in one development commit, and empty `docs/contracts/api-breakage-allowlist.json`
-for the new baseline.
+No next target is recorded yet. A prepared target's changelog section,
+migration section, release notes, the seven README installation snippets, the
+user guide and this file name it, while `STABLE_VERSION` stays 6.1.0.
+`scripts/check-readme-parity.py` takes the target from the newest
+`RELEASE_NOTES.md` section, as `scripts/check-release-sync.sh` does, requires
+every `from:` and `exact:` pin in the seven READMEs to name that target, and
+still requires every README to link the published stable source and name its
+publication date and tag commit. After publication, promote `STABLE_VERSION`,
+that README provenance (also pinned in `scripts/check-readme-parity.py`) and
+the published wording together in one development commit, and rebind
+`docs/contracts/api-breakage-allowlist.json` to the new baseline.
 
 The next two paragraphs record the earlier 6.0 release attempts. Their dates,
 SHAs and failures are historical evidence, not pending instructions.
@@ -154,7 +155,8 @@ tag, run and confirm the following in CI (not a local release matrix):
    declaration the message names (same kind, enclosing types and argument
    labels) or a type on its path, so neither a `public` declaration nor an
    unrelated `package` one can be listed. The list is bound to one baseline:
-   empty it when `STABLE_VERSION` moves.
+   when `STABLE_VERSION` moves, rebind it to the new release and keep only the
+   diagnostics of package-access changes merged after that release's tag.
    The 6.0.0 classification is recorded in
    [docs/API_BREAKAGE_6_0.md](docs/API_BREAKAGE_6_0.md).
 8. Thread and address sanitizer package tests, each with `--jobs 1 --no-parallel`.
@@ -182,21 +184,23 @@ tag, run and confirm the following in CI (not a local release matrix):
     See [gate mapping and limits](docs/CI_GATES.md) for the InnoRouter adoption.
 
 `STABLE_VERSION` records the public stable release at the source revision:
-currently `6.0.2`. The ongoing API checker uses that tag across all five public
+currently `6.1.0`. The ongoing API checker uses that tag across all five public
 products and fails if it is missing. An explicit `INNOFLOW_API_BASELINE` override
 is reserved for an intentional major-line comparison; it does not change the
 stable marker. The 5.1.1→6.0 migration consumer and
 [API breakage classification](docs/API_BREAKAGE_6_0.md) retain their historical
 baseline.
 
-The immutable 6.0.2 candidate/tag retains `STABLE_VERSION=5.1.1`. Promoting it
-before the tag existed would have invalidated that frozen snapshot. Publication
-has since completed; development metadata now records 6.0.2. Do not rewrite the
-release tag or interpret its prior-stable marker as the current release state.
+The immutable 6.0.2 candidate/tag retains `STABLE_VERSION=5.1.1`, and the
+immutable 6.1.0 candidate/tag retains `STABLE_VERSION=6.0.2`. Promoting either
+before its tag existed would have invalidated that frozen snapshot. Both
+publications have since completed; development metadata now records 6.1.0. Do
+not rewrite a release tag or interpret its prior-stable marker as the current
+release state.
 
-The following exact commands are the tag gate for the 6.1.0 candidate. For a
+The following exact commands were the tag gate for the 6.1.0 candidate. For a
 later release, substitute its reviewed numeric version; never use them to
-recreate the published 6.0.2 tag.
+recreate the published 6.0.2 or 6.1.0 tags.
 
 After separate authorization to create the exact candidate tag,
 release-tag enforcement must also pass:

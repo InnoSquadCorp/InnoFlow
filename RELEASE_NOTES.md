@@ -2,16 +2,17 @@
 
 ## 6.1.0 Release
 
-Release candidate prepared on **2026-12-16** and tagged on **2026-12-17** at
-`f887c27768d44be0adb2512899730dd74cf00a59`; its 28-check Release Preflight and
-evidence producer succeeded. It is not published: 6.0.2 remains the published
-stable release until the verify-only Release Gate for this tag succeeds and
-its publication is separately approved. Changes merged after the tag are
-listed under Unreleased in the [changelog](CHANGELOG.md).
+Published on **2026-12-24** from tag commit
+`f887c27768d44be0adb2512899730dd74cf00a59` (candidate prepared 2026-12-16,
+tagged 2026-12-17). The exact-SHA validation, evidence and publication
+succeeded in [Release Gate run 51273972555](https://github.com/InnoSquadCorp/InnoFlow/actions/runs/51273972555).
+The development branch now records `STABLE_VERSION=6.1.0`; the immutable
+release tag keeps its 6.0.2 candidate-freeze marker. Changes merged after the
+tag are listed under Unreleased in the [changelog](CHANGELOG.md).
 
 This minor release adds public testing API and changes documented runtime
 behavior. Against 6.0.2 the API digester reports no public breakage; its
-package-access diagnostics are listed one by one in
+package-access diagnostics are listed one by one in the tag's
 `docs/contracts/api-breakage-allowlist.json`.
 
 - Cancellation a reducer returns (`.cancel`, `cancelInFlight: true`, a newer

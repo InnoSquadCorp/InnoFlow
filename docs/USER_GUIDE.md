@@ -1,8 +1,7 @@
 # InnoFlow user guide
 
-> Current API guide for the main branch. 6.1.0 is tagged but not published
-> yet; 6.0.2 remains the published stable release until 6.1.0 publication is
-> verified. Behavior merged after the 6.1.0 tag is unreleased and marked
+> Current API guide for the main branch. 6.1.0 is the published stable
+> release. Behavior merged after the 6.1.0 tag is unreleased and marked
 > *After 6.1.0*, together with what 6.1.0 does instead. Start with the
 > [README](../README.md) or [documentation index](DOCUMENTATION.md).
 > Code fences are either complete declarations, context-dependent excerpts,
@@ -19,10 +18,9 @@ Keep state and actions explicit; a simple `@InnoFlow` body declares
 policies for a counter, form, or ordinary request.
 
 Follow the counter and deterministic test below, then add concepts only when
-that feature needs them. This documentation describes 6.1.0, which is tagged
-but not published, and the unreleased changes marked *After 6.1.0*; the
-published stable release is still
-[6.0.2](https://github.com/InnoSquadCorp/InnoFlow/releases/tag/6.0.2).
+that feature needs them. This documentation describes the published stable
+release [6.1.0](https://github.com/InnoSquadCorp/InnoFlow/releases/tag/6.1.0)
+and the unreleased changes marked *After 6.1.0*.
 
 ## Installation
 
@@ -1296,11 +1294,13 @@ canonical sample.
 
 Phase totality treats optional backticks as the same logical identifier. Action and Output case paths preserve spaces, punctuation, and Unicode; use Swift backticks when referencing a generated raw-name member. Ordinary names and the removal of exactly one leading underscore are unchanged. Real missing cases and member collisions still diagnose, except that an `Action` path 6.0.x did not synthesize (a case inside `#if` or written `(_ name: Payload)`) is left out where it would collide, and an `Action` path 6.0.x synthesized ignores members declared inside `#if`, as 6.0.x did.
 
-## InnoFlow 6.0.2
+## InnoFlow 6.1.0
 
-InnoFlow 6.0.2 was published on 2026-10-08 at tag commit
-`1176de1e4783b638c03a9334f43cc49378957148`. This development branch records
-6.0.2 as the stable API baseline; the immutable tag retains its candidate-freeze metadata.
+InnoFlow 6.1.0 was published on 2026-12-24 at tag commit
+`f887c27768d44be0adb2512899730dd74cf00a59`. This development branch records
+6.1.0 as the stable API baseline; the immutable tag retains its candidate-freeze
+metadata. InnoFlow 6.0.2 was published on 2026-10-08 at tag commit
+`1176de1e4783b638c03a9334f43cc49378957148`.
 
 The framework now treats the following as source-of-truth principles:
 

@@ -59,5 +59,5 @@ calls. Negative controls reject removed draft names/labels and draft-only legacy
 location forms for the intended diagnostic. Source-derived API/test inventories,
 documentation examples and migration checks are updated in the same branch.
 The ongoing API digester is now strict against the published stable tag read
-from `STABLE_VERSION` (currently 6.0.2), across all five public products. A missing
+from `STABLE_VERSION` (currently 6.1.0), across all five public products. A missing
 baseline tag is a failure, not a compatibility PASS.

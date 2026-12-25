@@ -14,9 +14,9 @@ SwiftUI-first unidirectional state management for business and domain transition
 
 ## InnoFlow 6.1.0
 
-This README describes **6.1.0**, tagged on **2026-12-17** at `f887c27768d44be0adb2512899730dd74cf00a59` but not published yet. Changes merged after that tag are unreleased: `CHANGELOG.md` lists them under Unreleased, and the guides mark where they differ from 6.1.0. **6.0.2** remains the published stable release, released on **2026-10-08** at `1176de1e4783b638c03a9334f43cc49378957148`. [6.0.2 source](https://github.com/InnoSquadCorp/InnoFlow/tree/6.0.2) · [Release notes](RELEASE_NOTES.md) · [Migration](MIGRATION.md).
+This README describes **6.1.0**, the published stable release, released on **2026-12-24** from tag commit `f887c27768d44be0adb2512899730dd74cf00a59`. Changes merged after that tag are unreleased: `CHANGELOG.md` lists them under Unreleased, and the guides mark where they differ from 6.1.0. [6.1.0 source](https://github.com/InnoSquadCorp/InnoFlow/tree/6.1.0) · [Release notes](RELEASE_NOTES.md) · [Migration](MIGRATION.md).
 
-6.1.0 bounds `ManualTestClock` waits and changes when reducer-returned cancellation takes effect, how long key-path selections live, which throttle request fires and which case paths `@InnoFlow` synthesizes; read the migration notes before upgrading. `STABLE_VERSION` stays 6.0.2 until publication is verified. Hosted DocC follows its deployment revision; use tagged source for installed-version accuracy. All seven READMEs cover the same entry-level guidance; detailed guides are in English.
+6.1.0 bounds `ManualTestClock` waits and changes when reducer-returned cancellation takes effect, how long key-path selections live, which throttle request fires and which case paths `@InnoFlow` synthesizes; read the migration notes before upgrading. `STABLE_VERSION` is 6.1.0 on development, while the immutable tag retains its earlier candidate metadata. Hosted DocC follows its deployment revision; use tagged source for installed-version accuracy. All seven READMEs cover the same entry-level guidance; detailed guides are in English.
 
 ## Installation
 

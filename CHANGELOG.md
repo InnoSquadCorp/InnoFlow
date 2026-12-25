@@ -404,6 +404,13 @@ a Swift package tag.
   diff and failure channel, and signpost privacy. The migration notes move the
   selection notifications out of the 6.1.0 section into a new Unreleased
   section with the other changes that can need test or source updates.
+- **Swift** (docs): 6.1.0 was published on 2026-12-24, so `STABLE_VERSION`,
+  the README provenance and the release, migration, user and contributor
+  documents name it as the published stable release, replacing the
+  tagged-but-not-published wording above. The API compatibility gate compares
+  with 6.1.0: `docs/contracts/api-breakage-allowlist.json` lists the six
+  package-access diagnostics of changes merged after the tag instead of those
+  against 6.0.2.
 - Every wall-clock deadline that a package test states as a failure backstop
   now follows `INNOFLOW_TEST_WAIT_SCALE`. 46 deadlines bypassed it, among them
   the one-second `receive` in `RuntimeConsistencyTests` that failed the
@@ -1045,6 +1052,16 @@ a Swift package tag.
   `optionalChild` never do; `outputWithoutSubscribers` also counts
   capture-only and cancellation-suppressed outputs; and `.off` `finish()`
   skips unreceived outputs without failing.
+
+### Release status
+
+Published on 2026-12-24 from tag commit
+`f887c27768d44be0adb2512899730dd74cf00a59` (candidate prepared 2026-12-16,
+tagged 2026-12-17). The exact-SHA validation, evidence and publication
+succeeded in
+[Release Gate run 51273972555](https://github.com/InnoSquadCorp/InnoFlow/actions/runs/51273972555).
+The development branch records `STABLE_VERSION=6.1.0`; the immutable 6.1.0
+tag retains its 6.0.2 candidate-freeze marker.
 
 ## [6.0.2] - 2026-10-07
 

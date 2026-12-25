@@ -2,19 +2,17 @@
 
 ## Version and publication boundaries
 
-The current published release is [6.0.2](https://github.com/InnoSquadCorp/InnoFlow/releases/tag/6.0.2),
-published 2026-10-08 from `1176de1e4783b638c03a9334f43cc49378957148`.
-At the 2026-10-10 PR #63 refresh, production files under `Sources/` are identical
-to that tag. Later development commits change CI, test partitioning, tooling,
-skill validation and documentation; they are not another published release.
-`STABLE_VERSION` records 6.0.2 in development. Its prior-stable value in the
+The current published release is [6.1.0](https://github.com/InnoSquadCorp/InnoFlow/releases/tag/6.1.0),
+published 2026-12-24 from `f887c27768d44be0adb2512899730dd74cf00a59`.
+`[6.1.0]` in the [changelog](../CHANGELOG.md) lists its changes and the
+[migration notes](../MIGRATION.md) describe the upgrade from
+[6.0.2](https://github.com/InnoSquadCorp/InnoFlow/releases/tag/6.0.2), published
+2026-10-08 from `1176de1e4783b638c03a9334f43cc49378957148`.
+`STABLE_VERSION` records 6.1.0 in development. Its prior-stable value in the
 immutable tag is candidate provenance, not today's release state.
-Development after that refresh also changes production sources. Those changes
-form 6.1.0, which is tagged but not published:
-`[6.1.0]` in the [changelog](../CHANGELOG.md) lists them and the
-[migration notes](../MIGRATION.md) describe the upgrade. Changes merged after
-the 6.1.0 tag are unreleased: the changelog and the migration notes list them
-under Unreleased, and the guides mark them *After 6.1.0*. The
+Changes merged after the 6.1.0 tag are unreleased: the changelog and the
+migration notes list them under Unreleased, and the guides mark them
+*After 6.1.0*. The
 [public surface cleanup design](PUBLIC_SURFACE_CLEANUP_DESIGN.md) records the
 breaking changes that are proposed but not implemented.
 

@@ -1,228 +1,42 @@
 {
   "schema": 1,
-  "baseline": "6.0.2",
+  "baseline": "6.1.0",
   "entries": [
     {
-      "message": "API breakage: func EffectDriver.runConcurrently(_:context:awaited:recurse:) has parameter 2 type change from Swift.Bool to (InnoFlowCore.ReducerEffect<Self.Action, Self.Output>, InnoFlowCore.EffectExecutionContext?, Swift.Bool) async -> Swift.Void",
+      "message": "API breakage: func ThrottleWindowCompletion.didFire(_:walkedBy:owner:) has return type change from () to Swift.Bool",
       "source": "Sources/InnoFlowCore/EffectDriver.swift",
-      "declaration": "package protocol EffectDriver<Action, Output>: AnyObject",
-      "reason": "The `awaited:` parameter of the package driver protocol was always `false` and was removed."
+      "declaration": "package final class ThrottleWindowCompletion: Sendable",
+      "reason": "A throttle window records whether an interpreter frame awaits each request it holds, so an ID cancellation that removes an awaited request releases that frame at once."
     },
     {
-      "message": "API breakage: func EffectDriver.runSequentially(_:context:awaited:recurse:) has parameter 2 type change from Swift.Bool to (InnoFlowCore.ReducerEffect<Self.Action, Self.Output>, InnoFlowCore.EffectExecutionContext?, Swift.Bool) async -> Swift.Void",
+      "message": "API breakage: func ThrottleWindowCompletion.hold(_:for:) has been renamed to func hold(_:for:awaited:)",
       "source": "Sources/InnoFlowCore/EffectDriver.swift",
-      "declaration": "package protocol EffectDriver<Action, Output>: AnyObject",
-      "reason": "The `awaited:` parameter of the package driver protocol was always `false` and was removed."
+      "declaration": "package final class ThrottleWindowCompletion: Sendable",
+      "reason": "A throttle window records whether an interpreter frame awaits each request it holds, so an ID cancellation that removes an awaited request releases that frame at once."
     },
     {
-      "message": "API breakage: class EffectRuntime has removed conformance to Actor",
-      "source": "Sources/InnoFlowCore/EffectRuntime.swift",
-      "declaration": "package actor EffectRuntime<Action: Sendable>",
-      "reason": "The run-task bookkeeping moved from a package actor onto the MainActor so reducer-returned cancellation is accepted and released without suspending."
+      "message": "API breakage: func ThrottleStateMap.holdWindow(for:request:) has been renamed to func holdWindow(for:request:awaited:)",
+      "source": "Sources/InnoFlowCore/EffectDriver.swift",
+      "declaration": "package final class ThrottleStateMap<Action: Sendable, Output: Sendable>",
+      "reason": "A throttle window records whether an interpreter frame awaits each request it holds, so an ID cancellation that removes an awaited request releases that frame at once."
     },
     {
-      "message": "API breakage: func EffectRuntime.registerAndStart(token:id:sequence:context:task:gate:) has parameter 5 type change from InnoFlowCore.RunStartGate to InnoFlowCore.EffectRunLiveness",
-      "source": "Sources/InnoFlowCore/EffectRuntime.swift",
-      "declaration": "package actor EffectRuntime<Action: Sendable>",
-      "reason": "The run-task bookkeeping moved from a package actor onto the MainActor so reducer-returned cancellation is accepted and released without suspending."
+      "message": "API breakage: func ReductionTurnCancellationAcceptor.acceptSynchronousCancellations(in:context:) has return type change from () to Swift.Bool",
+      "source": "Sources/InnoFlowCore/ReductionTurnCancellation.swift",
+      "declaration": "package protocol ReductionTurnCancellationAcceptor: AnyObject",
+      "reason": "The acceptance pass walks a tree nested too deeply to recurse through with an explicit stack (`traversal:`, default `.automatic`) and returns whether the interpreter completes the tree without asynchronous work."
     },
     {
-      "message": "API breakage: func EffectRuntime.registerAndStart(token:ids:sequence:context:task:gate:) has parameter 5 type change from InnoFlowCore.RunStartGate to InnoFlowCore.EffectRunLiveness",
-      "source": "Sources/InnoFlowCore/EffectRuntime.swift",
-      "declaration": "package actor EffectRuntime<Action: Sendable>",
-      "reason": "The run-task bookkeeping moved from a package actor onto the MainActor so reducer-returned cancellation is accepted and released without suspending."
+      "message": "API breakage: func ReductionTurnCancellationAcceptor.acceptSynchronousCancellations(in:context:) has been renamed to func acceptSynchronousCancellations(in:context:traversal:)",
+      "source": "Sources/InnoFlowCore/ReductionTurnCancellation.swift",
+      "declaration": "package protocol ReductionTurnCancellationAcceptor: AnyObject",
+      "reason": "The acceptance pass walks a tree nested too deeply to recurse through with an explicit stack (`traversal:`, default `.automatic`) and returns whether the interpreter completes the tree without asynchronous work."
     },
     {
-      "message": "API breakage: enumelement ProjectionObserverRegistration.collectionElement has been added as a new enum case",
+      "message": "API breakage: constructor ProjectionCollectionRegistration.init(collection:elementID:change:prepareStructuralRefresh:) has been removed",
       "source": "Sources/InnoFlowCore/ProjectionObserverRegistry.swift",
-      "declaration": "package enum ProjectionObserverRegistration<Snapshot>",
-      "reason": "New case of a package enum: collection rows register by element identity."
-    },
-    {
-      "message": "API breakage: func Store.runConcurrently(_:context:awaited:recurse:) has parameter 2 type change from Swift.Bool to (InnoFlowCore.ReducerEffect<R.Action, R.Output>, InnoFlowCore.EffectExecutionContext?, Swift.Bool) async -> Swift.Void",
-      "source": "Sources/InnoFlowCore/Store+EffectDriver.swift",
-      "declaration": "package func runConcurrently(",
-      "reason": "Package witness of the driver requirement whose `awaited:` parameter was removed."
-    },
-    {
-      "message": "API breakage: func Store.runSequentially(_:context:awaited:recurse:) has parameter 2 type change from Swift.Bool to (InnoFlowCore.ReducerEffect<R.Action, R.Output>, InnoFlowCore.EffectExecutionContext?, Swift.Bool) async -> Swift.Void",
-      "source": "Sources/InnoFlowCore/Store+EffectDriver.swift",
-      "declaration": "package func runSequentially(",
-      "reason": "Package witness of the driver requirement whose `awaited:` parameter was removed."
-    },
-    {
-      "message": "API breakage: func EffectDriver.runConcurrently(_:context:awaited:recurse:) has been renamed to func runConcurrently(_:context:recurse:)",
-      "source": "Sources/InnoFlowCore/EffectDriver.swift",
-      "declaration": "package protocol EffectDriver<Action, Output>: AnyObject",
-      "reason": "The `awaited:` parameter of the package driver protocol was always `false` and was removed."
-    },
-    {
-      "message": "API breakage: func EffectDriver.runSequentially(_:context:awaited:recurse:) has been renamed to func runSequentially(_:context:recurse:)",
-      "source": "Sources/InnoFlowCore/EffectDriver.swift",
-      "declaration": "package protocol EffectDriver<Action, Output>: AnyObject",
-      "reason": "The `awaited:` parameter of the package driver protocol was always `false` and was removed."
-    },
-    {
-      "message": "API breakage: func EffectRuntime.registerAndStart(token:id:sequence:context:task:gate:) has been renamed to func register(token:id:sequence:context:task:liveness:)",
-      "source": "Sources/InnoFlowCore/EffectRuntime.swift",
-      "declaration": "package actor EffectRuntime<Action: Sendable>",
-      "reason": "The run-task bookkeeping moved from a package actor onto the MainActor so reducer-returned cancellation is accepted and released without suspending."
-    },
-    {
-      "message": "API breakage: func EffectRuntime.registerAndStart(token:ids:sequence:context:task:gate:) has been renamed to func register(token:ids:sequence:context:task:liveness:)",
-      "source": "Sources/InnoFlowCore/EffectRuntime.swift",
-      "declaration": "package actor EffectRuntime<Action: Sendable>",
-      "reason": "The run-task bookkeeping moved from a package actor onto the MainActor so reducer-returned cancellation is accepted and released without suspending."
-    },
-    {
-      "message": "API breakage: func EffectRuntime.cancelInFlight(id:upTo:) has been removed",
-      "source": "Sources/InnoFlowCore/EffectRuntime.swift",
-      "declaration": "package actor EffectRuntime<Action: Sendable>",
-      "reason": "The run-task bookkeeping moved from a package actor onto the MainActor so reducer-returned cancellation is accepted and released without suspending."
-    },
-    {
-      "message": "API breakage: func EffectRuntime.canStartOperation(token:id:sequence:) has been removed",
-      "source": "Sources/InnoFlowCore/EffectRuntime.swift",
-      "declaration": "package actor EffectRuntime<Action: Sendable>",
-      "reason": "The run-task bookkeeping moved from a package actor onto the MainActor so reducer-returned cancellation is accepted and released without suspending."
-    },
-    {
-      "message": "API breakage: func EffectRuntime.canStartOperation(token:ids:sequence:) has been removed",
-      "source": "Sources/InnoFlowCore/EffectRuntime.swift",
-      "declaration": "package actor EffectRuntime<Action: Sendable>",
-      "reason": "The run-task bookkeeping moved from a package actor onto the MainActor so reducer-returned cancellation is accepted and released without suspending."
-    },
-    {
-      "message": "API breakage: func EffectRuntime.checkCancellation(token:id:sequence:) has been removed",
-      "source": "Sources/InnoFlowCore/EffectRuntime.swift",
-      "declaration": "package actor EffectRuntime<Action: Sendable>",
-      "reason": "The run-task bookkeeping moved from a package actor onto the MainActor so reducer-returned cancellation is accepted and released without suspending."
-    },
-    {
-      "message": "API breakage: func EffectRuntime.checkCancellation(token:ids:sequence:) has been removed",
-      "source": "Sources/InnoFlowCore/EffectRuntime.swift",
-      "declaration": "package actor EffectRuntime<Action: Sendable>",
-      "reason": "The run-task bookkeeping moved from a package actor onto the MainActor so reducer-returned cancellation is accepted and released without suspending."
-    },
-    {
-      "message": "API breakage: var EffectRuntime.unownedExecutor has been removed",
-      "source": "Sources/InnoFlowCore/EffectRuntime.swift",
-      "declaration": "package actor EffectRuntime<Action: Sendable>",
-      "reason": "The run-task bookkeeping moved from a package actor onto the MainActor so reducer-returned cancellation is accepted and released without suspending."
-    },
-    {
-      "message": "API breakage: struct ReducerEffect.LazyMappedEffect has been removed",
-      "source": "Sources/InnoFlowCore/EffectTask.swift",
-      "declaration": "package struct LazyMappedEffect: Sendable",
-      "reason": "Unused package effect representation removed; `map` builds the mapped tree directly."
-    },
-    {
-      "message": "API breakage: enumelement ReducerEffect.Operation.lazyMap has been removed",
-      "source": "Sources/InnoFlowCore/EffectTask.swift",
-      "declaration": "package indirect enum Operation: Sendable",
-      "reason": "Unused case of the package effect operation enum removed."
-    },
-    {
-      "message": "API breakage: func Store.runConcurrently(_:context:awaited:recurse:) has been renamed to func runConcurrently(_:context:recurse:)",
-      "source": "Sources/InnoFlowCore/Store+EffectDriver.swift",
-      "declaration": "package func runConcurrently(",
-      "reason": "Package witness of the driver requirement whose `awaited:` parameter was removed."
-    },
-    {
-      "message": "API breakage: func Store.runSequentially(_:context:awaited:recurse:) has been renamed to func runSequentially(_:context:recurse:)",
-      "source": "Sources/InnoFlowCore/Store+EffectDriver.swift",
-      "declaration": "package func runSequentially(",
-      "reason": "Package witness of the driver requirement whose `awaited:` parameter was removed."
-    },
-    {
-      "message": "API breakage: constructor SelectionCacheEntry.init(key:valueType:selection:retainStrongly:) has been removed",
-      "source": "Sources/InnoFlowCore/StoreCaches.swift",
-      "declaration": "package final class SelectionCacheEntry",
-      "reason": "Package cache entry: key-path selections are retained by observation, not at creation."
-    },
-    {
-      "message": "API breakage: func StoreEffectBridge.cancelInFlightEffects(id:upTo:) has been removed",
-      "source": "Sources/InnoFlowCore/StoreEffectBridge.swift",
-      "declaration": "package final class StoreEffectBridge<Action: Sendable, Output: Sendable>",
-      "reason": "The package bridge releases cancelled work through one synchronous entry point."
-    },
-    {
-      "message": "API breakage: func TestStore.runConcurrently(_:context:awaited:recurse:) has parameter 2 type change from Swift.Bool to (InnoFlowCore.ReducerEffect<R.Action, R.Output>, InnoFlowCore.EffectExecutionContext?, Swift.Bool) async -> Swift.Void",
-      "source": "Sources/InnoFlowTesting/TestStore+EffectDriver.swift",
-      "declaration": "package func runConcurrently(",
-      "reason": "Package witness of the driver requirement whose `awaited:` parameter was removed."
-    },
-    {
-      "message": "API breakage: func TestStore.runSequentially(_:context:awaited:recurse:) has parameter 2 type change from Swift.Bool to (InnoFlowCore.ReducerEffect<R.Action, R.Output>, InnoFlowCore.EffectExecutionContext?, Swift.Bool) async -> Swift.Void",
-      "source": "Sources/InnoFlowTesting/TestStore+EffectDriver.swift",
-      "declaration": "package func runSequentially(",
-      "reason": "Package witness of the driver requirement whose `awaited:` parameter was removed."
-    },
-    {
-      "message": "API breakage: func TestStore.runConcurrently(_:context:awaited:recurse:) has been renamed to func runConcurrently(_:context:recurse:)",
-      "source": "Sources/InnoFlowTesting/TestStore+EffectDriver.swift",
-      "declaration": "package func runConcurrently(",
-      "reason": "Package witness of the driver requirement whose `awaited:` parameter was removed."
-    },
-    {
-      "message": "API breakage: func TestStore.runSequentially(_:context:awaited:recurse:) has been renamed to func runSequentially(_:context:recurse:)",
-      "source": "Sources/InnoFlowTesting/TestStore+EffectDriver.swift",
-      "declaration": "package func runSequentially(",
-      "reason": "Package witness of the driver requirement whose `awaited:` parameter was removed."
-    },
-    {
-      "message": "API breakage: func ThrottleStateMap.clearState(for:where:) has return type change from Swift.Bool to InnoFlowCore.ThrottleStateMap<Action, Output>.WindowCancellation",
-      "source": "Sources/InnoFlowCore/EffectDriver.swift",
-      "declaration": "package final class ThrottleStateMap<Action: Sendable, Output: Sendable>",
-      "reason": "The package throttle state reports how a cancellation changed a window, so the runtime can hand the window and its timer to the newest request that can still proceed."
-    },
-    {
-      "message": "API breakage: func ThrottleStateMap.clearStates(where:) has return type change from () to [InnoFlowCore.AnyEffectID : InnoFlowCore.EffectExecutionContext]",
-      "source": "Sources/InnoFlowCore/EffectDriver.swift",
-      "declaration": "package final class ThrottleStateMap<Action: Sendable, Output: Sendable>",
-      "reason": "The package throttle state returns the request that took over each window whose owner a cancellation removed, so the runtime can move the shared timer to it."
-    },
-    {
-      "message": "API breakage: func ThrottleStateMap.storePending(_:context:requiresAwaitedCompletion:for:) has parameter 3 type change from InnoFlowCore.AnyEffectID to InnoFlowCore.DelayedEffectScope?",
-      "source": "Sources/InnoFlowCore/EffectDriver.swift",
-      "declaration": "package final class ThrottleStateMap<Action: Sendable, Output: Sendable>",
-      "reason": "The package throttle state records each retained request's delayed scope, which the window passes to when a cancellation removes its owner."
-    },
-    {
-      "message": "API breakage: func ThrottleStateMap.storePending(_:context:requiresAwaitedCompletion:for:) has been renamed to func storePending(_:context:requiresAwaitedCompletion:scope:for:)",
-      "source": "Sources/InnoFlowCore/EffectDriver.swift",
-      "declaration": "package final class ThrottleStateMap<Action: Sendable, Output: Sendable>",
-      "reason": "The same package method gained the `scope:` parameter; no consumer can reach it."
-    },
-    {
-      "message": "API breakage: accessor CollectionScopeCacheBucket.offsetsByID.Set() has been removed",
-      "source": "Sources/InnoFlowCore/StoreCaches.swift",
-      "declaration": "package final class CollectionScopeCacheBucket",
-      "reason": "The package collection-scope cache changes its offsets only through its indexing methods, which record whether positions were indexed against the reduced collection."
-    },
-    {
-      "message": "API breakage: accessor CollectionScopeCacheBucket.revision.Set() has been removed",
-      "source": "Sources/InnoFlowCore/StoreCaches.swift",
-      "declaration": "package final class CollectionScopeCacheBucket",
-      "reason": "The package collection-scope cache advances its revision only through its indexing methods, for the same reason."
-    },
-    {
-      "message": "API breakage: func ThrottleStateMap.setTrailingTask(_:completion:for:) has parameter 1 type change from InnoFlowCore.FlowTaskCompletion? to InnoFlowCore.ThrottleWindowCompletion?",
-      "source": "Sources/InnoFlowCore/EffectDriver.swift",
-      "declaration": "package final class ThrottleStateMap<Action: Sendable, Output: Sendable>",
-      "reason": "A throttle window's completion holds each request it serves separately, so a cancellation that removes a request from the window releases only that request's dispatch; no consumer can reach the package throttle state."
-    },
-    {
-      "message": "API breakage: func ThrottleStateMap.trailingCompletion(for:) has return type change from InnoFlowCore.FlowTaskCompletion? to InnoFlowCore.ThrottleWindowCompletion?",
-      "source": "Sources/InnoFlowCore/EffectDriver.swift",
-      "declaration": "package final class ThrottleStateMap<Action: Sendable, Output: Sendable>",
-      "reason": "A throttle window's completion holds each request it serves separately, so a cancellation that removes a request from the window releases only that request's dispatch; no consumer can reach the package throttle state."
-    },
-    {
-      "message": "API breakage: func TestStore.prepareForSend(location:) has return type change from () to InnoFlowTesting.TestStorePreparedSend",
-      "source": "Sources/InnoFlowTesting/TestStore+Exhaustivity.swift",
-      "declaration": "package func prepareForSend(",
-      "reason": "The package send drain takes the send's place when the send begins and returns it with the effect walks of the buffered actions it reduced whose interpreter tasks a Store runs after the sent action, so the send reduces the sent action first; only the package's own root and scoped sends call it."
+      "declaration": "package struct ProjectionCollectionRegistration<Snapshot>",
+      "reason": "A collection registration also takes `structureDidChange` (default: no work), which runs once per pass after the rows of a structural change were refreshed, for the readers of the scope that returned them."
     }
   ]
 }

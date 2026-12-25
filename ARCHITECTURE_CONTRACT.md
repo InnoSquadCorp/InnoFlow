@@ -1,7 +1,7 @@
 # Architecture Contract
 
 This document captures the stable framework guarantees that should not drift with scorecards or release notes.
-It describes the main branch: 6.1.0 is tagged but not published, and the
+It describes the main branch: 6.1.0 is the published stable release, and the
 guarantees changed after its tag are marked *After 6.1.0* with what 6.1.0 does
 instead. The [changelog](CHANGELOG.md) lists those changes under Unreleased.
 

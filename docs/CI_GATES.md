@@ -4,7 +4,7 @@ Reviewed on 2026-09-17 against InnoRouter commit
 `5edd743b66772c724391f1224a674a3c8fb537a2`. InnoRouter remains unchanged.
 The implementation borrows its validation contracts, with InnoFlow-specific
 modules and candidate evidence. That comparison is historical provenance.
-InnoFlow 6.0.2 was published on 2026-10-08; this guide describes the current
+InnoFlow 6.1.0 was published on 2026-12-24; this guide describes the current
 development validation workflow, not a new release receipt.
 
 ## Comparison and scope
