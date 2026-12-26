@@ -7,7 +7,9 @@ must still point at current main: the single site must not roll back to old docs
 
 A source reaches the publisher as a workflow_run notification, or, on the schedule,
 as the notification `select` reads from the runs API for a current main that Pages
-does not serve. Both pass the same proof; only the deploy job may mutate.
+does not serve. Both pass the same proof; only the deploy job may mutate. The proof
+reads the run's latest attempt, and the artifact it publishes is the one the
+documentation job of that attempt uploaded, in the attempt that job ran in.
 """
 import json
 import os
@@ -37,6 +39,16 @@ IDENTITY = ("id", "run_attempt", "workflow_id", "path", "name", "head_sha", "hea
 # Newest successful source runs of one commit that a scheduled selection proves. It
 # counts the older ones in its warning and never reads them.
 CANDIDATES = 10
+# What identifies one execution of a job in every attempt that reports it. An attempt reports
+# each job it does not run again (`gh run rerun --failed`, an automatic rerun of jobs that lost
+# their runner) as a new job, with its own ID, check run, `created_at` and that attempt's
+# `run_attempt`, repeating the earlier execution: the same runner, times, conclusion and steps
+# (CI run 48841260741 attempts 1-2 and 50959773427 attempts 1-5, read 2026-12-26). A job's
+# `run_attempt` is therefore the attempt that reports it, not always the one it ran in.
+EXECUTION = ("name", "status", "conclusion", "head_sha", "runner_id", "runner_name", "started_at", "completed_at", "steps")
+# docs.yml keeps every Pages artifact this many days (`retention-days`). An expired artifact
+# leaves the run's listing without a trace, so a refusal for a missing one names this.
+ARTIFACT_RETENTION_DAYS = 7
 
 
 class Rejected(ValueError):
@@ -124,30 +136,64 @@ def same_repo(value, repository):
     return (value or {}).get("id") == repository["id"] and (value or {}).get("full_name") == REPOSITORY
 
 
-def check_job(api, run, jobs, name, required_steps, allowed_skips=()):
+def check_job(api, run, jobs, name, required_steps, allowed_skips=(), attempt=None):
+    """Prove job `name` in the listing of one attempt of the run, by default its latest."""
+    label = name if attempt is None else f"{name} (attempt {attempt})"
     matching = [job for job in jobs if job.get("name") == name]
-    require(len(matching) == 1, "missing or duplicate source job: " + name)
+    require(len(matching) == 1, "missing or duplicate source job: " + label)
     job = matching[0]
     require(positive(job.get("id")) and job.get("status") == "completed" and job.get("conclusion") == "success",
-            "source job did not succeed: " + name)
+            "source job did not succeed: " + label)
+    # Every attempt reports its jobs, the ones it carried over included, under its own number.
+    require(job.get("run_id") == run["id"] and job.get("run_attempt") == (attempt or run["run_attempt"]),
+            "source job of another run or attempt: " + label)
     check_url = re.fullmatch(rf"https://api\.github\.com/repos/{re.escape(REPOSITORY)}/check-runs/([1-9][0-9]*)",
                              job.get("check_run_url", ""))
-    require(check_url is not None, "invalid source job/check connection: " + name)
+    require(check_url is not None, "invalid source job/check connection: " + label)
     check = api.get(route("check-runs/" + check_url.group(1)))
     require(check.get("id") == int(check_url.group(1)) and check.get("name") == name and
             check.get("app", {}).get("id") == APP and check.get("check_suite", {}).get("id") == run["check_suite_id"] and
             check.get("head_sha") == run["head_sha"] and check.get("status") == "completed" and
             check.get("conclusion") == "success" and
             check.get("details_url") == f"https://github.com/{REPOSITORY}/actions/runs/{run['id']}/job/{job['id']}",
-            "wrong source app/suite/job/head proof: " + name)
+            "wrong source app/suite/job/head proof: " + label)
     steps = job.get("steps", [])
     names = [step.get("name") for step in steps]
-    require(len(names) == len(set(names)) and set(required_steps) <= set(names), "missing or duplicate proof step: " + name)
+    require(len(names) == len(set(names)) and set(required_steps) <= set(names), "missing or duplicate proof step: " + label)
     for step in steps:
         require(step.get("status") == "completed" and
                 (step.get("conclusion") == "success" or
                  (step.get("conclusion") == "skipped" and step.get("name") in allowed_skips)),
-                "failed or unexpected skipped source step: " + name)
+                "failed or unexpected skipped source step: " + label)
+
+
+def ran_in(api, run, jobs, name, required_steps):
+    """The attempt in which the latest attempt's job `name` ran, as that attempt reports it.
+
+    An execution appears first in the attempt that ran it, and again in every later attempt
+    that carries it over. The earliest attempt whose job `name` has the latest one's execution
+    is therefore the attempt it ran in, and its own record of the job is proven as the
+    latest attempt's is: its check run of GitHub Actions in the run's check suite, its steps.
+    A job that no earlier attempt reports ran in the latest attempt.
+    """
+    latest = run["run_attempt"]
+    if latest == 1:
+        return 1
+    (job,) = [job for job in jobs if job.get("name") == name]
+    execution = {key: job.get(key) for key in EXECUTION}
+    require(positive(execution["runner_id"]) and
+            all(isinstance(execution[key], str) and execution[key] for key in ("started_at", "completed_at")),
+            "unidentified source job execution: " + name)
+    for attempt in range(1, latest):
+        earlier = api.pages(route(f"actions/runs/{run['id']}/attempts/{attempt}/jobs"), "jobs")
+        same = [other for other in earlier if other.get("name") == name]
+        # An attempt can lack the job: one cancelled while it waited for its concurrency group has no jobs.
+        require(len(same) < 2 and len({other.get("id") for other in earlier}) == len(earlier),
+                f"duplicate source jobs in attempt {attempt}")
+        if same and {key: same[0].get(key) for key in EXECUTION} == execution:
+            check_job(api, run, earlier, name, required_steps, attempt=attempt)
+            return attempt
+    return latest
 
 
 def verify_recovery(api, run, repository):
@@ -221,13 +267,21 @@ def proof(api, event):
         require(run["event"] == "workflow_dispatch" or TAG.fullmatch(run.get("head_branch", "")),
                 "standalone branch pushes must be built by CI")
         docs_job = "Build Documentation"
-    check_job(api, run, jobs, docs_job, ["Checkout", "Build Documentation", "Upload Documentation Artifact"])
+    docs_steps = ["Checkout", "Build Documentation", "Upload Documentation Artifact"]
+    check_job(api, run, jobs, docs_job, docs_steps)
     verify_ref(api, run)
+    # docs.yml names its upload by the attempt the documentation job runs in. The latest
+    # attempt vouches for the execution it reports, also one it carried over from an earlier
+    # attempt, so the artifact of the attempt that ran it is the only one published: never one
+    # of an execution the latest attempt does not report, which a later attempt replaced.
+    attempt = ran_in(api, run, jobs, docs_job, docs_steps)
     artifacts = api.pages(route(f"actions/runs/{run['id']}/artifacts"), "artifacts")
-    artifact_name = f"github-pages-{run['id']}-{run['run_attempt']}-{run['head_sha']}"
+    artifact_name = f"github-pages-{run['id']}-{attempt}-{run['head_sha']}"
     matches = [artifact for artifact in artifacts if artifact.get("name") == artifact_name]
-    require(len(matches) == 1, "missing or duplicate exact-attempt Pages artifact")
+    require(len(matches) < 2, f"duplicate Pages artifact of attempt {attempt}")
+    require(len(matches) == 1, f"no Pages artifact of attempt {attempt} remains (kept {ARTIFACT_RETENTION_DAYS} days)")
     artifact = matches[0]
+    require(artifact.get("expired") is not True, f"Pages artifact of attempt {attempt} has expired")
     origin = artifact.get("workflow_run", {})
     require(positive(artifact.get("id")) and artifact.get("expired") is False and positive(artifact.get("size_in_bytes")) and
             origin.get("id") == run["id"] and origin.get("repository_id") == repository["id"] and

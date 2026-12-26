@@ -45,6 +45,8 @@ jobs:
 
       # The artifact is inert data. Only docs-publish.yml has Pages/OIDC write
       # permission, and it revalidates its origin, latest attempt and current main.
+      # A later attempt that re-runs only failed jobs carries this job over and
+      # publishes this attempt's artifact, so it is kept for a week of reruns.
       - name: Upload Documentation Artifact
         if: >-
           (github.workflow == 'CI' && inputs.publish_pages == true && github.ref == 'refs/heads/main' &&
@@ -57,4 +59,4 @@ jobs:
         with:
           name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           path: docs-build
-          retention-days: 3
+          retention-days: 7
