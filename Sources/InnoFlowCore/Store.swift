@@ -404,6 +404,7 @@ public final class Store<R: Reducer> {
             return effectBridge.prepareLifetimes(reduced, state: storedState)
           }
           observerRegistry.refresh(from: previousState, to: storedState)
+          collectionScopeCache.ownerDidRefresh()
         }
         effect = animatedEffect
       } else {
@@ -415,6 +416,7 @@ public final class Store<R: Reducer> {
           return effectBridge.prepareLifetimes(reduced, state: storedState)
         }
         observerRegistry.refresh(from: previousState, to: storedState)
+        collectionScopeCache.ownerDidRefresh()
       }
       selectionCache.ownerDidRefresh()
 

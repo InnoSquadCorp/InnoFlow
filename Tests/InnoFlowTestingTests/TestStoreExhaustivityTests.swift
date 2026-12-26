@@ -2,6 +2,7 @@
 // InnoFlow - A Hybrid Architecture Framework for SwiftUI
 // Copyright © 2025 InnoSquad. All rights reserved.
 
+import Synchronization
 import Testing
 
 @testable import InnoFlowCore
@@ -276,8 +277,8 @@ struct TestStoreExhaustivityTests {
     await store.finish()
   }
 
-  @Test("non-exhaustive receive reports a row that skipped actions removed and put back")
-  func skippedRemovalReportedWhenSkippedActionsPutRowBack() async {
+  @Test("non-exhaustive receive asserts on the row with its id that skipped actions put back")
+  func skippedRemovalAndReinsertionIsTheRowAReceiveAssertsOn() async {
     let store = TestStore(reducer: ExhaustivitySkippedRemovalFeature())
     store.exhaustivity = .off
     let row = store.scope(
@@ -289,15 +290,16 @@ struct TestStoreExhaustivityTests {
     store.assertionFailureReporter = { message, _, _ in failures.append(message) }
 
     await store.send(.startReadding)
-    // The receive skips `.delete(1)` and `.add(1)`: the row is missing
-    // between them, so the row `.finished` reaches is a new one.
+    // The receive skips `.delete(1)` and `.add(1)`. The row is looked up by
+    // id right before `.finished` is reduced, as in 6.1.0, so the assertion
+    // applies to the row that is there then.
     await row.receive(.finished) {
       $0.done = true
     }
 
     #expect(store.state.rows.map(\.id) == [2, 1])
-    #expect(failures.count == 1)
-    #expect(failures.first?.contains("no longer present") == true)
+    #expect(store.state.rows.last?.done == true)
+    #expect(failures.isEmpty)
     await store.finish()
   }
 
@@ -354,8 +356,8 @@ struct TestStoreExhaustivityTests {
     await store.finish()
   }
 
-  @Test("non-exhaustive send reports a row that drained actions removed and put back")
-  func drainedRemovalReportedWhenDrainedActionsPutRowBack() async {
+  @Test("non-exhaustive send applies to the row with its id that drained actions put back")
+  func drainedRemovalAndReinsertionIsTheRowAScopedSendTargets() async {
     let store = TestStore(reducer: ExhaustivitySkippedRemovalFeature())
     store.exhaustivity = .off
     let row = store.scope(
@@ -368,17 +370,251 @@ struct TestStoreExhaustivityTests {
 
     await store.send(.startReadding)
     // The send reduces `.delete(1)`, `.add(1)` and `.row(id: 1, .finished)`
-    // first: the row is missing between them, so the row with id 1 after
-    // them is a new one, and `.reset` is not sent to it.
+    // first. The row is looked up by id once they are reduced, as in 6.1.0,
+    // so `.reset` is sent to the row that is there then.
     await row.send(.reset) {
       $0.done = false
     }
 
     #expect(store.state.rows.map(\.id) == [2, 1])
-    #expect(store.state.rows.last?.done == true)
-    #expect(failures.count == 1)
-    #expect(failures.first?.contains("removed the scoped value") == true)
-    #expect(failures.first?.contains("put back with the same identity") == true)
+    #expect(store.state.rows.last?.done == false)
+    #expect(failures.isEmpty)
+    await store.finish()
+  }
+
+  @Test("non-exhaustive send applies to a row that a drained action creates")
+  func drainedCreationIsTheRowAScopedSendTargets() async {
+    let store = TestStore(reducer: ExhaustivityLateValueFeature())
+    store.exhaustivity = .off
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.load)
+    // `.loaded`, which appends row 1, is still buffered: the row is missing
+    // when the scope is made and when the send begins. The send reduces
+    // `.loaded` before its own action, so its action reaches the new row.
+    let row = store.scope(
+      collection: \ExhaustivityLateValueFeature.State.rows,
+      id: 1,
+      action: ExhaustivityLateValueFeature.Action.rowActionPath
+    )
+    await row.send(.tap) {
+      $0.taps = 1
+    }
+
+    #expect(store.state.rows == [.init(id: 1, taps: 1)])
+    #expect(failures.isEmpty)
+    await store.finish()
+  }
+
+  @Test("non-exhaustive send applies to a row that drained actions create, remove and create again")
+  func drainedRecreationIsTheRowAScopedSendTargets() async {
+    let store = TestStore(reducer: ExhaustivityLateValueFeature())
+    store.exhaustivity = .off
+    let row = store.scope(
+      collection: \ExhaustivityLateValueFeature.State.rows,
+      id: 1,
+      action: ExhaustivityLateValueFeature.Action.rowActionPath
+    )
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.loadDiscardAndLoad)
+    // The row is looked up once `.loaded`, `.discard` and `.loaded` are
+    // reduced: `.tap` reaches the row that is there then.
+    await row.send(.tap) {
+      $0.taps = 1
+    }
+
+    #expect(store.state.rows == [.init(id: 1, taps: 1)])
+    #expect(failures.isEmpty)
+    await store.finish()
+  }
+
+  @Test("non-exhaustive send applies to an optional child that a drained action opens")
+  func drainedPresentationIsTheChildAScopedSendTargets() async {
+    let store = TestStore(reducer: ExhaustivityLateValueFeature())
+    store.exhaustivity = .off
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.present)
+    // The child is `nil` until the buffered `.presented` is reduced, so the
+    // force-unwrapping key path must not be read before the send drains it.
+    let child = store.scope(
+      state: \ExhaustivityLateValueFeature.State.child!,
+      action: ExhaustivityLateValueFeature.Action.childCasePath
+    )
+    await child.send(.tap) {
+      $0.taps = 1
+    }
+
+    #expect(store.state.child == .init(taps: 1))
+    #expect(failures.isEmpty)
+    await store.finish()
+  }
+
+  @Test("non-exhaustive send reaches a row of an optional child that a drained action opens")
+  func drainedPresentationIsTheChildOfTheRowAScopedSendTargets() async {
+    let store = TestStore(reducer: ExhaustivityNestedRowFeature())
+    store.exhaustivity = .off
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.present)
+    // `\.child!.rows` traps while the child is `nil`, so it must not be read
+    // before the send has reduced the buffered `.presented`.
+    let row = store.scope(
+      collection: \ExhaustivityNestedRowFeature.State.child!.rows,
+      id: 1,
+      action: ExhaustivityNestedRowFeature.Action.rowActionPath
+    )
+    await row.send(.tap) {
+      $0.taps = 1
+    }
+
+    #expect(store.state.child?.rows == [.init(id: 1, taps: 1)])
+    #expect(failures.isEmpty)
+    await store.finish()
+  }
+
+  @Test(
+    "non-exhaustive send reaches a row of an optional child that drained actions close and reopen")
+  func drainedCloseAndReopenKeepsARowUnderAForceUnwrap() async {
+    let store = TestStore(
+      reducer: ExhaustivityNestedRowFeature(),
+      initialState: .init(child: .init())
+    )
+    store.exhaustivity = .off
+    let row = store.scope(
+      collection: \ExhaustivityNestedRowFeature.State.child!.rows,
+      id: 1,
+      action: ExhaustivityNestedRowFeature.Action.rowActionPath
+    )
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.closeAndReopen)
+    // The child is `nil` between the buffered `.closed` and `.presented`,
+    // where the key path cannot be read.
+    await row.send(.tap) {
+      $0.taps = 1
+    }
+
+    #expect(store.state.child?.rows == [.init(id: 1, taps: 1)])
+    #expect(failures.isEmpty)
+    await store.finish()
+  }
+
+  @Test(
+    "non-exhaustive receive reaches a row of an optional child that skipped actions close and reopen"
+  )
+  func skippedCloseAndReopenKeepsARowUnderAForceUnwrap() async {
+    let store = TestStore(
+      reducer: ExhaustivityNestedRowFeature(),
+      initialState: .init(child: .init())
+    )
+    store.exhaustivity = .off
+    let row = store.scope(
+      collection: \ExhaustivityNestedRowFeature.State.child!.rows,
+      id: 1,
+      action: ExhaustivityNestedRowFeature.Action.rowActionPath
+    )
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.closeReopenAndTap)
+    await row.receive(.tap) {
+      $0.taps = 1
+    }
+
+    #expect(store.state.child?.rows == [.init(id: 1, taps: 1)])
+    #expect(failures.isEmpty)
+    await store.finish()
+  }
+
+  @Test(
+    "a scoped send reads its key path only once its buffered actions are reduced",
+    arguments: ExhaustivityReadLogFeature.Scope.allCases)
+  fileprivate func scopedSendReadsItsKeyPathOnlyAfterItsBufferedActions(
+    scope: ExhaustivityReadLogFeature.Scope
+  ) async {
+    let store = TestStore(reducer: ExhaustivityReadLogFeature())
+    store.exhaustivity = .off
+    let log = store.state.log
+    let scoped = scope.testStore(of: store)
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.start)
+    let begin = log.entries.count
+    await scoped.send(.tap) {
+      $0.taps = 1
+    }
+
+    // No read on the state the send begins with or between the two buffered
+    // actions: the key path is user code that may trap there.
+    #expect(
+      log.untilOwnAction(from: begin) == [
+        "reduce advance at 0", "reduce advance at 1", "read at 2", "reduce own at 2",
+      ])
+    #expect(failures.isEmpty)
+    await store.finish()
+  }
+
+  @Test(
+    "a scoped receive reads its key path only when it begins and right before its action",
+    arguments: ExhaustivityReadLogFeature.Scope.allCases)
+  fileprivate func scopedReceiveReadsItsKeyPathOnlyAtBeginAndBeforeItsAction(
+    scope: ExhaustivityReadLogFeature.Scope
+  ) async {
+    let store = TestStore(reducer: ExhaustivityReadLogFeature())
+    store.exhaustivity = .off
+    let log = store.state.log
+    let scoped = scope.testStore(of: store)
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(scope.startAndTap)
+    let begin = log.entries.count
+    await scoped.receive(.tap) {
+      $0.taps = 1
+    }
+
+    // No read between the two skipped actions, and the read on the state the
+    // received action is reduced from comes before that reduction.
+    #expect(
+      log.untilOwnAction(from: begin) == [
+        "read at 0", "reduce advance at 0", "reduce advance at 1", "read at 2", "reduce own at 2",
+      ])
+    #expect(failures.isEmpty)
+    await store.finish()
+  }
+
+  @Test("non-exhaustive receive accepts an optional child that skipped actions close and reopen")
+  func skippedCloseAndReopenKeepsAForceUnwrappedScope() async {
+    let store = TestStore(
+      reducer: ExhaustivityLateValueFeature(),
+      initialState: .init(child: .init(taps: 5))
+    )
+    store.exhaustivity = .off
+    let child = store.scope(
+      state: \ExhaustivityLateValueFeature.State.child!,
+      action: ExhaustivityLateValueFeature.Action.childCasePath
+    )
+    var failures: [String] = []
+    store.assertionFailureReporter = { message, _, _ in failures.append(message) }
+
+    await store.send(.reopen)
+    // The receive skips `.closed` and `.presented`: the child is `nil`
+    // between them, where the key path cannot be read, and it is there
+    // again when `.child(.tap)` is reduced.
+    await child.receive(.tap) {
+      $0.taps = 1
+    }
+
+    #expect(store.state.child == .init(taps: 1))
+    #expect(failures.isEmpty)
     await store.finish()
   }
 
@@ -846,6 +1082,288 @@ private struct ExhaustivitySkippedRemovalFeature: Reducer {
     case .row(let id, .reset):
       if let index = state.rows.firstIndex(where: { $0.id == id }) {
         state.rows[index].done = false
+      }
+      return .none
+    }
+  }
+}
+
+/// A row and an optional child that effects create after the action that
+/// starts them, so a test can scope and use them while that is still buffered.
+private struct ExhaustivityLateValueFeature: Reducer {
+  struct Row: Equatable, Identifiable, Sendable {
+    let id: Int
+    var taps = 0
+  }
+
+  struct Child: Equatable, Sendable {
+    var taps = 0
+  }
+
+  struct State: Equatable, Sendable, DefaultInitializable {
+    var rows: [Row] = []
+    var child: Child?
+  }
+
+  enum ValueAction: Equatable, Sendable {
+    case tap
+  }
+
+  enum Action: Equatable, Sendable {
+    case load
+    case loadDiscardAndLoad
+    case loaded
+    case discard
+    case present
+    case presented
+    case closed
+    case reopen
+    case row(id: Int, action: ValueAction)
+    case child(ValueAction)
+
+    static let rowActionPath = CollectionActionPath<Self, Int, ValueAction>(
+      embed: Self.row,
+      extract: { action in
+        guard case .row(let id, let rowAction) = action else { return nil }
+        return (id, rowAction)
+      }
+    )
+
+    static let childCasePath = CasePath<Self, ValueAction>(
+      embed: Self.child,
+      extract: { action in
+        guard case .child(let childAction) = action else { return nil }
+        return childAction
+      }
+    )
+  }
+
+  func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+    switch action {
+    case .load:
+      return .send(.loaded)
+    case .loadDiscardAndLoad:
+      return .concatenate(.send(.loaded), .send(.discard), .send(.loaded))
+    case .loaded:
+      state.rows.append(Row(id: 1))
+      return .none
+    case .discard:
+      state.rows.removeAll()
+      return .none
+    case .present:
+      return .send(.presented)
+    case .presented:
+      state.child = Child()
+      return .none
+    case .closed:
+      state.child = nil
+      return .none
+    case .reopen:
+      return .concatenate(.send(.closed), .send(.presented), .send(.child(.tap)))
+    case .row(let id, .tap):
+      if let index = state.rows.firstIndex(where: { $0.id == id }) {
+        state.rows[index].taps += 1
+      }
+      return .none
+    case .child(.tap):
+      state.child?.taps += 1
+      return .none
+    }
+  }
+}
+
+/// What a scoped call does, in order: each evaluation of the scope's key path,
+/// with the step of the state it is evaluated on, and each reduction.
+private final class ExhaustivityReadLog: Sendable, Equatable {
+  private let storage = Mutex<[String]>([])
+
+  var entries: [String] { storage.withLock { $0 } }
+
+  func record(_ entry: String) {
+    storage.withLock { $0.append(entry) }
+  }
+
+  /// The entries from `begin` up to the reduction of the call's own action,
+  /// with repeated entries collapsed: how often a state is read is not part
+  /// of the rule, which states are read and when is.
+  func untilOwnAction(from begin: Int) -> [String] {
+    var result: [String] = []
+    for entry in entries.dropFirst(begin) {
+      if result.last != entry { result.append(entry) }
+      if entry.hasPrefix("reduce own") { break }
+    }
+    return result
+  }
+
+  static func == (lhs: ExhaustivityReadLog, rhs: ExhaustivityReadLog) -> Bool { lhs === rhs }
+}
+
+/// A row and a child behind computed properties that record every read, so a
+/// test sees on which states a scoped call evaluates its key path.
+private struct ExhaustivityReadLogFeature: Reducer {
+  struct Row: Equatable, Identifiable, Sendable {
+    let id: Int
+    var taps = 0
+  }
+
+  struct State: Equatable, Sendable, DefaultInitializable {
+    var step = 0
+    var storedRows = [Row(id: 1)]
+    var storedChild = Row(id: 1)
+    var log = ExhaustivityReadLog()
+
+    var rows: [Row] {
+      get {
+        log.record("read at \(step)")
+        return storedRows
+      }
+      set { storedRows = newValue }
+    }
+
+    var child: Row {
+      get {
+        log.record("read at \(step)")
+        return storedChild
+      }
+      set { storedChild = newValue }
+    }
+  }
+
+  enum Tap: Equatable, Sendable {
+    case tap
+  }
+
+  enum Action: Equatable, Sendable {
+    case start
+    case startAndTapRow
+    case startAndTapChild
+    case advance
+    case row(id: Int, action: Tap)
+    case child(Tap)
+
+    static let rowActionPath = CollectionActionPath<Self, Int, Tap>(
+      embed: Self.row,
+      extract: { action in
+        guard case .row(let id, let rowAction) = action else { return nil }
+        return (id, rowAction)
+      }
+    )
+
+    static let childCasePath = CasePath<Self, Tap>(
+      embed: Self.child,
+      extract: { action in
+        guard case .child(let childAction) = action else { return nil }
+        return childAction
+      }
+    )
+  }
+
+  /// The two kinds of scope: one row of a collection, and a single value.
+  enum Scope: CaseIterable, Sendable {
+    case row
+    case child
+
+    var startAndTap: Action {
+      switch self {
+      case .row: .startAndTapRow
+      case .child: .startAndTapChild
+      }
+    }
+
+    @MainActor
+    func testStore(
+      of store: TestStore<ExhaustivityReadLogFeature>
+    ) -> ScopedTestStore<ExhaustivityReadLogFeature, Row, Tap> {
+      switch self {
+      case .row:
+        store.scope(collection: \State.rows, id: 1, action: Action.rowActionPath)
+      case .child:
+        store.scope(state: \State.child, action: Action.childCasePath)
+      }
+    }
+  }
+
+  func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+    switch action {
+    case .start:
+      return .concatenate(.send(.advance), .send(.advance))
+    case .startAndTapRow:
+      return .concatenate(.send(.advance), .send(.advance), .send(.row(id: 1, action: .tap)))
+    case .startAndTapChild:
+      return .concatenate(.send(.advance), .send(.advance), .send(.child(.tap)))
+    case .advance:
+      state.log.record("reduce advance at \(state.step)")
+      state.step += 1
+      return .none
+    case .row(let id, .tap):
+      state.log.record("reduce own at \(state.step)")
+      if let index = state.storedRows.firstIndex(where: { $0.id == id }) {
+        state.storedRows[index].taps += 1
+      }
+      return .none
+    case .child(.tap):
+      state.log.record("reduce own at \(state.step)")
+      state.storedChild.taps += 1
+      return .none
+    }
+  }
+}
+
+/// Rows inside an optional child, reached through `\.child!.rows`: a key path
+/// that traps on every state in which the child is `nil`.
+private struct ExhaustivityNestedRowFeature: Reducer {
+  struct Row: Equatable, Identifiable, Sendable {
+    let id: Int
+    var taps = 0
+  }
+
+  struct Child: Equatable, Sendable {
+    var rows = [Row(id: 1)]
+  }
+
+  struct State: Equatable, Sendable, DefaultInitializable {
+    var child: Child?
+  }
+
+  enum RowAction: Equatable, Sendable {
+    case tap
+  }
+
+  enum Action: Equatable, Sendable {
+    case present
+    case presented
+    case closed
+    case closeAndReopen
+    case closeReopenAndTap
+    case row(id: Int, action: RowAction)
+
+    static let rowActionPath = CollectionActionPath<Self, Int, RowAction>(
+      embed: Self.row,
+      extract: { action in
+        guard case .row(let id, let rowAction) = action else { return nil }
+        return (id, rowAction)
+      }
+    )
+  }
+
+  func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+    switch action {
+    case .present:
+      return .send(.presented)
+    case .presented:
+      state.child = Child()
+      return .none
+    case .closed:
+      state.child = nil
+      return .none
+    case .closeAndReopen:
+      return .concatenate(.send(.closed), .send(.presented))
+    case .closeReopenAndTap:
+      return .concatenate(
+        .send(.closed), .send(.presented), .send(.row(id: 1, action: .tap)))
+    case .row(let id, .tap):
+      if let index = state.child?.rows.firstIndex(where: { $0.id == id }) {
+        state.child?.rows[index].taps += 1
       }
       return .none
     }

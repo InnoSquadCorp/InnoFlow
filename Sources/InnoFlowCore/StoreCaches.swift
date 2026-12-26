@@ -462,10 +462,21 @@ package func projectionElementsAreBitwiseEqual<Element>(
 ///   structure signal when it notifies. A store can scope collections at
 ///   ever new key paths — one per section through an identity subscript —
 ///   and each stops costing memory once it has no row.
+/// - a key path whose family another signature replaced is shared from then
+///   until its family is dropped: its readers depend on the owner's state,
+///   because the rows a reader did not keep are released with the replaced
+///   family and report nothing more
 @MainActor
 package final class CollectionScopeCache {
   private var buckets: [AnyKeyPath: CollectionScopeCacheBucket] = [:]
   private var structureSignals: [AnyKeyPath: CollectionStructureSignal] = [:]
+  /// The key paths scoped through more than one signature; see
+  /// ``isShared(_:)``.
+  private var sharedKeyPaths: Set<AnyKeyPath> = []
+  /// The structure signals of key paths that became shared since the owner's
+  /// last refresh. Their readers recorded only the structure and may have
+  /// lost their rows, so the next refresh notifies them once.
+  private var replacedFamilySignals: [CollectionStructureSignal] = []
 
   /// The structure signal of a collection key path, created by a scope that
   /// returns rows and shared by every family of the key path, so a reader of
@@ -493,6 +504,40 @@ package final class CollectionScopeCache {
     (buckets.count, structureSignals.count)
   }
 
+  /// How many key paths the cache holds as shared.
+  package var sharedKeyPathCount: Int {
+    sharedKeyPaths.count
+  }
+
+  /// Whether a family of another signature replaced the family of `keyPath`
+  /// while it had rows, and the key path has had a family ever since.
+  ///
+  /// The cache keeps one family for a key path. A reader of a scope with
+  /// rows depends on the collection's structure alone only because the rows
+  /// report their elements' values and the cache retains them. A scope
+  /// through another action path or child type replaces the family, and the
+  /// rows a reader did not keep are released without a notification. While
+  /// that can happen, a reader of the key path depends on the owner's state.
+  package func isShared(_ keyPath: AnyKeyPath) -> Bool {
+    sharedKeyPaths.contains(keyPath)
+  }
+
+  /// Notifies the readers whose family was replaced since the last refresh.
+  ///
+  /// They are notified here, after the reduction that can first have changed
+  /// a value they read, not while the scope call that replaced their family
+  /// runs: that call is usually part of another reader's evaluation. Each is
+  /// notified once; when it scopes the collection again it finds the key
+  /// path shared and depends on the owner's state.
+  package func ownerDidRefresh() {
+    guard !replacedFamilySignals.isEmpty else { return }
+    let signals = replacedFamilySignals
+    replacedFamilySignals = []
+    for signal in signals {
+      signal.structureDidChange()
+    }
+  }
+
   package init() {}
 
   package func bucket(
@@ -515,14 +560,36 @@ package final class CollectionScopeCache {
   package func store(_ bucket: CollectionScopeCacheBucket, for keyPath: AnyKeyPath) {
     guard !bucket.storesByID.isEmpty else {
       if buckets[keyPath] === bucket {
-        buckets.removeValue(forKey: keyPath)
+        removeFamily(for: keyPath)
       }
       return
     }
     if let replaced = buckets[keyPath], replaced !== bucket {
       bucket.adoptElements(of: replaced)
+      familyWasReplaced(for: keyPath)
     }
     buckets[keyPath] = bucket
+  }
+
+  /// Marks `keyPath` shared when a family replaces another for the first
+  /// time since the key path had no family.
+  ///
+  /// The readers that recorded its structure signal are owed one
+  /// notification, at the owner's next refresh. The signal is detached now,
+  /// so no later reader records it: a reader of a shared key path records
+  /// the owner's state instead. Later replacements notify no one, which
+  /// keeps two readers with different action paths from invalidating each
+  /// other for ever.
+  private func familyWasReplaced(for keyPath: AnyKeyPath) {
+    guard sharedKeyPaths.insert(keyPath).inserted else { return }
+    if let signal = structureSignals.removeValue(forKey: keyPath) {
+      replacedFamilySignals.append(signal)
+    }
+  }
+
+  private func removeFamily(for keyPath: AnyKeyPath) {
+    buckets.removeValue(forKey: keyPath)
+    sharedKeyPaths.remove(keyPath)
   }
 
   /// Removes a deactivated row from its family, and the family from the
@@ -541,7 +608,7 @@ package final class CollectionScopeCache {
   ) {
     bucket.removeStore(store, for: id)
     if bucket.storesByID.isEmpty, buckets[keyPath] === bucket {
-      buckets.removeValue(forKey: keyPath)
+      removeFamily(for: keyPath)
     }
   }
 

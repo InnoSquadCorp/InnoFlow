@@ -355,9 +355,18 @@ These rules are source-of-truth and are enforced by macro diagnostics, tests, an
     active family does not scan, and a duplicated id still follows its first
     occurrence. A body that calls `scope(collection:)` depends on the
     collection's structure — its ids, their order and their number — and on
-    the parent state only while the collection is empty; repeating the call
-    without a structural change returns the same rows without reading the
-    collection. A send through a row that the removal of its element
+    the parent state only while the collection is empty or its key path is
+    shared; repeating the call without a structural change returns the same
+    rows without reading the collection. The store retains one row family
+    per collection key path. A scope through another signature (action path
+    identity or child type) replaces it, and the replaced rows that no
+    caller kept are released without a notification, so the key path is
+    shared from the first such replacement until the store retains no row
+    of it: a body whose rows were replaced is evaluated again after the next
+    action, once, and every body that scopes the key path meanwhile depends
+    on the parent state, as in 6.1.0. A later replacement notifies no one,
+    so two bodies with different paths never invalidate each other without
+    an action. A send through a row that the removal of its element
     deactivated returns a finished task, reaches no reducer, and is reported
     through `StoreInstrumentation.didDropAction` with reason
     `.missingChildState` without a diagnostic, since SwiftUI runs a removed
@@ -887,6 +896,8 @@ struct ParentFeature {
 
 Use `scope(collection:id:action:)` with a `CollectionActionPath` when you need to target a single identifiable child inside a collection. Public scoping stays on `CasePath` / `CollectionActionPath` so the authoring story matches `@InnoFlow` synthesis. Removal assertions stay on the parent `TestStore`.
 Collection-scoped projections also preserve per-element `ScopedStore` identity by `id`, so sibling updates do not invalidate unrelated row observers.
+
+Before its own action is reduced, a scoped `TestStore` call reads its scope's key path only when a `receive` begins and on the state right before that action is reduced, as 6.1.0 did; a `send` that finds its row missing there, where 6.1.0 trapped, also reads the state it began with, to tell a row a buffered action removed (reported, and the action is not sent) from a stale handle (trap). Never add a read on the states in between, such as after each buffered action a non-exhaustive `send` reduces or each action a `receive` skips: the key path is user code that may trap there (`\.child!`, `\.child!.rows`, a positional subscript, a computed property), and a row or child that those actions create, or remove and put back, is the value the call applies to (`TestStoreExhaustivityTests`).
 
 ## Repository Structure
 
