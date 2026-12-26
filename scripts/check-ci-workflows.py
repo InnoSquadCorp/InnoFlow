@@ -19,7 +19,8 @@ ARCHIVES = {
     ('Linux', 'aarch64'): ('linux_arm64', '325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6'),
     ('Linux', 'x86_64'): ('linux_amd64', '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8'),
 }
-QUEUE_LOCATIONS = {('dependabot-auto-merge.yml', job): '      queue: max' for job in ('ready-refresh', 'bot-ready', 'post-merge', 'metadata-rerun', 'capacity-rerun')}
+QUEUE_LOCATIONS = {('dependabot-auto-merge.yml', job): '      queue: max' for job in ('ready-refresh', 'bot-ready', 'post-merge', 'metadata-rerun')}
+QUEUE_LOCATIONS[('ci-capacity-rerun.yml', 'capacity-rerun')] = '      queue: max'
 QUEUE_LOCATIONS[('dependabot-ready.yml', None)] = '  queue: max'
 QUEUE_LOCATIONS[('docs-publish.yml', 'deploy-docs')] = '      queue: max'
 QUEUE_LOCATIONS[('ci.yml', None)] = "  queue: ${{ (github.event_name == 'pull_request' && (((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name && github.event.label.name != 'release-validation' && github.event.label.name != 'run-asan') || (github.event.action == 'edited' && !github.event.changes.base))) && 'max' || 'single' }}"

@@ -225,6 +225,37 @@ check(minimum_steps.last(4).map { |step| step["run"] } == [
     "--disable-automatic-resolution --jobs 1 --no-parallel -Xswiftc -warnings-as-errors",
 ], "Swift 6.2 lane must build and run the complete core and sample package tests and build Release")
 
+# A hosted runner that never takes a queued job leaves it cancelled with
+# GitHub's capacity annotation. ci-capacity-rerun.yml reruns such jobs of the
+# newest CI and Swift 6.2 runs a bounded number of times, and a release run's
+# completion only wakes it for reruns it deferred: it never reruns a release
+# run. It follows the workflows by their names, so a renamed one must be
+# renamed there too. Every workflow with a job off the Ubuntu runners is
+# covered, a release workflow, or reviewed here as outside the rerun: manual
+# or tag-only (asan, runtime-provisioning-probe, docs on a tag), called by
+# ci.yml, whose run is the one rerun (coverage, docs), or a non-blocking
+# measurement (benchmark-trend, contract-fixture-measurement). A new one
+# needs that decision.
+rerun = load_yaml.call(File.join(workflow_dir, "ci-capacity-rerun.yml"))
+rerun_trigger = rerun["on"] || rerun[true]
+rerun_covered = %w[ci.yml swift-6-2.yml]
+rerun_releases = %w[release-preflight.yml release-evidence.yml cd.yml]
+rerun_outside = %w[asan.yml benchmark-trend.yml contract-fixture-measurement.yml coverage.yml docs.yml runtime-provisioning-probe.yml]
+followed_names = (rerun_covered + rerun_releases).map { |file| load_yaml.call(File.join(workflow_dir, file)).fetch("name") }
+check(rerun_trigger.keys.sort == %w[schedule workflow_dispatch workflow_run] &&
+  rerun_trigger["workflow_run"] == {"workflows" => followed_names, "types" => ["completed"]},
+  "capacity rerun must wake for every completed covered or release run, under the workflows' current names")
+followed_paths = rerun.fetch("jobs").fetch("capacity-rerun")["if"].to_s.scan(/github\.event\.workflow_run\.path == '([^']+)'/).flatten
+check(followed_paths == (rerun_covered + rerun_releases).map { |file| ".github/workflows/#{file}" },
+  "capacity rerun must admit exactly the covered and release workflows by their files")
+off_ubuntu = Dir.glob(File.join(workflow_dir, "*.yml")).map { |path| File.basename(path) }.sort.select do |file|
+  load_yaml.call(File.join(workflow_dir, file)).fetch("jobs", {}).values.any? do |job|
+    job.key?("runs-on") && Array(job["runs-on"]).any? { |label| !label.to_s.start_with?("ubuntu-") }
+  end
+end
+check(off_ubuntu == (rerun_covered + rerun_releases + rerun_outside).sort,
+  "every workflow with a macOS job must be rerun after a capacity loss, be a release workflow, or be reviewed as outside the rerun")
+
 # Both existing protected contexts run for validation events. A skipped selected job
 # is an error, never a successful no-op, including reused workflow/matrix jobs.
 {

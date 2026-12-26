@@ -1,5 +1,6 @@
 """A metadata recheck that outwaited its queued validation is rerun once, exactly."""
 import copy
+from datetime import datetime, timedelta, timezone
 import importlib.util
 import io
 import os
@@ -10,6 +11,7 @@ from unittest import mock
 
 import test_ci_metadata_policy as meta
 import test_dependabot_merge_policy as bot
+import test_verify_ci_metadata as verifier
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('metadata_rerun', ROOT / 'scripts/ci-metadata-rerun.py')
@@ -18,6 +20,8 @@ spec.loader.exec_module(r)
 p = bot.p
 META = meta.META
 VALIDATED = '2026-11-04T07:00:00Z'
+DOCUMENTED = '2026-11-04T06:40:00Z'
+NOW = datetime(2026, 11, 4, 8, tzinfo=timezone.utc)
 TARGET = dict(pr=bot.NUMBER, head=bot.HEAD, run=META, attempt=1)
 BACKGROUND = dict(bot.TRUSTED, GITHUB_EVENT_NAME='workflow_run', GITHUB_JOB=r.JOB, PR_NUMBERS=f'[{bot.NUMBER}]')
 
@@ -29,12 +33,15 @@ class RerunAPI(meta.MetadataAPI):
         super().__init__(bot.Transcript(), bot.NUMBER, bot.HEAD, bot.BASE, bot.MERGE)
         self.base.run.update(display_title=f'CI validation v2 pr:{bot.NUMBER} head:{bot.HEAD} base:{bot.BASE} '
                                            f'source:{bot.MERGE} release:true asan:false concurrency:false')
-        required = next(j for j in self.base.jobs if j['name'] == 'CI Required')
-        required['completed_at'] = VALIDATED
+        self.gate('CI Required')['completed_at'] = VALIDATED
+        self.gate('Build Documentation')['completed_at'] = DOCUMENTED
         self.run.update(conclusion='failure', run_started_at='2026-11-04T01:50:35Z',
                         display_title=self.run['display_title'].replace('source:' + meta.SOURCE, 'source:' + bot.MERGE))
         meta.fail_gates(self.jobs, self.checks)
         self.posts, self.accept = [], True
+
+    def gate(self, name):
+        return next(j for j in self.base.jobs if j['name'] == name)
 
     def mutate(self, method, route, payload):
         self.posts.append((method, route, copy.deepcopy(payload)))
@@ -46,6 +53,11 @@ class RerunAPI(meta.MetadataAPI):
 
 
 class MetadataRerunTests(unittest.TestCase):
+    def setUp(self):
+        clock = mock.patch.object(r, 'utcnow', return_value=NOW)
+        clock.start()
+        self.addCleanup(clock.stop)
+
     def test_plans_only_the_failed_wait_that_began_before_validation_finished(self):
         self.assertEqual(r.targets(RerunAPI(), p, bot.NUMBER), [TARGET])
 
@@ -84,10 +96,48 @@ class MetadataRerunTests(unittest.TestCase):
                 self.assertEqual(r.targets(api, p, bot.NUMBER), [])
                 self.assertEqual(api.posts, [])
 
+    def test_gate_evidence_the_verifier_rejects_as_stale_is_not_rerun(self):
+        # A rerun of failed jobs keeps the completion time of the documentation gate
+        # that succeeded in an earlier attempt; CI Required itself is fresh.
+        for age, planned in ((timedelta(hours=23, minutes=59), True), (timedelta(hours=24, minutes=1), False)):
+            api = RerunAPI()
+            api.gate('Build Documentation')['completed_at'] = (NOW - age).strftime('%Y-%m-%dT%H:%M:%SZ')
+            with self.subTest(age=age), mock.patch('sys.stdout', new_callable=io.StringIO) as stdout:
+                self.assertEqual(r.targets(api, p, bot.NUMBER), [TARGET] if planned else [])
+                self.assertEqual(api.posts, [])
+                if planned:
+                    self.assertEqual(stdout.getvalue(), '')
+                else:
+                    self.assertIn('has its Build Documentation from', stdout.getvalue())
+                    self.assertIn('rerun all of its jobs, or push', stdout.getvalue())
+        # Without a failed metadata run there is nothing to explain.
+        api = RerunAPI()
+        api.gate('Build Documentation')['completed_at'] = '2026-11-02T07:00:00Z'
+        api.run.update(conclusion='success')
+        with mock.patch('sys.stdout', new_callable=io.StringIO) as stdout:
+            self.assertEqual(r.targets(api, p, bot.NUMBER), [])
+        self.assertEqual(stdout.getvalue(), '')
+
+    def test_the_freshness_bound_is_the_verifiers(self):
+        # The verifier, unchanged, reads both gates for the documentation check.
+        now = datetime.now(timezone.utc)
+        for age, accepted in ((r.FRESHNESS - timedelta(minutes=5), True), (r.FRESHNESS + timedelta(minutes=5), False)):
+            for name in r.METADATA.GATES:
+                t = verifier.Transcript()
+                next(j for j in t.jobs if j['name'] == name)['completed_at'] = (now - age).isoformat()
+                with self.subTest(age=age, gate=name):
+                    if accepted:
+                        self.assertEqual(verifier.gate.prove(t, t.event, t.env, 'Build Documentation')['run'], 10)
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'older than 24 hours'):
+                            verifier.gate.prove(t, t.event, t.env, 'Build Documentation')
+
     def test_untrusted_evidence_rejects_instead_of_guessing(self):
         for change in (lambda a: a.base.workflow.update(state='disabled_manually'),
-                       lambda a: next(j for j in a.base.jobs if j['name'] == 'CI Required').update(completed_at=None),
-                       lambda a: next(j for j in a.base.jobs if j['name'] == 'CI Required').update(conclusion='failure'),
+                       lambda a: a.gate('CI Required').update(completed_at=None),
+                       lambda a: a.gate('CI Required').update(conclusion='failure'),
+                       lambda a: a.gate('Build Documentation').update(completed_at='2026-11-04T06:40:00'),
+                       lambda a: a.gate('Build Documentation').update(conclusion='skipped'),
                        lambda a: a.run.update(run_started_at='2026-11-04T01:50:35')):
             api = RerunAPI()
             change(api)

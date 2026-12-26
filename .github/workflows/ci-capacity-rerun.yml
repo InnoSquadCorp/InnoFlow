@@ -1,0 +1,65 @@
+name: CI capacity rerun
+
+# When hosted macOS runners run short, GitHub cancels a queued job before any
+# step runs, with the annotation "The job was not acquired by Runner of type
+# hosted even after multiple attempts", and the run fails although nothing in
+# the change did. This job reruns the failed jobs of the newest run of CI (a
+# pull request validation or main) and of the Swift 6.2 lane when every job that
+# did not succeed lost its runner that way, or is an aggregate gate that failed
+# only because of them, until the run's eighth attempt. The jobs of the new
+# attempt still decide every check: a lost job runs again, it is never waived.
+# Release workflows are never rerun; their completion only wakes this job for
+# reruns it deferred while a release run waited for or held a runner. The
+# schedule catches a completion that no notification announced.
+# docs/CI_GATES.md, "Capacity reruns"; scripts/ci-capacity-rerun.py.
+on:
+  workflow_run:
+    workflows: [CI, Swift 6.2 (advisory), Release Preflight, Release Evidence Producer, Release Gate]
+    types: [completed]
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  capacity-rerun:
+    name: Rerun Jobs Without A Hosted Runner
+    # Only a failed or cancelled CI or Swift 6.2 run, or a release run that
+    # ended, can give this job work; a notification never starts it otherwise.
+    if: >-
+      github.repository == 'InnoSquadCorp/InnoFlow' &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/ci-capacity-rerun.yml@refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       ((github.event.workflow_run.path == '.github/workflows/ci.yml' ||
+         github.event.workflow_run.path == '.github/workflows/swift-6-2.yml') &&
+        (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled')) ||
+       github.event.workflow_run.path == '.github/workflows/release-preflight.yml' ||
+       github.event.workflow_run.path == '.github/workflows/release-evidence.yml' ||
+       github.event.workflow_run.path == '.github/workflows/cd.yml')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One decision at a time, and none dropped: a notification that waits
+    # still gets its turn.
+    concurrency:
+      group: ci-capacity-rerun
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      actions: write
+      checks: read
+      pull-requests: read
+    steps:
+      - name: Checkout trusted rerunner only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Rerun jobs that never got a hosted runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/ci-capacity-rerun.py
