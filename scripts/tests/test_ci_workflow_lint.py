@@ -48,21 +48,23 @@ class WorkflowLintTests(unittest.TestCase):
                     self.assertEqual(executable.stat().st_mode & 0o777, 0o700)
 
     def test_queue_lint_exception_cannot_hide_invalid_or_new_queue_values(self):
-        original = (ROOT / '.github/workflows/dependabot-auto-merge.yml').read_text()
-        others = [ROOT / '.github/workflows' / name for name in ('ci.yml', 'dependabot-ready.yml', 'docs-publish.yml')]
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / 'dependabot-auto-merge.yml'
-            path.write_text(original)
-            p.check_queue_compatibility(others + [path])
-            for changed in (
-                    original.replace('      queue: max', '      queue: invalid', 1),
-                    original.replace('      queue: max\n', '', 1),
-                    original.replace('      queue: max', '      queue: max\n      queue: max', 1),
-                    original + '\n  unreviewed:\n    concurrency:\n      queue: max\n',
-                    original + '\n  unreviewed:\n    concurrency:\n      "queue": max\n'):
-                path.write_text(changed)
-                with self.assertRaises(ValueError):
-                    p.check_queue_compatibility(others + [path])
+        names = ('ci.yml', 'dependabot-ready.yml', 'docs-publish.yml', 'dependabot-auto-merge.yml', 'ci-capacity-rerun.yml')
+        for name in ('dependabot-auto-merge.yml', 'ci-capacity-rerun.yml'):
+            original = (ROOT / '.github/workflows' / name).read_text()
+            others = [ROOT / '.github/workflows' / other for other in names if other != name]
+            with tempfile.TemporaryDirectory() as directory, self.subTest(name):
+                path = Path(directory) / name
+                path.write_text(original)
+                p.check_queue_compatibility(others + [path])
+                for changed in (
+                        original.replace('      queue: max', '      queue: invalid', 1),
+                        original.replace('      queue: max\n', '', 1),
+                        original.replace('      queue: max', '      queue: max\n      queue: max', 1),
+                        original + '\n  unreviewed:\n    concurrency:\n      queue: max\n',
+                        original + '\n  unreviewed:\n    concurrency:\n      "queue": max\n'):
+                    path.write_text(changed)
+                    with self.assertRaises(ValueError):
+                        p.check_queue_compatibility(others + [path])
 
     def test_diagnostics_exempt_only_exact_reviewed_queue_locations(self):
         paths = list((ROOT / '.github/workflows').glob('*.yml'))

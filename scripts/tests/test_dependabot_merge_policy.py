@@ -417,6 +417,7 @@ class DependabotPolicyTests(unittest.TestCase):
         self.assertEqual(self.api.native_check['conclusion'], 'failure')
 
     def test_ci_rerun_transport_is_only_a_terminal_empty_pr_target_skip(self):
+        # Coordinator runs from before ci-capacity-rerun.yml also have a capacity-rerun job.
         for name in ('metadata-rerun', 'capacity-rerun'):
             mutations = [lambda j,c: j.update(steps=[dict(name='unexpected execution')]),
                          lambda j,c: j.update(steps=None), lambda j,c: j.update(status='in_progress'),
@@ -701,12 +702,12 @@ class DependabotPolicyTests(unittest.TestCase):
         docc = (ROOT / '.github/workflows/docs.yml').read_text()
         docs = (ROOT / '.github/workflows/docs-publish.yml').read_text()
         self.assertEqual(coordinator.count('ref: refs/heads/main'), 2)
-        self.assertEqual(coordinator.count('ref: ${{ github.workflow_sha }}'), 6)
+        self.assertEqual(coordinator.count('ref: ${{ github.workflow_sha }}'), 5)
         inspect = coordinator.split('  inspect:\n', 1)[1].split('  ready-plan:\n', 1)[0]
         self.assertIn('ref: ${{ github.workflow_sha }}', inspect)
         self.assertIn('name: ' + p.COORDINATOR_SOURCE_STEP + '${{ github.workflow_sha }}', inspect)
-        self.assertEqual(coordinator.count('queue: max'), 5)
-        self.assertEqual(coordinator.count('persist-credentials: false'), 8)
+        self.assertEqual(coordinator.count('queue: max'), 4)
+        self.assertEqual(coordinator.count('persist-credentials: false'), 7)
         for unsafe in ['pull_request.head', 'secrets.', 'download-artifact', 'cache@', 'gh pr merge', 'pip install']:
             self.assertNotIn(unsafe, coordinator)
         self.assertIn('permissions: {}', notice)

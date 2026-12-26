@@ -153,11 +153,11 @@ class CoordinatorAdmissionTests(unittest.TestCase):
         # Written out by hand, not derived from the expressions: for every notification,
         # the API-calling jobs admitted when it targets a verified Dependabot PR and when
         # it targets human PRs only. bot-ready keeps every CI and Ready notification.
-        every = {'inspect', 'bot-ready', 'ready-plan', 'metadata-rerun', 'capacity-rerun'}
+        every = {'inspect', 'bot-ready', 'ready-plan', 'metadata-rerun'}
         table = {
             (CI, 'requested'): ({'inspect', 'bot-ready', 'ready-plan'}, {'inspect'}),
             (CI, 'in_progress'): ({'inspect', 'bot-ready', 'ready-plan'}, {'inspect'}),
-            (CI, 'completed'): (every, {'inspect', 'metadata-rerun', 'capacity-rerun'}),
+            (CI, 'completed'): (every, {'inspect', 'metadata-rerun'}),
             (READY, 'requested'): ({'inspect', 'bot-ready'}, {'inspect'}),
             (READY, 'in_progress'): ({'inspect', 'bot-ready'}, {'inspect'}),
             (READY, 'completed'): ({'inspect', 'bot-ready', 'ready-plan'}, {'inspect'}),
@@ -166,6 +166,8 @@ class CoordinatorAdmissionTests(unittest.TestCase):
             (NOTICE, 'completed'): ({'inspect', 'bot-ready', 'ready-plan'}, {'inspect'}),
         }
         source = (ROOT / '.github/workflows/dependabot-auto-merge.yml').read_text()
+        # Capacity reruns live in their own workflow (CapacityRerunAdmissionTests).
+        self.assertNotIn('\n  capacity-rerun:\n', source)
         trigger = source.split('\non:\n', 1)[1].split('\npermissions:\n', 1)[0]
         self.assertIn('  workflow_run:\n    workflows: [CI, Dependabot Review Notice, Dependabot Ready]\n'
                       '    types: [requested, in_progress, completed]\n', trigger)
@@ -181,7 +183,7 @@ class CoordinatorAdmissionTests(unittest.TestCase):
             if evaluate(condition(source, 'bot-ready'), values):
                 jobs.add('bot-ready')
             values['needs.bot-ready.result'] = 'success' if 'bot-ready' in jobs else 'skipped'
-            return jobs | {job for job in ('ready-plan', 'metadata-rerun', 'capacity-rerun')
+            return jobs | {job for job in ('ready-plan', 'metadata-rerun')
                            if evaluate(condition(source, job), values)}
 
         for (path, action), (bot, human) in table.items():
@@ -199,3 +201,34 @@ class CoordinatorAdmissionTests(unittest.TestCase):
                 self.assertEqual(admitted('pull_request_target', path, action, False), {'inspect'})
                 for original in ['push', 'workflow_dispatch', 'merge_group']:
                     self.assertEqual(admitted('workflow_run', CI, action, True, original), set())
+
+
+RERUNNER = {'github.repository': 'InnoSquadCorp/InnoFlow', 'github.ref': 'refs/heads/main',
+            'github.workflow_ref': 'InnoSquadCorp/InnoFlow/.github/workflows/ci-capacity-rerun.yml@refs/heads/main'}
+COVERED = ['.github/workflows/ci.yml', '.github/workflows/swift-6-2.yml']
+RELEASES = ['.github/workflows/release-preflight.yml', '.github/workflows/release-evidence.yml', '.github/workflows/cd.yml']
+
+
+class CapacityRerunAdmissionTests(unittest.TestCase):
+    def test_only_a_failed_followed_run_or_an_ended_release_run_starts_the_rerunner(self):
+        source = (ROOT / '.github/workflows/ci-capacity-rerun.yml').read_text()
+        trigger = source.split('\non:\n', 1)[1].split('\npermissions:\n', 1)[0]
+        self.assertEqual(trigger, "  workflow_run:\n"
+                         "    workflows: [CI, Swift 6.2 (advisory), Release Preflight, Release Evidence Producer, Release Gate]\n"
+                         "    types: [completed]\n  schedule:\n    - cron: '23 * * * *'\n  workflow_dispatch:\n")
+        expr = condition(source, 'capacity-rerun')
+        others = ['.github/workflows/docs.yml', '.github/workflows/coverage.yml', '.github/workflows/dependabot-ready.yml']
+        conclusions = ['success', 'failure', 'cancelled', 'skipped', 'timed_out', 'action_required', 'startup_failure', '']
+        for event in ['workflow_run', 'schedule', 'workflow_dispatch']:
+            for path in COVERED + RELEASES + others:
+                for conclusion in conclusions:
+                    values = {**RERUNNER, 'github.event_name': event, 'github.event.workflow_run.path': path,
+                              'github.event.workflow_run.conclusion': conclusion}
+                    # A notification is only a wake-up: it starts the job only when the run
+                    # can need a rerun, or when a release run ended and deferred ones may go.
+                    expected = event != 'workflow_run' or path in RELEASES or (
+                        path in COVERED and conclusion in {'failure', 'cancelled'})
+                    with self.subTest(event=event, path=path, conclusion=conclusion):
+                        self.assertEqual(evaluate(expr, values), expected)
+                        for key in RERUNNER:
+                            self.assertFalse(evaluate(expr, {**values, key: 'untrusted'}))

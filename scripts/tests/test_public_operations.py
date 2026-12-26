@@ -18,7 +18,7 @@ class PublicOperationsTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         files = p.LOCKS + ['Package.swift', p.SAMPLE + '/Package.swift', 'Tools/generate-docc.sh', '.github/dependabot.yml']
-        files += ['.github/workflows/' + n for n in ['ci.yml', 'coverage.yml', 'docs.yml', 'docs-publish.yml', 'asan.yml', 'dependabot-auto-merge.yml', 'dependabot-review-notice.yml', 'dependabot-ready.yml', 'dependabot-rebase.yml']]
+        files += ['.github/workflows/' + n for n in ['ci.yml', 'coverage.yml', 'docs.yml', 'docs-publish.yml', 'asan.yml', 'dependabot-auto-merge.yml', 'dependabot-review-notice.yml', 'dependabot-ready.yml', 'dependabot-rebase.yml', 'ci-capacity-rerun.yml']]
         for f in files:
             target = self.root / f
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -221,6 +221,7 @@ class PublicOperationsTests(unittest.TestCase):
 
     def test_workflow_run_sources_are_never_selected_by_run_name(self):
         publisher, coordinator = '.github/workflows/docs-publish.yml', '.github/workflows/dependabot-auto-merge.yml'
+        rerunner = '.github/workflows/ci-capacity-rerun.yml'
         for path, before, after in [
                 (publisher, "github.event.workflow_run.path == '.github/workflows/ci.yml'", "github.event.workflow_run.name == 'CI'"),
                 (publisher, "github.event.workflow_run.path == '.github/workflows/docs.yml'", "github.event.workflow_run.name == 'Documentation'"),
@@ -231,7 +232,9 @@ class PublicOperationsTests(unittest.TestCase):
                 (publisher, "github.event.workflow_run.path == '.github/workflows/ci.yml'", "github.event['workflow_run'].name == 'CI'"),
                 (publisher, "github.event.workflow_run.path == '.github/workflows/ci.yml'", "github.event['workflow_run'][ 'display_title' ] == 'CI'"),
                 (coordinator, "github.event.workflow_run.path != '.github/workflows/ci.yml'", "github.event.workflow_run['name'] != 'CI'"),
-                (coordinator, "github.event.workflow_run.path != '.github/workflows/ci.yml'", "github.event.workflow_run.name != 'CI'")]:
+                (coordinator, "github.event.workflow_run.path != '.github/workflows/ci.yml'", "github.event.workflow_run.name != 'CI'"),
+                (rerunner, "github.event.workflow_run.path == '.github/workflows/cd.yml'", "github.event.workflow_run.name == 'Release Gate'"),
+                (rerunner, "github.event.workflow_run.path == '.github/workflows/swift-6-2.yml'", "github.event.workflow_run['name'] == 'Swift 6.2 (advisory)'")]:
             with self.subTest(path=path, after=after):
                 original = (self.root / path).read_text()
                 self.assertEqual(original.count(before), 1)
@@ -629,6 +632,124 @@ class PublicOperationsTests(unittest.TestCase):
         self.reject(reporter, lambda t: t.replace('checks: read', 'checks: write'))
         self.reject('.github/workflows/ci.yml', lambda t: t.replace('contents: read', 'contents: write', 1))
         self.reject('.github/workflows/dependabot-review-notice.yml', lambda t: t.replace('permissions: {}', 'permissions: write-all'))
+
+    RERUNNER = '.github/workflows/ci-capacity-rerun.yml'
+    RERUN_DIFFERS = 'rerunner: ci-capacity-rerun.yml differs from its reviewed copy in check-public-operations.py'
+
+    def rerunner(self, text):
+        """The rerunner gate's verdict on this workflow text: None, or its rejection."""
+        (self.root / self.RERUNNER).write_text(text)
+        try:
+            p.rerunner_boundaries(self.root)
+        except ValueError as error:
+            return str(error)
+        return None
+
+    def test_rerunner_changes_only_together_with_its_reviewed_copy(self):
+        trusted = "github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/ci-capacity-rerun.yml@refs/heads/main'"
+        failed = "(github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled')"
+        released = "       github.event.workflow_run.path == '.github/workflows/cd.yml')\n"
+        command = '        run: python3 -B scripts/ci-capacity-rerun.py\n'
+        cases = [
+            # Only background events start it, never one a pull request or a person's push controls.
+            ('on:\n', 'on:\n  pull_request_target:\n', 0),
+            ('on:\n', 'on:\n  pull_request:\n', 0),
+            ('on:\n', 'on:\n  push:\n    branches: [main]\n', 0),
+            ('    types: [completed]\n', '    types: [requested, completed]\n', 0),
+            ('    workflows: [CI, ', '    workflows: [CI, Documentation, ', 0),
+            ("    - cron: '23 * * * *'\n", "    - cron: '* * * * *'\n", 0),
+            ('  workflow_dispatch:\n', '  workflow_dispatch:\n    inputs:\n      run:\n        type: string\n', 0),
+            # The workflow and its job hold exactly the reviewed permissions.
+            ('permissions:\n  contents: read\n', 'permissions: write-all\n', 0),
+            ('      contents: read\n', '      contents: write\n', 0),
+            ('      pull-requests: read\n', '      pull-requests: write\n', 0),
+            ('      checks: read\n', '      checks: write\n', 0),
+            ('      checks: read\n', '      checks: read\n      # reviewed\n      id-token: write\n', 0),
+            ('    permissions:\n      contents: read\n', '    permissions: write-all\n', 0),
+            # Only the trusted rerunner of the workflow's own commit runs, on a hosted runner.
+            ('ref: ${{ github.workflow_sha }}', 'ref: ${{ github.event.workflow_run.head_sha }}', 0),
+            ('ref: ${{ github.workflow_sha }}', 'ref: refs/heads/main', 0),
+            ('persist-credentials: false', 'persist-credentials: true', 0),
+            ('          sparse-checkout: scripts\n', '', 0),
+            ('          persist-credentials: false\n', '          persist-credentials: false\n          repository: someone/else\n', 0),
+            ('    runs-on: ubuntu-latest\n', '    runs-on: self-hosted\n', 0),
+            ('    timeout-minutes: 5\n', '    timeout-minutes: 60\n', 0),
+            ('    timeout-minutes: 5\n', '    timeout-minutes: 5\n    continue-on-error: true\n', 0),
+            ('    timeout-minutes: 5\n', '    timeout-minutes: 5\n    env:\n      GITHUB_API_URL: https://example.test\n', 0),
+            ('    timeout-minutes: 5\n', '    timeout-minutes: 5\n    strategy:\n      matrix:\n        again: [1, 2]\n', 0),
+            # The trusted guard and the admitted notifications are held as a whole.
+            (trusted, 'true', 0),
+            ("github.ref == 'refs/heads/main'", "github.ref != ''", 0),
+            ("github.repository == 'InnoSquadCorp/InnoFlow'", 'true', 0),
+            (failed, "github.event.workflow_run.conclusion != 'success'", 0),
+            (failed, 'true', 0),
+            (released, released[:-2] + " ||\n       github.event.workflow_run.path == '.github/workflows/coverage.yml')\n", 0),
+            ("github.event.workflow_run.path == '.github/workflows/ci.yml'", "github.event.workflow_run.event == 'pull_request'", 0),
+            # One decision at a time, none dropped.
+            ('      cancel-in-progress: false\n', '      cancel-in-progress: true\n', 0),
+            ('      group: ci-capacity-rerun\n', '      group: ci-capacity-rerun-${{ github.run_id }}\n', 0),
+            ('      queue: max\n', '', 0),
+            # The rerun step runs unconditionally, with only the job token.
+            ('          GH_TOKEN: ${{ github.token }}\n', '          GH_TOKEN: ${{ secrets.ADMIN_TOKEN }}\n', 0),
+            ('          GH_TOKEN: ${{ github.token }}\n', '          GH_TOKEN: ${{ github.token }}\n          RUN_ID: ${{ github.event.workflow_run.id }}\n', 0),
+            (command, '        run: python3 -B scripts/ci-capacity-rerun.py || true\n', 0),
+            (command, command + '        continue-on-error: true\n', 0),
+            ('      - name: Rerun jobs that never got a hosted runner\n',
+             '      - name: Anything\n        run: echo anything\n      - name: Rerun jobs that never got a hosted runner\n', 0),
+            ('      - name: Rerun jobs that never got a hosted runner\n',
+             "      - name: Rerun jobs that never got a hosted runner\n        if: github.event_name == 'schedule'\n", 0),
+            ('name: CI capacity rerun\n', 'name: CI\n', 0),
+        ]
+        original = (self.root / self.RERUNNER).read_text()
+        for before, after, occurrence in cases:
+            with self.subTest(before=before, after=after):
+                parts = original.split(before)
+                self.assertGreater(len(parts), occurrence + 1, before)
+                changed = before.join(parts[:occurrence + 1]) + after + before.join(parts[occurrence + 1:])
+                (self.root / self.RERUNNER).write_text(changed)
+                with self.assertRaisesRegex(ValueError, '^' + re.escape(self.RERUN_DIFFERS)):
+                    p.validate(self.root)
+        (self.root / self.RERUNNER).write_text(original)
+        p.validate(self.root)
+        verdict = self.rerunner(original.replace('      actions: write\n', '      actions: write\n      issues: write\n'))
+        self.assertEqual(verdict.splitlines()[0], self.RERUN_DIFFERS + '; change both together:')
+        self.assertIn('\n+      issues: write\n', verdict + '\n')
+
+    def test_every_rerunner_line_is_held_by_the_reviewed_copy(self):
+        original = (self.root / self.RERUNNER).read_text()
+        lines = original.split('\n')
+        content = [index for index, line in enumerate(lines) if line.strip() and not line.lstrip(' ').startswith('#')]
+        self.assertEqual(len(content), len(p.RERUNNER.splitlines()))
+        self.assertIsNone(self.rerunner(original))
+        checked = 0
+        for index in content:
+            line = lines[index]
+            for change, changed in [('removed', lines[:index] + lines[index + 1:]),
+                                    ('commented out', lines[:index] + [line[:len(line) - len(line.lstrip(' '))] + '# ' + line.lstrip(' ')] + lines[index + 1:]),
+                                    ('repeated', lines[:index + 1] + lines[index:]),
+                                    ('extended', lines[:index] + [line + ' x'] + lines[index + 1:]),
+                                    ('deeper', lines[:index] + ['  ' + line] + lines[index + 1:])]:
+                with self.subTest(line=line, change=change):
+                    verdict = self.rerunner('\n'.join(changed))
+                    self.assertTrue(verdict is not None and verdict.startswith(self.RERUN_DIFFERS), verdict)
+                    checked += 1
+        self.assertEqual(checked, len(p.RERUNNER.splitlines()) * 5)
+        # Comments are free outside the folded condition, where YAML reads them as content.
+        header = lines.index('    if: >-')
+        self.assertIsNone(self.rerunner('\n'.join(lines[:header] + ['    # why'] + lines[header:])))
+        verdict = self.rerunner('\n'.join(lines[:header + 2] + ["      # || github.event_name == 'push'"] + lines[header + 2:]))
+        self.assertTrue(verdict is not None and verdict.startswith(self.RERUN_DIFFERS), verdict)
+        # Dependabot moves the checkout pin and its release comment; nothing else is open.
+        pinned = re.findall(r'(?m)^        uses: (actions/checkout@[0-9a-f]{40} # v[0-9.]+)$', original)
+        self.assertEqual((len(pinned), original.count('uses:')), (1, 1))
+        self.assertIsNone(self.rerunner(original.replace(pinned[0], 'actions/checkout@' + 'a' * 40 + ' # v8')))
+        for other in ['actions/checkout@v7', 'someone/checkout@' + 'a' * 40 + ' # v7.0.1']:
+            verdict = self.rerunner(original.replace(pinned[0], other))
+            self.assertTrue(verdict is not None and verdict.startswith(self.RERUN_DIFFERS), verdict)
+        self.assertEqual(original.count('# Release workflows are'), 1)
+        self.assertEqual(self.rerunner(original.replace('# Release workflows are', '# Release\u2028workflows are')),
+                         'rerunner: ci-capacity-rerun.yml may end a line only with a line feed')
+        self.assertIsNone(self.rerunner(original))
 
 
 if __name__ == '__main__':

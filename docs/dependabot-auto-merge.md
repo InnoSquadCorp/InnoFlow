@@ -29,7 +29,6 @@ artifacts or PR-controlled shell commands execute with write permission.
 | native Ready | contents, actions, checks, pull-requests read |
 | post-merge | contents, pull-requests read; actions write |
 | metadata-rerun | contents, pull-requests read; actions write |
-| capacity-rerun | contents, checks, pull-requests read; actions write |
 | Review Notice | no permissions, checkout, dependencies, secrets or artifacts |
 | Dependabot rebase | contents, actions, pull-requests read; optional `DEPENDABOT_REBASE_TOKEN` in one step |
 
@@ -99,16 +98,16 @@ included, travels as POST.
 
 Hosted macOS arm64 capacity shortages cancel queued validation jobs before any
 step runs, with GitHub's annotation "The job was not acquired by Runner of type
-hosted even after multiple attempts". Nothing replaces the failed CI Required
-that follows. The coordinator's `capacity-rerun` job (`ci-capacity-rerun.py`)
-reruns only the failed jobs of the latest validation of the current PR head, and
-only for its first attempt. Every failed job must be either such a capacity
-cancellation (no runner, no step, that exact failure annotation) or an aggregate
-gate whose aggregation step alone failed. A real failure, a timeout or a
-cancellation by a newer push is the change's verdict and is never rerun. The
-rerun's own jobs decide every check, and a capacity loss in the rerun waits for
-an operator. Main-branch CI is outside this job: failed main runs still need
-operator review.
+hosted even after multiple attempts". The coordinator does not rerun them: the
+separate `ci-capacity-rerun.yml` reruns the failed jobs of the newest pull
+request validation, `main` CI or Swift 6.2 lane run when every failure is such a
+cancellation or an aggregate gate that only reported one, up to the run's
+eighth attempt ([capacity reruns](CI_GATES.md#capacity-reruns)). A real
+failure, a timeout or a cancellation by a person or a newer push is the
+change's verdict and is never rerun, and the rerun's own jobs decide every
+check. Once the validation of a pull request succeeds, rerun or not, the
+coordinator's `metadata-rerun` reruns a metadata-only check that failed before
+it.
 
 Optional requested reviewers/teams are notifications for an exactly verified
 same-repository Dependabot PR, not an additional approval requirement. Requests
@@ -255,7 +254,7 @@ can change that job's decision.
 | Notification | Jobs that run |
 | --- | --- |
 | CI `requested`, `in_progress` | inspect; for a verified bot also bot-ready and the Ready planner |
-| CI `completed` | the same, plus metadata-rerun and capacity-rerun |
+| CI `completed` | the same, plus metadata-rerun |
 | Ready `requested`, `in_progress` | inspect; for a verified bot also bot-ready |
 | Ready `completed` | inspect; for a verified bot also bot-ready and the Ready planner |
 | Review Notice `completed` | inspect; for a verified bot also bot-ready and the Ready planner |
@@ -269,8 +268,8 @@ can change that job's decision.
   and skips the reporter's `requested` and `in_progress`. A bot armed in a run
   without the planner is refreshed by the next run that has it, as after a
   `pull_request_target` event.
-- The rerun writers read CI runs only, so among notifications only a completed
-  CI run can give them work.
+- The metadata rerun writer reads CI runs only, so among notifications only a
+  completed CI run can give it work.
 - `bot-ready` keeps every CI and Ready notification, including the one that
   cancels a bot's request when its CI is rerun.
 
