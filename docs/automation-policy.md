@@ -282,8 +282,9 @@ The coordinator skips non-PR CI notifications before allocating an inspector and
 skips the Ready planner when its authoritative target list is empty. It starts a
 job for a `workflow_run` notification only when that notification can change
 the job's decision: one inspector per review notice, the Ready planner only for
-a verified bot and a terminal reporter, and the CI rerun writers only for a
-completed CI run. See [the shared request budget](dependabot-auto-merge.md#the-shared-request-budget).
+a verified bot and a terminal reporter, and the metadata rerun writer only for
+a completed CI run. Jobs lost to runner capacity are rerun by a separate
+workflow ([capacity reruns](CI_GATES.md#capacity-reruns)). See [the shared request budget](dependabot-auto-merge.md#the-shared-request-budget).
 Main push, schedule and manual post-merge recovery retain their separate
 admission path.
 

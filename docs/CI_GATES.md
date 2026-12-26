@@ -160,6 +160,110 @@ The canonical release-evidence policy also requires the `coverage` command at
 the legacy `local-preflight` stage, now executed in CI. The current policy
 requires 28 checks; earlier adoption counts are historical.
 
+## Capacity reruns
+
+When the hosted macOS runners (`macos-26`, `xcode-27`, `macos-15`) run short,
+GitHub cancels a queued job before any step runs and annotates it with "The job
+was not acquired by Runner of type hosted even after multiple attempts". Nothing
+in the change failed, yet `CI Required` then rejects the run ("expected
+success, got 'abandoned'"), and nothing reran such a job on its own except one
+first-attempt rerun of a pull request validation. In December 2026 a validation
+needed up to five attempts, a lost job waited between a quarter of an hour and
+seven hours before GitHub cancelled it, and nothing reran a failed `main` run.
+
+`ci-capacity-rerun.yml` runs `scripts/ci-capacity-rerun.py`, which requests a
+rerun of the failed jobs of a run (`POST …/rerun-failed-jobs`) only when all of
+this holds:
+
+- The run is a run of `ci.yml` or `swift-6-2.yml` in this repository: the
+  validation of an open pull request into `main` whose title binds the pull
+  request and its current head, or a push or dispatch run on `main`. A `ci.yml`
+  run on `main` must be for the current tip. Metadata-only runs, forks, other
+  branches, merge queue runs and every release workflow are left alone.
+- It is the newest run of its concurrency queue. A rerun joins the queue again,
+  where `ci.yml` cancels every other run and `swift-6-2.yml` replaces the one
+  that waits, so an older run is never rerun. The queues are the workflows'
+  concurrency groups: the validations of a pull request, the push and dispatch
+  runs of a workflow on `main`, and each `ci.yml` dispatch that verifies a
+  Dependabot merge (`CI / Dependabot merge #<N>`), which `ci.yml` queues by its
+  pull request, apart from the other runs on `main`.
+- Its latest attempt failed or was cancelled, and the run has had fewer than
+  eight attempts, counting the first and every rerun a person started. Eight
+  attempts keep a run trying for hours; then a person decides.
+- Every job of that attempt that did not succeed or skip either lost its
+  runner, that is, it was cancelled with no runner and no step and GitHub's
+  capacity annotation is its only failure annotation, or it is an aggregate
+  gate (`CI Required`, `Build Documentation`) whose aggregation step alone
+  failed. At least one job lost its runner. A failure, a timeout, a job a
+  runner took, a cancellation by a person or by a newer push, and the capacity
+  notice without the failure annotation each keep the run's verdict.
+
+Right before the request the script reads the run, its queue, the pull
+request head or the tip of `main`, and last the release runs again. One decision sends at most one
+request: after an unknown reply it reads the run back, an attempt that did not
+appear fails the job, and a later wake-up decides afresh. The jobs of the new
+attempt decide every check. The required checks and the 28 release checks are
+unchanged, and a job that loses its runner in all eight attempts stays failed
+for a person: a missing runner is retried, never waived.
+
+The job runs when a run of either workflow fails or is cancelled, when a
+release run (`release-preflight.yml`, `release-evidence.yml`, `cd.yml`)
+completes, hourly at minute 23, and by dispatch on `main`. A notification only
+names a run; the script reads everything else from the API. Release runs are
+evidence or publication that only a person starts (`RELEASING.md`), so none is
+rerun here. While a release run is queued or in progress, every rerun waits,
+because its jobs would compete with the release for the same few macOS runners:
+once the read before a request finds one, that request and every later one of
+the same wake-up wait, and the release run's completion starts a scan. A
+release run that starts after that read can still meet the rerun's jobs, since
+nothing serializes the two workflows. The scan considers the newest run
+of each queue created in the last three days and catches a completion that no
+notification announced. The completion of an attempt that a job token
+requested is announced as well (PR 115 on 2026-12-18).
+
+The metadata-only `CI Required` and `Build Documentation` of a pull request are
+not rerun when its validation restarts: they fail again as soon as they see a
+failed attempt, and waiting would poll for hours. Once the validation succeeds,
+the coordinator's `metadata-rerun` reruns a metadata run that failed before
+([Dependabot auto-merge](dependabot-auto-merge.md)), but only while the
+verifier can accept the evidence. A rerun of failed jobs lists every job in
+its new attempt, and a job it did not run again keeps the completion time of
+the attempt that ran it, while the metadata verifier accepts the validation's
+`CI Required` and `Build Documentation` only within 24 hours of their
+completion. When the documentation gate succeeded more than 24 hours before the
+validation turns green, the coordinator leaves the metadata run failed and says
+so in its log. Rerunning all of the validation's jobs (`gh run rerun <run-id>`,
+without `--failed`), or a push, gives the gates fresh evidence, and the
+coordinator reruns the metadata run once that validation succeeds. Reuse of a
+validation by `main` CI also takes only jobs that completed within 24 hours, so
+after such a merge `main` CI runs in full.
+
+The job draws on the repository's shared job-token request budget
+([the shared request budget](dependabot-auto-merge.md#the-shared-request-budget)):
+a few requests for a notification that cannot lead to a rerun, about one more
+per lost job for one that can, and a few per queue for a scan. Its token can
+write Actions only to request reruns and reads contents, checks and pull
+requests. It has no secret and no `pull_request_target` trigger, and it checks
+out only `scripts/` of its own commit. One run decides at a time, and a
+notification that waits is not dropped.
+
+`check-public-operations.py` holds the workflow to a reviewed copy.
+`check-ci-efficiency.rb` holds its triggers to the current names of the
+workflows it follows and requires every workflow with a job off the Ubuntu
+runners to be followed, a release workflow, or reviewed as outside the rerun:
+manual or tag-only (`asan.yml`, `runtime-provisioning-probe.yml`, `docs.yml` on
+a tag), called by `ci.yml`, whose run is the one rerun (`coverage.yml`,
+`docs.yml`), or a non-blocking measurement (`benchmark-trend.yml`,
+`contract-fixture-measurement.yml`). `scripts/tests/test_ci_capacity_rerun.py`
+covers the decisions.
+
+When the documentation job of a `main` run succeeded before a rerun of its
+failed jobs, the run keeps that earlier attempt's artifact, and
+`docs-publish.yml` publishes only an artifact of a run's latest attempt: such a
+run turns green without publishing the site. The scheduled `Publish
+Documentation` run then warns that current `main` is not published, and a
+manual `Documentation` run (`docs.yml`) on `main` publishes it.
+
 ## Runtime gate policy (2026-10-06)
 
 The owner-approved policy supersedes the earlier 32-check requirement. Only

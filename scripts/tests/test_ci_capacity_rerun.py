@@ -1,219 +1,490 @@
-"""Validation jobs GitHub never gave a hosted runner are rerun once, exactly."""
+"""Jobs GitHub never gave a hosted runner are rerun a bounded number of times, and nothing else is."""
 import copy
+from datetime import datetime, timedelta, timezone
 import importlib.util
 import io
+import json
 import os
 from pathlib import Path
 import re
+import tempfile
 import unittest
 from unittest import mock
-
-import test_dependabot_merge_policy as bot
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('capacity_rerun', ROOT / 'scripts/ci-capacity-rerun.py')
 r = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(r)
-p = bot.p
-SMOKE = 'Canonical Sample UI Smoke Tests'
-TARGET = dict(pr=bot.NUMBER, head=bot.HEAD, run=bot.RUN, attempt=1)
-BACKGROUND = dict(bot.TRUSTED, GITHUB_EVENT_NAME='workflow_run', GITHUB_JOB=r.JOB, PR_NUMBERS=f'[{bot.NUMBER}]')
+operations_spec = importlib.util.spec_from_file_location('operations', ROOT / 'scripts/check-public-operations.py')
+operations = importlib.util.module_from_spec(operations_spec)
+operations_spec.loader.exec_module(operations)
+P = r.P
+
+REPO = dict(id=100, full_name=P.REPOSITORY)
+HEAD, TIP, BASE, MERGE = 'a' * 40, 'b' * 40, 'd' * 40, 'e' * 40
+PR = 77
 NOTICE = 'Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.'
+WORKFLOW_IDS = {r.CI: 10, r.MINIMUM: 20, **{path: 30 + index for index, path in enumerate(r.RELEASES)}}
+TRUSTED = dict(GITHUB_REPOSITORY=P.REPOSITORY, GITHUB_REF='refs/heads/main', GITHUB_JOB=r.JOB,
+               GITHUB_WORKFLOW_REF=f'{P.REPOSITORY}/{r.WORKFLOW}@refs/heads/main', GH_TOKEN='token')
+SMOKE = 'Canonical Sample UI Smoke Tests'
+DOCS = 'Documentation / Build Documentation'
+LANE = 'Core and Sample Packages (Swift 6.2, advisory)'
 
 
-def check_id(job):
-    return int(job['check_run_url'].rsplit('/', 1)[1])
+def ago(hours):
+    return (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
-class CapacityAPI(bot.Transcript):
-    """PR #77 run 42005581343: the UI smoke job never got a runner and CI Required failed."""
+def title(number=PR, head=HEAD):
+    return (f'CI validation v2 pr:{number} head:{head} base:{BASE} source:{MERGE} '
+            'release:false asan:false concurrency:false')
+
+
+class FakeGitHub:
+    """GitHub as the rerunner reads it: runs, jobs, annotations, pull requests and main."""
 
     def __init__(self):
-        super().__init__()
-        self.run.update(conclusion='failure', display_title=(
-            f'CI validation v2 pr:{bot.NUMBER} head:{bot.HEAD} base:{bot.BASE} source:{bot.MERGE} '
-            'release:true asan:false concurrency:false'))
-        self.annotations = {}
-        self.cancel(SMOKE)
-        required = next(j for j in self.jobs if j['name'] == 'CI Required')
-        required.update(conclusion='failure')
-        required['steps'] = [dict(name='Set up job', status='completed', conclusion='success'),
-                             dict(name=r.METADATA.GATES['CI Required'], status='completed', conclusion='failure'),
-                             dict(name='Verify prior validation for metadata', status='completed', conclusion='skipped')]
-        self.posts, self.accept = [], True
+        self.workflows = {path: dict(id=number, path=path, state='active') for path, number in WORKFLOW_IDS.items()}
+        self.tip = TIP
+        self.pulls = {PR: dict(number=PR, state='open', base=dict(ref='main', repo=REPO), head=dict(sha=HEAD, repo=REPO))}
+        self.runs, self.jobs, self.annotations = {}, {}, {}
+        self.posts, self.accept, self.broken, self.reads = [], True, set(), []
+        self.next_check = 5000
 
-    def cancel(self, name, message=r.CAPACITY):
-        job = next(j for j in self.jobs if j['name'] == name)
+    def run(self, run_id, path=r.CI, number=30, hours=1, **fields):
+        """A completed failed run of `path` whose first attempt lost the jobs named in `lost`."""
+        lost = fields.pop('lost', [LANE] if path == r.MINIMUM else [SMOKE])
+        run = dict(id=run_id, run_number=number, run_attempt=1, workflow_id=WORKFLOW_IDS[path], path=path,
+                   repository=REPO, head_repository=REPO, status='completed', conclusion='failure',
+                   created_at=ago(hours), head_sha=HEAD, head_branch='feature', event='pull_request',
+                   display_title=title())
+        if path == r.MINIMUM:
+            run.update(event='push', head_branch='main', head_sha=TIP, display_title='Swift 6.2 (advisory)')
+        run.update(fields)
+        self.runs[run_id] = run
+        names = [LANE] if path == r.MINIMUM else \
+            ['CI Plan', 'Lint', 'Package Tests (Core)', SMOKE, 'Coverage Gate / coverage', DOCS, 'CI Required', 'Build Documentation']
+        gates = r.COVERED.get(path, {})
+        jobs = []
+        for name in names:
+            self.next_check += 1
+            job = dict(id=self.next_check, name=name, status='completed', conclusion='success', runner_id=7,
+                       runner_name='GitHub Actions 7', steps=[dict(name='Run', status='completed', conclusion='success')],
+                       check_run_url=f'https://api.github.com/repos/{P.REPOSITORY}/check-runs/{self.next_check}')
+            if name in gates:
+                job['steps'] = [dict(name='Set up job', status='completed', conclusion='success'),
+                                dict(name=gates[name], status='completed', conclusion='success'),
+                                dict(name='Verify prior validation for metadata', status='completed', conclusion='skipped')]
+            jobs.append(job)
+        self.jobs[run_id] = jobs
+        for name in lost:
+            self.lose(run_id, name)
+        return run
+
+    def job(self, run_id, name):
+        return next(job for job in self.jobs[run_id] if job['name'] == name)
+
+    def lose(self, run_id, name, *messages):
+        job = self.job(run_id, name)
         job.update(conclusion='cancelled', runner_id=0, runner_name='', steps=[])
-        self.annotations[check_id(job)] = [dict(annotation_level='failure', message=message),
-                                           dict(annotation_level='notice', message=NOTICE)]
+        self.annotations[job['id']] = [dict(annotation_level='failure', message=m) for m in messages or [r.CAPACITY]]
+        self.annotations[job['id']].append(dict(annotation_level='notice', message=NOTICE))
+        # The aggregate gates report the lost job and fail in their aggregation step only.
+        for gate, step in r.COVERED.get(self.runs[run_id]['path'], {}).items():
+            if gate == 'CI Required' or name == DOCS:
+                aggregate = self.job(run_id, gate)
+                aggregate['conclusion'] = 'failure'
+                next(s for s in aggregate['steps'] if s['name'] == step)['conclusion'] = 'failure'
         return job
 
     def get(self, route):
-        found = re.fullmatch(rf'repos/{p.REPOSITORY}/actions/runs/([0-9]+)', route)
-        if found and int(found[1]) != bot.RUN:
-            self.reads.append(route)
-            return copy.deepcopy(next(run for run in self.runs if run['id'] == int(found[1])))
-        return super().get(route)
+        path = self.local(route)
+        self.reads.append(path)
+        if path in self.broken:
+            raise ConnectionError('GitHub API reply broken: IncompleteRead')
+        if path == '':
+            return copy.deepcopy(REPO)
+        if path == 'git/ref/heads/main':
+            return dict(ref='refs/heads/main', object=dict(type='commit', sha=self.tip))
+        found = re.fullmatch(r'actions/workflows/([\w.-]+)', path)
+        if found:
+            return copy.deepcopy(self.workflows['.github/workflows/' + found[1]])
+        found = re.fullmatch(r'actions/runs/([0-9]+)', path)
+        if found:
+            return copy.deepcopy(self.runs[int(found[1])])
+        found = re.fullmatch(r'pulls/([0-9]+)', path)
+        if found:
+            return copy.deepcopy(self.pulls[int(found[1])])
+        raise AssertionError('unexpected GET ' + route)
 
     def pages(self, route, key=None):
-        found = re.fullmatch(rf'repos/{p.REPOSITORY}/check-runs/([0-9]+)/annotations', route)
+        path = self.local(route)
+        self.reads.append(path)
+        if path in self.broken:
+            raise ConnectionError('GitHub API reply broken: IncompleteRead')
+        found = re.fullmatch(r'actions/workflows/([\w.-]+)/runs\?created=%3E%3D(\S+)', path)
         if found:
-            self.reads.append(route)
+            assert key == 'workflow_runs'
+            return [copy.deepcopy(run) for run in self.runs.values()
+                    if run['path'] == '.github/workflows/' + found[1] and run['created_at'] >= found[2]]
+        found = re.fullmatch(r'actions/runs/([0-9]+)/attempts/([0-9]+)/jobs', path)
+        if found:
+            assert key == 'jobs' and int(found[2]) == self.runs[int(found[1])]['run_attempt']
+            return copy.deepcopy(self.jobs[int(found[1])])
+        found = re.fullmatch(r'check-runs/([0-9]+)/annotations', path)
+        if found:
             return copy.deepcopy(self.annotations.get(int(found[1]), []))
-        if route == f'repos/{p.REPOSITORY}/actions/runs/{bot.RUN}/attempts/1/jobs':
-            # The interrupted first attempt stays readable after a rerun.
-            self.reads.append(route)
-            return copy.deepcopy(self.jobs)
-        return super().pages(route, key)
+        found = re.fullmatch(r'actions/runs\?status=(queued|in_progress)', path)
+        if found:
+            return [copy.deepcopy(run) for run in self.runs.values() if run['status'] == found[1]]
+        raise AssertionError('unexpected page read ' + route)
 
     def mutate(self, method, route, payload):
-        self.posts.append((method, route, copy.deepcopy(payload)))
+        self.posts.append((method, self.local(route), copy.deepcopy(payload)))
+        found = re.fullmatch(r'actions/runs/([0-9]+)/rerun-failed-jobs', self.local(route))
+        assert method == 'POST' and found and payload == {}
         if not self.accept:
             raise OSError('lost reply')
-        self.run.update(run_attempt=self.run['run_attempt'] + 1, status='queued', conclusion=None)
-        return None
+        self.runs[int(found[1])].update(run_attempt=self.runs[int(found[1])]['run_attempt'] + 1,
+                                        status='queued', conclusion=None)
+
+    @staticmethod
+    def local(route):
+        prefix = f'repos/{P.REPOSITORY}'
+        assert route == prefix or route.startswith(prefix + '/'), route
+        return route[len(prefix) + 1:]
+
+
+def plan(api, run_id, path=r.CI):
+    return r.plan(api, path, run_id, REPO['id'])
 
 
 class CapacityRerunTests(unittest.TestCase):
-    def test_plans_the_latest_validation_that_only_runner_capacity_cancelled(self):
-        self.assertEqual(r.targets(CapacityAPI(), p, bot.NUMBER), [TARGET])
-        api = CapacityAPI()
-        for name in ('Lint', 'Package Build (macOS)'):
-            api.cancel(name)
-        next(j for j in api.jobs if j['name'] == 'Coverage Gate / coverage').update(conclusion='skipped', steps=[])
-        self.assertEqual(r.targets(api, p, bot.NUMBER), [TARGET])
-        api = CapacityAPI()
-        api.runs.append(dict(api.run, id=bot.RUN + 1, run_number=31, conclusion='failure', display_title=(
-            f'CI metadata-only v1 pr:{bot.NUMBER} head:{bot.HEAD} base:{bot.BASE} action:edited source:{bot.MERGE}')))
-        self.assertEqual(r.targets(api, p, bot.NUMBER), [TARGET])
+    def run_job(self, api, event='schedule', notified=None, **environment):
+        """The rerun job's exit status and printed lines, as GitHub would start it."""
+        with tempfile.TemporaryDirectory() as temp:
+            event_path = Path(temp) / 'event.json'
+            event_path.write_text(json.dumps({'workflow_run': {'id': notified}} if notified else {}))
+            values = dict(TRUSTED, GITHUB_EVENT_NAME=event, GITHUB_EVENT_PATH=str(event_path), **environment)
+            with mock.patch.object(P, 'GitHub', return_value=api), mock.patch.dict(os.environ, values, clear=True), \
+                    mock.patch.object(r.time, 'sleep'), mock.patch('sys.stdout', new_callable=io.StringIO) as out, \
+                    mock.patch('sys.stderr', new_callable=io.StringIO) as err:
+                status = r.main()
+        return status, out.getvalue(), err.getvalue()
 
-    def test_nothing_is_planned_when_the_failure_is_the_change_or_already_handled(self):
+    def test_reruns_a_validation_whose_only_failures_are_lost_runners(self):
+        api = FakeGitHub()
+        api.run(901)
+        label, target, reason = plan(api, 901)
+        self.assertEqual((target, reason), (dict(path=r.CI, run=901, attempt=1, head=HEAD, queue=f'pr:{PR}'), None))
+        status, out, _ = self.run_job(api, 'workflow_run', 901)
+        self.assertEqual(status, 0)
+        self.assertEqual(api.posts, [('POST', 'actions/runs/901/rerun-failed-jobs', {})])
+        self.assertIn(f'ci.yml run 901 (pr:{PR}) attempt 1: failed jobs rerun as attempt 2', out)
+        # Several lost jobs, a skipped job and the documentation gate change nothing.
+        api = FakeGitHub()
+        api.run(902, lost=['Lint', 'Package Tests (Core)', SMOKE, DOCS])
+        api.job(902, 'Coverage Gate / coverage').update(conclusion='skipped', steps=[])
+        self.assertIsNotNone(plan(api, 902)[1])
+
+    def test_reruns_main_ci_and_the_swift_6_2_lane(self):
+        api = FakeGitHub()
+        api.run(911, event='push', head_branch='main', head_sha=TIP, display_title='CI validation / push / refs/heads/main')
+        api.run(921, r.MINIMUM, number=5)
+        self.assertEqual(plan(api, 911)[1]['queue'], 'main')
+        self.assertEqual(plan(api, 921, r.MINIMUM)[1]['queue'], 'main')
+        status, out, _ = self.run_job(api)
+        self.assertEqual(status, 0, out)
+        self.assertEqual(sorted(route for _, route, _ in api.posts),
+                         ['actions/runs/911/rerun-failed-jobs', 'actions/runs/921/rerun-failed-jobs'])
+        # A Dependabot merge reaches main without a push; its recovery dispatch is main CI.
+        api = FakeGitHub()
+        api.run(912, event='workflow_dispatch', head_branch='main', head_sha=TIP, display_title='CI / Dependabot merge #45')
+        self.assertEqual(plan(api, 912)[1]['queue'], 'dependabot:45')
+
+    def test_a_dependabot_recovery_dispatch_has_its_own_queue(self):
+        # ci.yml queues it by its PR (`…-dependabot-<N>`), apart from main's push and dispatch runs.
+        main_run = dict(event='push', head_branch='main', head_sha=TIP, display_title='CI validation / push / refs/heads/main')
+        recovery = dict(main_run, event='workflow_dispatch', display_title='CI / Dependabot merge #45')
+        dispatch = dict(main_run, event='workflow_dispatch', display_title='CI validation / workflow_dispatch / refs/heads/main')
+        waiting = dict(status='queued', conclusion=None, lost=[])
+        # A newer ordinary dispatch supersedes main's push run, not the recovery run.
+        api = FakeGitHub()
+        api.run(911, number=35, hours=3, **main_run)
+        api.run(912, number=36, hours=2, **recovery)
+        api.run(913, number=37, hours=1, **waiting, **dispatch)
+        self.assertEqual(plan(api, 911)[2], 'a newer run of its queue supersedes it')
+        status, _, err = self.run_job(api)
+        self.assertEqual(status, 0, err)
+        self.assertEqual(api.posts, [('POST', 'actions/runs/912/rerun-failed-jobs', {})])
+        # A newer recovery run supersedes the older one of its PR, not main's push run.
+        api = FakeGitHub()
+        api.run(911, number=35, hours=3, **main_run)
+        api.run(912, number=36, hours=2, **recovery)
+        api.run(914, number=38, hours=1, **waiting, **recovery)
+        api.run(915, number=39, hours=1, **waiting, **dict(recovery, display_title='CI / Dependabot merge #46'))
+        self.assertEqual(plan(api, 912)[2], 'a newer run of its queue supersedes it')
+        status, _, err = self.run_job(api)
+        self.assertEqual(status, 0, err)
+        self.assertEqual(api.posts, [('POST', 'actions/runs/911/rerun-failed-jobs', {})])
+        # Only a dispatch of ci.yml carries that queue: a push or a lane run of that title stays on main's.
+        api = FakeGitHub()
+        api.run(916, **dict(recovery, event='push'))
+        api.run(921, r.MINIMUM, number=5, display_title='CI / Dependabot merge #45', event='workflow_dispatch')
+        self.assertEqual(plan(api, 916)[1]['queue'], 'main')
+        self.assertEqual(plan(api, 921, r.MINIMUM)[1]['queue'], 'main')
+
+    def test_each_attempt_is_rerun_until_the_bound(self):
+        for attempt in range(1, r.MAX_ATTEMPT + 2):
+            api = FakeGitHub()
+            api.run(901, run_attempt=attempt)
+            with self.subTest(attempt=attempt):
+                label, target, reason = plan(api, 901)
+                if attempt < r.MAX_ATTEMPT:
+                    self.assertEqual(target['attempt'], attempt)
+                else:
+                    self.assertIsNone(target)
+                    self.assertEqual(reason, f'reached the bound of {r.MAX_ATTEMPT} attempts; a person decides')
+        self.assertEqual(r.MAX_ATTEMPT, 8)
+
+    def test_the_change_s_own_verdict_is_never_rerun(self):
         def job(name):
-            return lambda a: next(j for j in a.jobs if j['name'] == name)
+            return lambda a: a.job(901, name)
+        main_run = dict(event='push', head_branch='main', head_sha=TIP, display_title='CI validation / push / refs/heads/main')
         cases = {
-            'real job failure': lambda a: job('Lint')(a).update(conclusion='failure'),
-            'cancelled after a runner took it': lambda a: job(SMOKE)(a).update(runner_id=1000052823, runner_name='GitHub Actions 1000052823'),
-            'cancelled after steps ran': lambda a: job(SMOKE)(a).update(steps=[dict(name='Set up job', conclusion='success')]),
-            'cancelled by a newer push': lambda a: a.cancel(SMOKE, 'Canceling since a higher priority waiting request for ci-CI-77-validation exists'),
-            'capacity notice only': lambda a: a.annotations.update({check_id(job(SMOKE)(a)): [dict(annotation_level='notice', message=NOTICE)]}),
-            'capacity text as a warning': lambda a: a.annotations.update({check_id(job(SMOKE)(a)): [dict(annotation_level='warning', message=r.CAPACITY)]}),
-            'timed out': lambda a: job(SMOKE)(a).update(conclusion='timed_out'),
-            'aggregate failed outside aggregation': lambda a: job('CI Required')(a)['steps'][0].update(conclusion='failure'),
-            'only the aggregate failed': lambda a: job(SMOKE)(a).update(conclusion='success', runner_id=7, steps=[dict(name='Run', conclusion='success')]),
-            'rerun already used': lambda a: a.run.update(run_attempt=2),
-            'validation running': lambda a: a.run.update(status='in_progress', conclusion=None),
-            'validation succeeded': lambda a: a.run.update(conclusion='success'),
-            'newer validation': lambda a: a.runs.append(dict(a.run, id=bot.RUN + 1, run_number=31, status='queued', conclusion=None)),
-            'validation of another PR': lambda a: a.run.update(display_title=a.run['display_title'].replace(f'pr:{bot.NUMBER} ', 'pr:46 ')),
-            'validation of another head': lambda a: a.run.update(display_title=a.run['display_title'].replace(f'head:{bot.HEAD}', 'head:' + '0' * 40)),
-            'validation title forged': lambda a: a.run.update(display_title='CI validation v2 forged'),
-            'foreign workflow': lambda a: a.run.update(workflow_id=999),
-            'foreign head repository': lambda a: a.run.update(head_repository=dict(id=999)),
-            'no validation': lambda a: setattr(a, 'runs', []),
-            'closed PR': lambda a: a.pr.update(state='closed'),
-            'fork PR': lambda a: a.pr['head'].update(repo=dict(id=999)),
-            'retargeted PR': lambda a: a.pr['base'].update(ref='release'),
+            'a real failure': lambda a: job('Lint')(a).update(conclusion='failure'),
+            'a timeout': lambda a: job('Lint')(a).update(conclusion='timed_out'),
+            'a job a runner took': lambda a: job(SMOKE)(a).update(runner_id=1000052823, runner_name='GitHub Actions 1000052823'),
+            'a job whose steps ran': lambda a: job(SMOKE)(a).update(steps=[dict(name='Set up job', status='completed', conclusion='success')]),
+            'a run a newer push cancelled': lambda a: a.lose(901, SMOKE, 'Canceling since a higher priority waiting request for ci-CI-77-validation exists'),
+            'a run a person cancelled': lambda a: a.lose(901, SMOKE, 'The run was canceled by @someone.'),
+            'a person cancelled what capacity left': lambda a: a.lose(901, 'Lint', 'The run was canceled by @someone.'),
+            'capacity and another failure on one job': lambda a: a.lose(901, SMOKE, r.CAPACITY, 'The operation was canceled.'),
+            'the capacity notice only': lambda a: a.annotations.update({job(SMOKE)(a)['id']: [dict(annotation_level='notice', message=NOTICE)]}),
+            'the capacity text as a warning': lambda a: a.annotations.update({job(SMOKE)(a)['id']: [dict(annotation_level='warning', message=r.CAPACITY)]}),
+            'an aggregate that failed outside its aggregation': lambda a: job('CI Required')(a)['steps'][0].update(conclusion='failure'),
+            'an aggregate whose aggregation step did not fail': lambda a: job('CI Required')(a)['steps'][1].update(conclusion='cancelled'),
+            'an aggregate without its aggregation step': lambda a: job('CI Required')(a)['steps'][1].update(name='Something else'),
+            'an aggregate alone': lambda a: job(SMOKE)(a).update(conclusion='success', runner_id=7, runner_name='x', steps=[dict(name='Run', status='completed', conclusion='success')]),
+            # A run cancelled while it waited for its concurrency group never had jobs.
+            'an attempt cancelled before it had jobs': lambda a: (a.runs[901].update(conclusion='cancelled'), a.jobs.update({901: []})),
+            'a run still running': lambda a: a.runs[901].update(status='in_progress', conclusion=None),
+            'a run that succeeded': lambda a: a.runs[901].update(conclusion='success'),
+            'a newer validation of the PR': lambda a: a.run(903, number=31, hours=0.5, status='queued', conclusion=None, lost=[]),
+            'a newer validation of the PR that also failed': lambda a: a.run(903, number=31, hours=0.5),
+            'a PR head that moved': lambda a: a.pulls[PR]['head'].update(sha=TIP),
+            'a closed PR': lambda a: a.pulls[PR].update(state='closed'),
+            'a PR into another base': lambda a: a.pulls[PR]['base'].update(ref='develop'),
+            'a fork PR': lambda a: a.pulls[PR]['head'].update(repo=dict(id=999)),
+            'a run from a fork': lambda a: a.runs[901].update(head_repository=dict(id=999)),
+            'a metadata-only run': lambda a: a.runs[901].update(display_title=f'CI metadata-only v1 pr:{PR} head:{HEAD} base:{BASE} action:edited source:{MERGE}'),
+            'a title naming another head': lambda a: a.runs[901].update(display_title=title(head=TIP)),
+            'a forged title': lambda a: a.runs[901].update(display_title='CI validation v2 forged'),
+            'a merge queue run': lambda a: a.runs[901].update(event='merge_group', head_branch='gh-readonly-queue/main/pr-77'),
+            'a develop push': lambda a: a.runs[901].update(event='push', head_branch='develop'),
+            'a main run main moved past': lambda a: (a.runs[901].update(main_run), setattr(a, 'tip', HEAD), a.runs[901].update(head_sha=TIP)),
+            'a main run a newer main run supersedes': lambda a: (a.runs[901].update(main_run), a.run(904, number=32, hours=0.5, lost=[], status='completed', conclusion='success', **main_run)),
         }
         for name, change in cases.items():
-            api = CapacityAPI()
+            api = FakeGitHub()
+            api.run(901)
             change(api)
             with self.subTest(name):
-                self.assertEqual(r.targets(api, p, bot.NUMBER), [])
-                self.assertEqual(r.request(api, p, TARGET), f'PR{bot.NUMBER} run{bot.RUN} attempt1: no longer eligible')
-                self.assertEqual(api.posts, [])
+                label, target, reason = plan(api, 901)
+                self.assertIsNone(target)
+                self.assertTrue(reason, label)
+                status, out, err = self.run_job(api, 'workflow_run', 901)
+                self.assertEqual((status, api.posts), (0, []), out + err)
 
-    def test_untrusted_evidence_rejects_instead_of_guessing(self):
-        for change in (lambda a: a.workflow.update(state='disabled_manually'),
-                       lambda a: next(j for j in a.jobs if j['name'] == SMOKE).update(check_run_url='https://example.com/1'),
-                       lambda a: a.runs.append(dict(a.run, id='901'))):
-            api = CapacityAPI()
+    def test_a_swift_6_2_run_off_main_or_superseded_is_left_alone(self):
+        for name, fields, newer in [('a branch run', dict(head_branch='swift-6.2-fix'), False),
+                                    ('a newer lane run', {}, True), ('a lost and a failed job', {}, False)]:
+            api = FakeGitHub()
+            api.run(921, r.MINIMUM, number=5, **fields)
+            if newer:
+                api.run(922, r.MINIMUM, number=6, hours=0.5, status='queued', conclusion=None, lost=[])
+            if name == 'a lost and a failed job':
+                api.jobs[921].append(dict(api.jobs[921][0], id=4999, name='Other', conclusion='failure', runner_id=7,
+                                          runner_name='x', steps=[dict(name='Run', status='completed', conclusion='failure')]))
+            with self.subTest(name):
+                self.assertIsNone(plan(api, 921, r.MINIMUM)[1])
+        # The lane has no aggregate gate: a job named like CI's is a failure like any other.
+        api = FakeGitHub()
+        api.run(921, r.MINIMUM, number=5)
+        api.jobs[921].append(dict(api.jobs[921][0], id=4999, name='CI Required', conclusion='failure', runner_id=7, runner_name='x',
+                                  steps=[dict(name=r.METADATA.GATES['CI Required'], status='completed', conclusion='failure')]))
+        self.assertIsNone(plan(api, 921, r.MINIMUM)[1])
+
+    def test_release_runs_are_never_rerun_and_defer_every_rerun_while_they_run(self):
+        api = FakeGitHub()
+        api.run(901)
+        api.run(931, r.RELEASES[0], number=3, event='workflow_dispatch', head_branch='main', head_sha=TIP,
+                display_title='Release Preflight', lost=[])
+        api.jobs[931] = [dict(api.jobs[901][3], id=4900)]
+        api.annotations[4900] = [dict(annotation_level='failure', message=r.CAPACITY)]
+        # The completion of a release run is a wake-up for a scan; the release run itself is not followed.
+        status, out, err = self.run_job(api, 'workflow_run', 931)
+        self.assertEqual(status, 0, err)
+        self.assertEqual(api.posts, [('POST', 'actions/runs/901/rerun-failed-jobs', {})])
+        self.assertNotIn('931', out)
+        for running in ('queued', 'in_progress'):
+            api = FakeGitHub()
+            api.run(901)
+            api.run(931, r.RELEASES[2], number=3, event='push', head_branch='6.2.0', head_sha=TIP,
+                    display_title='Release Gate', status=running, conclusion=None, lost=[])
+            with self.subTest(running=running):
+                status, out, err = self.run_job(api, 'workflow_run', 901)
+                self.assertEqual((status, api.posts), (0, []), err)
+                self.assertIn(f'deferred while release run 931 of {r.RELEASES[2]} waits for or holds a runner', out)
+        # The state of release runs is read again right before each request, so one that
+        # starts while earlier runs are handled defers the rest, which are not read again.
+        api = FakeGitHub()
+        api.pulls[46] = dict(api.pulls[PR], number=46, head=dict(sha=TIP, repo=REPO))
+        api.pulls[78] = dict(api.pulls[PR], number=78, head=dict(sha=BASE, repo=REPO))
+        api.run(901, number=30, hours=2)
+        api.run(902, number=31, hours=1, head_sha=TIP, display_title=title(46, TIP))
+        api.run(903, number=32, hours=1, head_sha=BASE, display_title=title(78, BASE))
+        rerun = api.mutate
+        def mutate(method, route, payload):
+            rerun(method, route, payload)
+            api.run(931, r.RELEASES[1], number=3, event='workflow_dispatch', head_branch='main', head_sha=TIP,
+                    display_title='Release Evidence Producer', status='queued', conclusion=None, lost=[])
+        api.mutate = mutate
+        status, out, err = self.run_job(api)
+        self.assertEqual(status, 0, err)
+        self.assertEqual(api.posts, [('POST', 'actions/runs/902/rerun-failed-jobs', {})])
+        self.assertIn(f'ci.yml run 901 (pr:{PR}) attempt 1: deferred while release run 931 of {r.RELEASES[1]}', out)
+        self.assertIn('ci.yml run 903 (pr:78) attempt 1: deferred while release run 931', out)
+        self.assertEqual(api.reads.count('actions/runs/903'), 1)
+        # A release state that cannot be read keeps that run's checks; the next request reads it again.
+        api = FakeGitHub()
+        api.pulls[46] = dict(api.pulls[PR], number=46, head=dict(sha=TIP, repo=REPO))
+        api.run(901, number=30, hours=2)
+        api.run(902, number=31, hours=1, head_sha=TIP, display_title=title(46, TIP))
+        read = api.pages
+        reads = []
+        def pages(route, key=None):
+            if route.endswith('/actions/runs?status=queued'):
+                reads.append(route)
+                if len(reads) == 1:
+                    raise ConnectionError('GitHub API reply broken: IncompleteRead')
+            return read(route, key)
+        api.pages = pages
+        status, out, err = self.run_job(api)
+        self.assertEqual(status, 1, out)
+        self.assertIn('ci.yml run 902 (pr:46) attempt 1: no capacity rerun: GitHub API reply broken', err)
+        self.assertEqual(api.posts, [('POST', 'actions/runs/901/rerun-failed-jobs', {})])
+        self.assertEqual(len(reads), 2)
+        # A notification from any other workflow is refused.
+        api = FakeGitHub()
+        api.run(901)
+        api.runs[901]['path'] = '.github/workflows/docs.yml'
+        status, _, err = self.run_job(api, 'workflow_run', 901)
+        self.assertEqual((status, api.posts), (1, []))
+        self.assertIn('notification from a workflow this job does not follow', err)
+
+    def test_a_scan_considers_only_the_newest_run_of_each_queue_within_its_window(self):
+        api = FakeGitHub()
+        api.run(901, number=30, hours=5)
+        api.run(902, number=31, hours=4)
+        api.pulls[46] = dict(api.pulls[PR], number=46, head=dict(sha=TIP, repo=REPO))
+        api.run(905, number=34, hours=24 * r.SCAN_DAYS + 1, head_sha=TIP, display_title=title(46, TIP))
+        main_run = dict(event='push', head_branch='main', head_sha=TIP, display_title='CI validation / push / refs/heads/main')
+        api.run(911, number=35, hours=3, **main_run)
+        api.run(912, number=36, hours=2, status='completed', conclusion='success', lost=[], **main_run)
+        with mock.patch.object(r, 'plan', wraps=r.plan) as planned:
+            status, out, err = self.run_job(api)
+        self.assertEqual(status, 0, err)
+        # The older validation of PR 77 and main run 911 are superseded; PR 46's only run is too old for a scan.
+        self.assertEqual([call.args[2] for call in planned.call_args_list], [902])
+        self.assertEqual(api.posts, [('POST', 'actions/runs/902/rerun-failed-jobs', {})])
+        # A notification reaches a run of any age.
+        api = FakeGitHub()
+        api.pulls[46] = dict(api.pulls[PR], number=46, head=dict(sha=TIP, repo=REPO))
+        api.run(905, number=34, hours=24 * r.SCAN_DAYS + 1, head_sha=TIP, display_title=title(46, TIP))
+        self.assertEqual(self.run_job(api, 'workflow_run', 905)[0], 0)
+        self.assertEqual(api.posts, [('POST', 'actions/runs/905/rerun-failed-jobs', {})])
+
+    def test_the_request_rechecks_the_run_right_before_posting(self):
+        def newer(a):
+            a.run(903, number=31, hours=0.5, status='queued', conclusion=None, lost=[])
+        for name, change, expected in [
+                ('another rerun started', lambda a: a.runs[901].update(run_attempt=2, status='queued', conclusion=None), 'changed meanwhile; left alone'),
+                ('a newer validation arrived', newer, 'a newer run of its queue supersedes it'),
+                ('the PR moved', lambda a: a.pulls[PR]['head'].update(sha=TIP), f'PR {PR} no longer awaits this head into main')]:
+            api = FakeGitHub()
+            api.run(901)
+            label, target, _ = plan(api, 901)
             change(api)
-            with self.assertRaises(p.Rejected):
-                r.targets(api, p, bot.NUMBER)
-            self.assertEqual(api.posts, [])
-
-    def test_one_failed_job_rerun_is_requested_and_not_repeated(self):
-        api = CapacityAPI()
-        self.assertIn('capacity-cancelled jobs rerun', r.request(api, p, TARGET))
-        self.assertEqual(api.posts, [('POST', f'repos/{p.REPOSITORY}/actions/runs/{bot.RUN}/rerun-failed-jobs', {})])
-        self.assertIn('no longer eligible', r.request(api, p, TARGET))
-        # A rerun that loses capacity again waits for an operator.
-        api.run.update(status='completed', conclusion='failure')
-        self.assertEqual(r.targets(api, p, bot.NUMBER), [])
-        self.assertEqual(len(api.posts), 1)
+            with self.subTest(name):
+                self.assertEqual(r.request(api, label, target, REPO['id']), f'{label}: {expected}')
+                self.assertEqual(api.posts, [])
 
     def test_an_unconfirmed_request_is_reported_without_a_second_post(self):
-        api = CapacityAPI()
+        api = FakeGitHub()
+        api.run(901)
         api.accept = False
-        with mock.patch.object(r.time, 'sleep'), mock.patch('sys.stderr', new_callable=io.StringIO) as stderr, \
-                self.assertRaisesRegex(p.Rejected, 'unconfirmed'):
-            r.request(api, p, TARGET)
+        status, out, err = self.run_job(api, 'workflow_run', 901)
+        self.assertEqual(status, 1)
         self.assertEqual(len(api.posts), 1)
-        self.assertIn('rerun request raised OSError: lost reply', stderr.getvalue())
+        self.assertIn('rerun request raised OSError: lost reply', err)
+        self.assertIn('rerun outcome unconfirmed; no automatic retry', err)
 
-    def test_entrypoint_requires_the_trusted_background_writer(self):
-        api = CapacityAPI()
-        with mock.patch.object(r, 'load', return_value=p), mock.patch.object(p, 'GitHub', return_value=api), \
-                mock.patch.dict(os.environ, BACKGROUND, clear=True):
-            self.assertEqual(r.main(), 0)
-        self.assertEqual(len(api.posts), 1)
-        # A broken reply for one PR (normalized to ConnectionError) leaves the others to proceed.
-        api = CapacityAPI()
-        read = api.get
-        def get(route):
-            if route == f'repos/{p.REPOSITORY}/pulls/999':
-                raise ConnectionError('GitHub API reply broken: IncompleteRead')
-            return read(route)
-        api.get = get
-        with mock.patch.object(r, 'load', return_value=p), mock.patch.object(p, 'GitHub', return_value=api), \
-                mock.patch.dict(os.environ, dict(BACKGROUND, PR_NUMBERS=f'[999, {bot.NUMBER}]'), clear=True), \
-                mock.patch('sys.stderr', new_callable=io.StringIO) as stderr:
-            self.assertEqual(r.main(), 1)
-        self.assertIn('PR999: no capacity rerun: GitHub API reply broken', stderr.getvalue())
-        self.assertEqual(len(api.posts), 1)
-        for change in (dict(GITHUB_EVENT_NAME='pull_request_target'), dict(GITHUB_JOB='metadata-rerun'),
-                       dict(GITHUB_REF='refs/heads/unmerged'), dict(PR_NUMBERS='[45, 45]'), dict(PR_NUMBERS='["45"]')):
-            api = CapacityAPI()
-            with mock.patch.object(r, 'load', return_value=p), mock.patch.object(p, 'GitHub', return_value=api), \
-                    mock.patch.dict(os.environ, dict(BACKGROUND, **change), clear=True), self.subTest(change=change):
-                self.assertEqual(r.main(), 1)
+    def test_unreadable_evidence_rejects_one_run_and_leaves_the_others(self):
+        for name, change in [('an inactive workflow', lambda a: a.workflows[r.CI].update(state='disabled_manually')),
+                             ('a foreign check association', lambda a: a.job(901, SMOKE).update(check_run_url='https://example.com/1')),
+                             ('a malformed creation time', lambda a: a.runs[901].update(created_at='yesterday')),
+                             ('a broken reply', lambda a: a.broken.add('actions/runs/901/attempts/1/jobs'))]:
+            api = FakeGitHub()
+            api.run(901, hours=2)
+            api.run(921, r.MINIMUM, number=5)
+            change(api)
+            with self.subTest(name):
+                status, out, err = self.run_job(api)
+                self.assertEqual(status, 1, out)
+                self.assertIn('ci.yml run 901', err)
+                self.assertEqual(api.posts, [('POST', 'actions/runs/921/rerun-failed-jobs', {})])
+        # A scan follows only runs whose title binds their head; a notification names its run.
+        api = FakeGitHub()
+        api.run(901, head_sha='main')
+        status, _, err = self.run_job(api, 'workflow_run', 901)
+        self.assertEqual((status, api.posts), (1, []))
+        self.assertIn('ci.yml run 901: no capacity rerun: unverifiable run identity', err)
+
+    def test_only_the_trusted_background_job_runs(self):
+        for change in (dict(GITHUB_EVENT_NAME='pull_request_target'), dict(GITHUB_EVENT_NAME='push'),
+                       dict(GITHUB_JOB='metadata-rerun'), dict(GITHUB_REF='refs/heads/unmerged'),
+                       dict(GITHUB_REPOSITORY='someone/InnoFlow'),
+                       dict(GITHUB_WORKFLOW_REF=f'{P.REPOSITORY}/.github/workflows/dependabot-auto-merge.yml@refs/heads/main'),
+                       dict(GITHUB_WORKFLOW_REF=f'{P.REPOSITORY}/{r.WORKFLOW}@refs/heads/feature')):
+            api = FakeGitHub()
+            api.run(901)
+            event = change.pop('GITHUB_EVENT_NAME', 'schedule')
+            with self.subTest(change=change, event=event):
+                status, _, err = self.run_job(api, event, **change)
+                self.assertEqual((status, api.posts), (1, []))
+                self.assertIn('Capacity rerun rejected', err)
+        for event in ({}, {'workflow_run': {}}, {'workflow_run': {'id': '901'}}, {'workflow_run': {'id': -1}}, []):
+            api = FakeGitHub()
+            api.run(901)
+            with tempfile.TemporaryDirectory() as temp, self.subTest(event=event):
+                path = Path(temp) / 'event.json'
+                path.write_text(json.dumps(event))
+                values = dict(TRUSTED, GITHUB_EVENT_NAME='workflow_run', GITHUB_EVENT_PATH=str(path))
+                with mock.patch.object(P, 'GitHub', return_value=api), mock.patch.dict(os.environ, values, clear=True), \
+                        mock.patch('sys.stderr', new_callable=io.StringIO):
+                    self.assertEqual(r.main(), 1)
                 self.assertEqual(api.posts, [])
 
-    def test_coordinator_runs_the_writer_only_for_trusted_background_events(self):
-        source = (ROOT / '.github/workflows/dependabot-auto-merge.yml').read_text()
-        job = source.split('\n  capacity-rerun:\n', 1)[1]
-        expression = re.search(r'(?m)^    if: (.*)', job)[1]
-        def allowed(**overrides):
-            values = {'needs.inspect.result': 'success', 'github.repository': p.REPOSITORY,
-                      'github.ref': 'refs/heads/main', 'github.event_name': 'workflow_run',
-                      'github.workflow_ref': p.REPOSITORY + '/.github/workflows/dependabot-auto-merge.yml@refs/heads/main',
-                      'needs.inspect.outputs.prs': '[77]',
-                      'github.event.workflow_run.path': p.CI_PATH, 'github.event.action': 'completed'}
-            values.update(overrides)
-            evaluated = expression
-            for name, value in values.items():
-                evaluated = evaluated.replace(name, repr(value))
-            return eval(evaluated.replace('&&', 'and').replace('||', 'or'), {'__builtins__': {}})
-        for event in ('workflow_run', 'schedule', 'push', 'workflow_dispatch'):
-            self.assertTrue(allowed(**{'github.event_name': event}))
-        # The writer reads CI runs only, so among notifications only a completed CI run
-        # can give it work; periodic and main reconciliation never depend on one.
-        stale = ({'github.event.action': 'requested'}, {'github.event.action': 'in_progress'},
-                 {'github.event.workflow_run.path': p.NOTICE_PATH},
-                 {'github.event.workflow_run.path': '.github/workflows/dependabot-ready.yml'})
-        for change in stale:
-            self.assertFalse(allowed(**change))
-            for event in ('schedule', 'push', 'workflow_dispatch'):
-                self.assertTrue(allowed(**dict(change, **{'github.event_name': event})))
-        for change in ({'github.event_name': 'pull_request_target'}, {'github.ref': 'refs/heads/unmerged'},
-                       {'github.workflow_ref': 'branch workflow'}, {'needs.inspect.result': 'failure'},
-                       {'needs.inspect.outputs.prs': '[]'}, {'needs.inspect.outputs.prs': ''}):
-            self.assertFalse(allowed(**change))
-        self.assertIn('    permissions:\n      contents: read\n      actions: write\n      checks: read\n'
-                      '      pull-requests: read\n', job)
-        self.assertIn('run: python3 -B scripts/ci-capacity-rerun.py', job)
-        self.assertIn('group: ci-capacity-rerun', job)
+    def test_the_script_follows_exactly_the_workflows_the_reviewed_rerunner_admits(self):
+        copy_text = operations.RERUNNER
+        admitted = re.findall(r"github\.event\.workflow_run\.path == '([^']+)'", copy_text)
+        self.assertEqual(admitted, list(r.COVERED) + list(r.RELEASES))
+        self.assertIn(f"github.workflow_ref == '{P.REPOSITORY}/{r.WORKFLOW}@refs/heads/main'", copy_text)
+        self.assertIn(f'\n  {r.JOB}:\n', copy_text)
+        self.assertIn('\n        run: python3 -B scripts/ci-capacity-rerun.py\n', copy_text)
+        self.assertEqual(r.COVERED, {r.CI: r.METADATA.GATES, r.MINIMUM: {}})
 
 
 if __name__ == '__main__':

@@ -20,7 +20,6 @@ PERMISSIONS = {
     'post-merge-plan': {'contents': 'read', 'actions': 'read', 'pull-requests': 'read'},
     'post-merge': {'contents': 'read', 'actions': 'write', 'pull-requests': 'read'},
     'metadata-rerun': {'contents': 'read', 'actions': 'write', 'pull-requests': 'read'},
-    'capacity-rerun': {'contents': 'read', 'actions': 'write', 'checks': 'read', 'pull-requests': 'read'},
 }
 # The only workflow holding a non-GITHUB_TOKEN credential: background events
 # only, read-only job token, one secret in one step, immutable trusted source.
@@ -135,6 +134,61 @@ jobs:
           SELECTED_SOURCE: ${{ needs.select-source.outputs.source }}
         run: python3 -B scripts/publish-docs.py
 """.replace(ANY_PIN, OPEN_PIN)
+# The capacity rerunner as reviewed: every line of ci-capacity-rerun.yml outside comments, in
+# order. Its one job may rerun the failed jobs of a run, so it starts only on background events
+# (the completion of a run it follows, its hourly scan, a dispatch on main), never on an event a
+# pull request controls. Its condition reads only the workflow file and conclusion of the run
+# that woke it, and its script only that run's id: everything else comes from the API. It checks
+# out no pull request code, holds no secret, and decides one wake-up at a time without dropping
+# one. The workflow changes only together with this copy.
+RERUNNER = """\
+name: CI capacity rerun
+on:
+  workflow_run:
+    workflows: [CI, Swift 6.2 (advisory), Release Preflight, Release Evidence Producer, Release Gate]
+    types: [completed]
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capacity-rerun:
+    name: Rerun Jobs Without A Hosted Runner
+    if: >-
+      github.repository == 'InnoSquadCorp/InnoFlow' &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref == 'InnoSquadCorp/InnoFlow/.github/workflows/ci-capacity-rerun.yml@refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       ((github.event.workflow_run.path == '.github/workflows/ci.yml' ||
+         github.event.workflow_run.path == '.github/workflows/swift-6-2.yml') &&
+        (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled')) ||
+       github.event.workflow_run.path == '.github/workflows/release-preflight.yml' ||
+       github.event.workflow_run.path == '.github/workflows/release-evidence.yml' ||
+       github.event.workflow_run.path == '.github/workflows/cd.yml')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: ci-capacity-rerun
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      actions: write
+      checks: read
+      pull-requests: read
+    steps:
+      - name: Checkout trusted rerunner only
+        uses: actions/checkout@<any full commit with its release>
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Rerun jobs that never got a hosted runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/ci-capacity-rerun.py
+""".replace(ANY_PIN, OPEN_PIN)
 # Some YAML readers end a line at these as well, where a comment line could carry a live one.
 OTHER_LINE_ENDINGS = re.compile('[\x85\u2028\u2029]')
 # `workflow_run.name`, `workflow_run['name']` and `['workflow_run'].name` read one field.
@@ -240,7 +294,7 @@ def reviewed(source):
     Only spaces indent, and only a `#` behind them makes a line a comment. A block scalar is
     kept whole: every line deeper than its key is part of its value, a `#` line and a line of
     spaces included, and so is a blank line between two of them. That is every multi-line
-    value the reviewed publisher has; a quoted or plain scalar running over lines is not
+    value the reviewed workflows have; a quoted or plain scalar running over lines is not
     followed, and the gate's tests hold the copy to the forms that are.
     """
     kept, scalar, held = [], None, []
@@ -266,14 +320,23 @@ def reviewed(source):
     return '\n'.join(kept) + '\n'
 
 
-def publisher_boundaries(root):
-    source = (root / '.github/workflows/docs-publish.yml').read_text()
-    require(not OTHER_LINE_ENDINGS.search(source), 'publisher: docs-publish.yml may end a line only with a line feed')
+def held_to_copy(root, label, name, copy):
+    """A workflow that changes only together with its reviewed copy in this file."""
+    source = (root / '.github/workflows' / name).read_text()
+    require(not OTHER_LINE_ENDINGS.search(source), f'{label}: {name} may end a line only with a line feed')
     found = reviewed(source)
-    if found != PUBLISHER:
-        changes = list(difflib.unified_diff(PUBLISHER.splitlines(), found.splitlines(), lineterm='', n=2))[2:]
-        raise ValueError('publisher: docs-publish.yml differs from its reviewed copy in check-public-operations.py; '
+    if found != copy:
+        changes = list(difflib.unified_diff(copy.splitlines(), found.splitlines(), lineterm='', n=2))[2:]
+        raise ValueError(f'{label}: {name} differs from its reviewed copy in check-public-operations.py; '
                          'change both together:\n' + '\n'.join(changes).replace(OPEN_PIN, ANY_PIN))
+
+
+def publisher_boundaries(root):
+    held_to_copy(root, 'publisher', 'docs-publish.yml', PUBLISHER)
+
+
+def rerunner_boundaries(root):
+    held_to_copy(root, 'rerunner', 'ci-capacity-rerun.yml', RERUNNER)
 
 
 def workflow_boundaries(root):
@@ -288,7 +351,7 @@ def workflow_boundaries(root):
         found = declared_permissions(job)
         require(found is not None, name + ': permissions must be one block of plain `scope: level` lines')
         require(found == expected, name + ': permissions expanded or missing')
-        if name in {'ready-refresh', 'bot-ready', 'post-merge', 'metadata-rerun', 'capacity-rerun'}:
+        if name in {'ready-refresh', 'bot-ready', 'post-merge', 'metadata-rerun'}:
             require('      cancel-in-progress: false' in job and '      queue: max' in job,
                     name + ': serialized writers must retain pending work')
         trusted_ref = 'ref: refs/heads/main' if name in {'post-merge-plan', 'post-merge'} else 'ref: ${{ github.workflow_sha }}'
@@ -372,6 +435,7 @@ def validate(root):
     coherence(root)
     workflow_boundaries(root)
     publisher_boundaries(root)
+    rerunner_boundaries(root)
 
 
 if __name__ == '__main__':

@@ -16,16 +16,6 @@ extension TestStore {
   package func prepareForSend(
     location: TestStoreSourceLocation
   ) async -> TestStorePreparedSend {
-    await prepareForSend(location: location, didReduceBufferedAction: {})
-  }
-
-  /// Prepares a send as `prepareForSend(location:)` does, and calls
-  /// `didReduceBufferedAction` after each buffered action the send reduces,
-  /// with the state that reduction left.
-  package func prepareForSend(
-    location: TestStoreSourceLocation,
-    didReduceBufferedAction: () -> Void
-  ) async -> TestStorePreparedSend {
     noteTestInteraction(location: location)
     // A `Store` reduces the sent action in the MainActor job in which the
     // send begins, before any job queued by then runs, even when this drain
@@ -73,7 +63,6 @@ extension TestStore {
       }
       skippedActionCount += 1
       await reduceBufferedActionBeforeSend(action, location: location, preparing: &prepared)
-      didReduceBufferedAction()
       didDrainAction = true
     }
 

@@ -21,6 +21,19 @@ where Root.State: Equatable {
   private let expectedStateUpdater: (inout Root.State, (inout ChildState) -> Void) -> Bool
   private let actionExtractor: @Sendable (Root.Action) -> ChildAction?
   private let actionEmbedder: @Sendable (ChildAction) -> Root.Action
+  /// Whether the scoped value is in a root state, for a scope whose value can
+  /// be missing there: a collection row. `nil` for a single-value scope,
+  /// whose value is taken as present.
+  ///
+  /// It evaluates the scope's key path, as `stateReader` does. That key path
+  /// is user code — a force unwrap, a positional subscript or a computed
+  /// property can trap on a state the test never meant it for — so before
+  /// its own action is reduced a call evaluates it only on the states 6.1.0
+  /// read: the one a `receive` begins with, and the one right before that
+  /// action is reduced. The one exception follows a read on which 6.1.0
+  /// trapped: a `send` that finds its row missing then asks about the state
+  /// it began with.
+  private let valuePresence: ((Root.State) -> Bool)?
   private let failureContext: String?
   private let stateMismatchLabel: String
 
@@ -49,6 +62,7 @@ where Root.State: Equatable {
     expectedStateUpdater: @escaping (inout Root.State, (inout ChildState) -> Void) -> Bool,
     actionExtractor: @escaping @Sendable (Root.Action) -> ChildAction?,
     actionEmbedder: @escaping @Sendable (ChildAction) -> Root.Action,
+    valuePresence: ((Root.State) -> Bool)? = nil,
     stableID: AnyHashable? = nil
   ) {
     self.parent = parent
@@ -57,6 +71,7 @@ where Root.State: Equatable {
     self.expectedStateUpdater = expectedStateUpdater
     self.actionExtractor = actionExtractor
     self.actionEmbedder = actionEmbedder
+    self.valuePresence = valuePresence
     self.failureContext = scopedTestStoreFailureContext(stableID: stableID)
     self.stateMismatchLabel = scopedTestStoreStateMismatchLabel(stableID: stableID)
   }
@@ -96,41 +111,49 @@ where Root.State: Equatable {
     assert updateExpectedState: ((inout ChildState) -> Void)? = nil,
     location: TestStoreSourceLocation
   ) async -> TestStoreDispatch {
-    // The stale-handle contract applies to a call that begins after the
-    // removal. A value that a buffered action this send reduces before its
-    // own removes was removed after the call began, even if a later action
-    // adds one with its identity: the send reports it and does not send its
-    // action, as a removed row's `ScopedStore` drops it. A valid collection
+    // The send reads the scoped value where 6.1.0 read it: once the buffered
+    // actions it reduces before its own are reduced. A row an effect appends
+    // or an optional child an effect opens meanwhile is therefore the value
+    // the send applies to, and so is a row those actions removed and put
+    // back. Only when that read finds a collection row missing, where 6.1.0
+    // trapped, is the state the call began with read as well. A row that was
+    // there then was removed after the call began: the send reports it and
+    // does not send its action, as a removed row's `ScopedStore` drops it. A
+    // row missing in both is a stale handle and traps. A valid collection
     // child may also remove itself while the sent action is reduced; that
     // case is handled by the failable expected-state updater.
-    _ = stateReader(parent.state)
-    var scopedValueWasRemoved = false
-    let prepared = await parent.prepareForSend(location: location) {
-      if !scopedValueIsPresent(in: parent.state) { scopedValueWasRemoved = true }
-    }
+    let rootStateAtBegin = valuePresence == nil ? nil : parent.state
+    let prepared = await parent.prepareForSend(location: location)
     let dispatch = parent.makeDispatch()
     defer { dispatch.tracker.endActivity(dispatch.activity) }
-    guard !scopedValueWasRemoved else {
-      parent.issueReporter(
-        decorateFailure(
-          """
-          Scoped send did not send its action: a buffered action it reduced before its own removed the scoped value.
-
-          Action not sent:
-          \(action)
-
-          \(scopedSendRemovalGuidance)
-          """
-        ),
-        location
-      )
-      let (effect, context) = parent.reduceSentAction(
-        at: prepared, location: location, flowTaskTracker: dispatch.tracker
-      ) { .none }
-      await parent.walkSentEffect(effect, context: context, prepared: prepared)
-      return dispatch.task
-    }
     let previousRootState = parent.state
+    if let valuePresence, let rootStateAtBegin {
+      if !valuePresence(previousRootState) {
+        guard !valuePresence(rootStateAtBegin) else {
+          parent.issueReporter(
+            decorateFailure(
+              """
+              Scoped send did not send its action: a buffered action it reduced before its own removed the scoped value.
+
+              Action not sent:
+              \(action)
+
+              \(scopedSendRemovalGuidance)
+              """
+            ),
+            location
+          )
+          let (effect, context) = parent.reduceSentAction(
+            at: prepared, location: location, flowTaskTracker: dispatch.tracker
+          ) { .none }
+          await parent.walkSentEffect(effect, context: context, prepared: prepared)
+          return dispatch.task
+        }
+        _ = stateReader(previousRootState)
+      }
+    } else {
+      _ = stateReader(previousRootState)
+    }
 
     let (effect, context) = parent.reduceSentAction(
       at: prepared, location: location, flowTaskTracker: dispatch.tracker
@@ -275,10 +298,7 @@ where Root.State: Equatable {
     assert updateExpectedState: ((inout ChildState, Value) -> Void)? = nil,
     location: TestStoreSourceLocation
   ) async -> Value? {
-    var scopedValueWasRemoved = false
-    let result = await receiveResult(
-      timeout: timeout, location: location, scopedValueWasRemoved: &scopedValueWasRemoved
-    ) { action in
+    let result = await receiveResult(timeout: timeout, location: location) { action in
       switch path.extract(action) {
       case .some(let value):
         return .matched(value)
@@ -296,7 +316,6 @@ where Root.State: Equatable {
       await applyReceivedRootAction(
         rootAction,
         assert: stateAssertion,
-        scopedValueWasRemoved: scopedValueWasRemoved,
         location: location
       )
       return .some(value)
@@ -449,10 +468,7 @@ where Root.State: Equatable {
     assert updateExpectedState: ((inout ChildState, ChildAction) -> Void)? = nil,
     location: TestStoreSourceLocation
   ) async -> ChildAction? {
-    var scopedValueWasRemoved = false
-    let result = await receiveResult(
-      timeout: timeout, location: location, scopedValueWasRemoved: &scopedValueWasRemoved
-    ) { action in
+    let result = await receiveResult(timeout: timeout, location: location) { action in
       predicate(action) ? .matched(action) : .mismatched
     }
     let expectation = description.map { "predicate '\($0)'" } ?? "the supplied predicate"
@@ -465,7 +481,6 @@ where Root.State: Equatable {
       await applyReceivedRootAction(
         rootAction,
         assert: stateAssertion,
-        scopedValueWasRemoved: scopedValueWasRemoved,
         location: location
       )
       return .some(childAction)
@@ -510,10 +525,7 @@ where Root.State: Equatable {
     assert updateExpectedState: ((inout ChildState) -> Void)?,
     location: TestStoreSourceLocation
   ) async where ChildAction: Equatable {
-    var scopedValueWasRemoved = false
-    let result = await receiveResult(
-      timeout: timeout, location: location, scopedValueWasRemoved: &scopedValueWasRemoved
-    ) { childAction in
+    let result = await receiveResult(timeout: timeout, location: location) { childAction in
       childAction == expectedAction ? .matched(()) : .mismatched
     }
 
@@ -522,7 +534,6 @@ where Root.State: Equatable {
       await applyReceivedRootAction(
         rootAction,
         assert: updateExpectedState,
-        scopedValueWasRemoved: scopedValueWasRemoved,
         location: location
       )
 
@@ -579,7 +590,6 @@ where Root.State: Equatable {
   private func receiveResult<Value>(
     timeout: Duration?,
     location: TestStoreSourceLocation,
-    scopedValueWasRemoved: inout Bool,
     matching matcher: (ChildAction) -> TestStoreActionMatch<Value>
   ) async -> TestStoreReceiveResult<
     ActionQueue<Root.Action>.QueuedAction,
@@ -592,10 +602,6 @@ where Root.State: Equatable {
         timeout: timeout,
         location: location
       ) { rootAction in
-        // The matcher sees the state after every action this call reduced
-        // before `rootAction`. A scoped value missing there was removed after
-        // the call began, even if a later action adds one with its identity.
-        if !scopedValueIsPresent(in: parent.state) { scopedValueWasRemoved = true }
         guard let childAction = actionExtractor(rootAction) else {
           lastMismatch = .mismatchedParent
           return .mismatched
@@ -629,24 +635,34 @@ where Root.State: Equatable {
   private func applyReceivedRootAction(
     _ queuedAction: ActionQueue<Root.Action>.QueuedAction,
     assert updateExpectedState: ((inout ChildState) -> Void)?,
-    scopedValueWasRemoved: Bool,
     location: TestStoreSourceLocation
   ) async {
+    // The stale-handle contract is checked when the call begins. The scoped
+    // value is read again where 6.1.0 read it: on the state right before the
+    // received action is reduced, and before that reduction runs. A
+    // collection row missing there, where 6.1.0 trapped, was removed by an
+    // action this call reduced first — a skipped action of a non-exhaustive
+    // receive — so the assertion is reported as unavailable, also when the
+    // received action puts a row with its identity back. A row that skipped
+    // actions removed and put back is the row the assertion applies to. A
+    // value that the received action itself removes is reported by the
+    // failable expected-state updater, as for `send`. Neither traps.
+    //
+    // A single-value scope cannot be asked whether its value is present, so
+    // it reads its key path there, as in 6.1.0.
+    var removed = false
     await parent.reduceReceivedAction(
       queuedAction,
       source: .scopedReceive,
       location: location,
-      // The stale-handle contract is checked when the call begins, and the
-      // assertion applies to the value the call began with. When an action
-      // this call reduced before the received one — a skipped action of a
-      // non-exhaustive receive — removed it, the assertion is reported as
-      // unavailable, even if an action put a value with its identity back. A
-      // value that the received action itself removes is reported by the
-      // failable expected-state updater, as for `send`. Neither traps.
-      willReduce: { _ in },
+      willReduce: { rootState in
+        if valuePresence == nil {
+          _ = stateReader(rootState)
+        } else {
+          removed = !scopedValueIsPresent(in: rootState)
+        }
+      },
       didReduce: { previousRootState in
-        let removed =
-          scopedValueWasRemoved || !scopedValueIsPresent(in: previousRootState)
         let expectedStateMutation: ((inout Root.State) -> Bool)? =
           removed
           ? updateExpectedState.map { _ in { (_: inout Root.State) in false } }
@@ -802,18 +818,18 @@ where Root.State: Equatable {
   }
 
   private var scopedSendRemovalGuidance: String {
-    "The send applies only to the value it began with, not to one put back with the same identity: assert the removal on the parent TestStore and scope the new value again."
+    "The value was there when the send began. Assert the removal on the parent TestStore, and scope again a value that a later action adds with the same identity."
   }
 
   private var scopedRemovalGuidance: String {
-    "An action reduced earlier in this receive removed the scoped value. The assertion applies only to the value the receive began with, not to one put back with the same identity: assert the removal on the parent TestStore and scope the new value again."
+    "An action reduced earlier in this receive removed the scoped value. The assertion applies only to a value that is there before the received action is reduced, not to one put back with the same identity by that action: assert the removal on the parent TestStore and scope the new value again."
   }
 
-  /// Whether the scoped value is present in `rootState`: the failable
-  /// expected-state updater reaches it.
+  /// Whether the scoped value is present in `rootState`. Only a scope that
+  /// states how to ask is asked; see `valuePresence` for the states a call
+  /// may ask about.
   private func scopedValueIsPresent(in rootState: Root.State) -> Bool {
-    var probe = rootState
-    return expectedStateUpdater(&probe) { _ in }
+    valuePresence?(rootState) ?? true
   }
 
   private var scopedExhaustivityGuidance: String {

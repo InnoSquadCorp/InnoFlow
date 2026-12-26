@@ -301,10 +301,17 @@ expose the same tiered read contract:
   follows its first occurrence. *After 6.1.0*, each row reports its own element's value, so
   a body that calls `scope(collection:)` depends on the collection's
   structure (its ids, their order and their number) and on the parent state
-  only while the collection is empty; repeating the call without a
-  structural change returns the same rows without reading the collection.
-  In 6.1.0 the call reads the whole parent state, so such a body is
-  evaluated again by every action.
+  only while the collection is empty or its key path is shared; repeating
+  the call without a structural change returns the same rows without reading
+  the collection. In 6.1.0 the call reads the whole parent state, so such a
+  body is evaluated again by every action. A key path is shared from the
+  first scope through another signature (action path identity or child type)
+  that replaces its row family until the store retains no row of it: the
+  replaced rows that no caller kept are released without a notification, so
+  a body whose rows were replaced is evaluated again after the next action, once,
+  and every body that scopes the key path meanwhile depends on the parent
+  state, as in 6.1.0. A later replacement notifies no one, so two bodies
+  with different paths never invalidate each other without an action.
 - Creating a key-path selection seeds its snapshot without recording an
   Observation access on the parent, so a view that selects one value does
   not depend on the whole parent state; the owner retains the selection for

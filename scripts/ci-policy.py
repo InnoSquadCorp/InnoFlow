@@ -43,6 +43,7 @@ WORKFLOW_IMPACT = {
     "dependabot-review-notice.yml": set(),
     "dependabot-ready.yml": set(),
     "dependabot-rebase.yml": set(),
+    "ci-capacity-rerun.yml": set(),
 }
 DOC_TOOLS = {
     "Tools/generate-docc.sh", "scripts/check-doc-contract.sh",
