@@ -188,7 +188,7 @@ extension Store {
         as? CollectionScopeRows<ScopedStore<R, CollectionState.Element, ChildAction>>,
       scoped.indexRevision == bucket.revision
     {
-      collectionScopeCache.structureSignal(for: anyKeyPath).recordAccess()
+      recordCollectionScopeAccess(of: anyKeyPath)
       return scoped.rows
     }
     bucket.beginIndexing(aheadOfRegistry: aheadOfRegistry)
@@ -259,10 +259,28 @@ extension Store {
       recordStateAccess()
       bucket.scopedRows = nil
     } else {
-      collectionScopeCache.structureSignal(for: anyKeyPath).recordAccess()
+      recordCollectionScopeAccess(of: anyKeyPath)
       bucket.scopedRows = CollectionScopeRows(indexRevision: bucket.revision, rows: stores)
     }
     return stores
+  }
+
+  /// Records what the reader of a collection scope that returned rows
+  /// depends on: the collection's structure, or the state while the key path
+  /// is shared.
+  ///
+  /// The structure is enough while the rows a reader reads stay alive, and
+  /// the store retains the rows of the active family. A scope of the same
+  /// key path through another action path or child type replaces that
+  /// family, and rows a reader did not keep are released with it. From the
+  /// first such replacement until the store retains no row of the key path,
+  /// every reader of it depends on the state, as every reader did in 6.1.0.
+  fileprivate func recordCollectionScopeAccess(of keyPath: AnyKeyPath) {
+    if collectionScopeCache.isShared(keyPath) {
+      recordStateAccess()
+    } else {
+      collectionScopeCache.structureSignal(for: keyPath).recordAccess()
+    }
   }
 
   /// Creates derived stores for an identifiable collection using a typed
@@ -280,6 +298,14 @@ extension Store {
   /// number — and, while the collection is empty, on the parent's state; no
   /// other change invalidates it. Repeating the call while the structure is
   /// unchanged returns the same rows without reading the collection.
+  ///
+  /// Scope one collection through one action path. A scope of the same key
+  /// path through another action path or child type replaces the row family,
+  /// and the rows of the replaced family that no caller kept are released.
+  /// From the first such replacement until the store retains no row of the
+  /// key path, a body that scopes it depends on the parent's state instead:
+  /// every action re-evaluates it, as in 6.1.0, and a body whose rows were
+  /// replaced is re-evaluated after the next action.
   ///
   /// The parent reads `collection` while a row scoped from it is live — not
   /// released, and not deactivated by the removal of its element — for every

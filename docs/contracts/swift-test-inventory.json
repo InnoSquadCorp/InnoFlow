@@ -23,7 +23,7 @@
     "Tests/InnoFlowCoreTests/ActionPathIdentityTests.swift": "466519a11ff2e2560ff87a1b5c2c16468c1efcea21a17ea26521abe9e9257dee",
     "Tests/InnoFlowCoreTests/CollectionProjectionRefreshTests.swift": "3b51f98611427b83274939d50109aed05fd16d2f5b72a596fb5f82196ef725cd",
     "Tests/InnoFlowCoreTests/CollectionScopeCacheRetentionTests.swift": "4a956ad921be92894ef9d112b2010fb311fda9d0ff93c1c0cd793154a62d9cf8",
-    "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift": "eaccb74e515f122de78c53b2789c54353b3c4c6c75c59357240070144eed22ec",
+    "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift": "9bc84125c35f8805a22a74bf6845ece2acf0c7ac40f6022a647458a3212f2e71",
     "Tests/InnoFlowCoreTests/CompletionRelayConsistencyTests.swift": "33f09c88171a71b7251f49950e00c3633546520f232f8993ea5e1bb4b6aa50ab",
     "Tests/InnoFlowCoreTests/DeepEffectTraversalTests.swift": "72d62318abf96d44d4a92e110c5a67daaacbbed97d2af39cfd9f20ea8b41ede3",
     "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift": "f1ed899b4c8d2278f37522fde4242726a980c394b9f644032820aeed56039ebc",
@@ -151,7 +151,7 @@
     "Tests/InnoFlowTestingTests/TestStoreDeliveryScalingTests.swift": "f2dacd7236d21c8b154846547b2c34a5a9e3add0292b330744dee926ab822a0d",
     "Tests/InnoFlowTestingTests/TestStoreDispatchConsistencyTests.swift": "b401485745daa5fe3a6c5de4ce1e31a758887f9b6b406786d190d92ce5e0e470",
     "Tests/InnoFlowTestingTests/TestStoreEffectAlgebraTests.swift": "e3261cad028774016850e2a9d9e7f3695bee28751ed8bc160db17e9a262223bd",
-    "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift": "676c33bc47e3244dbf3fff8fcc50db729fba56f2a2bb5555464cca3a32f447c4",
+    "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift": "918cbf3913abe8d0b0637fd5115e782aaca2cd92d928c9d1f23ed539a2c669fa",
     "Tests/InnoFlowTestingTests/TestStoreInvariantTests.swift": "4bddc01f51664ae447d232ccc3553988f184a9b5deef8f904668e1b33d772702",
     "Tests/InnoFlowTestingTests/TestStoreOutputMatchingTests.swift": "94dd9d9996cde0e887d152fb2a981832ddcaac6183f01c9a11b6f44e0dd7de6c",
     "Tests/InnoFlowTestingTests/TestStoreOwnerFrameworkReportingTests.swift": "0623505e90573578a0c4f6ac14184a403ae51a18510404fe3b15a1c825cb5ae6",
@@ -446,7 +446,7 @@
       "displayName": "Control: a body that scoped an empty collection is invalidated when an element is added",
       "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
       "identifier": "CollectionScopeObservationTests/emptyCollectionScopeIsInvalidatedByTheFirstElement()",
-      "line": 129,
+      "line": 181,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -455,7 +455,7 @@
       "displayName": "A change outside the collection or of an element's value does not invalidate the scoping body",
       "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
       "identifier": "CollectionScopeObservationTests/nonStructuralChangesDoNotInvalidate()",
-      "line": 92,
+      "line": 144,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -464,7 +464,52 @@
       "displayName": "Repeating the scope without a structural change returns the same rows without reading the collection",
       "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
       "identifier": "CollectionScopeObservationTests/repeatedScopeWithoutStructuralChangeIsFree()",
-      "line": 142,
+      "line": 194,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\n    \"A body that read row values is re-evaluated after another scope replaced its rows\",\n    arguments: OtherScope.allCases)",
+      "conditionalContexts": [],
+      "displayName": "A body that read row values is re-evaluated after another scope replaced its rows",
+      "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
+      "identifier": "CollectionScopeObservationTests/replacedRowFamilyInvalidatesItsReader(other:)",
+      "line": 274,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\n    \"While a key path is shared, a body that finds its rows cached depends on the parent's state\")",
+      "conditionalContexts": [],
+      "displayName": "While a key path is shared, a body that finds its rows cached depends on the parent's state",
+      "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
+      "identifier": "CollectionScopeObservationTests/sharedKeyPathCacheHitRecordsTheState()",
+      "line": 324,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"A key path is shared only while the store retains a row of it\")",
+      "conditionalContexts": [],
+      "displayName": "A key path is shared only while the store retains a row of it",
+      "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
+      "identifier": "CollectionScopeObservationTests/sharedKeyPathEndsWithItsLastRow()",
+      "line": 348,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Bodies that scope one collection through two paths are evaluated once per action\")",
+      "conditionalContexts": [],
+      "displayName": "Bodies that scope one collection through two paths are evaluated once per action",
+      "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
+      "identifier": "CollectionScopeObservationTests/sharedKeyPathReadersDoNotInvalidateEachOther()",
+      "line": 295,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Control: a body that reads row values through one path follows them through its rows\")",
+      "conditionalContexts": [],
+      "displayName": "Control: a body that reads row values through one path follows them through its rows",
+      "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
+      "identifier": "CollectionScopeObservationTests/singlePathReaderFollowsItsRows()",
+      "line": 257,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -473,7 +518,7 @@
       "displayName": "A structural change invalidates the scoping body",
       "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
       "identifier": "CollectionScopeObservationTests/structuralChangeInvalidates(change:)",
-      "line": 108,
+      "line": 160,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -11039,7 +11084,7 @@
       "displayName": "non-exhaustive collection removal reports instead of trapping",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/collectionRemovalReportsUnavailableScopedAssertion()",
-      "line": 183,
+      "line": 184,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11048,16 +11093,61 @@
       "displayName": "collection scope skips actions for sibling IDs in non-exhaustive mode",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/collectionScopeSkipsSiblingActions()",
-      "line": 593,
+      "line": 829,
       "target": "InnoFlowTestingTests"
     },
     {
-      "attribute": "@Test(\"non-exhaustive send reports a row that drained actions removed and put back\")",
+      "attribute": "@Test(\n    \"non-exhaustive send reaches a row of an optional child that drained actions close and reopen\")",
       "conditionalContexts": [],
-      "displayName": "non-exhaustive send reports a row that drained actions removed and put back",
+      "displayName": "non-exhaustive send reaches a row of an optional child that drained actions close and reopen",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
-      "identifier": "TestStoreExhaustivityTests/drainedRemovalReportedWhenDrainedActionsPutRowBack()",
-      "line": 357,
+      "identifier": "TestStoreExhaustivityTests/drainedCloseAndReopenKeepsARowUnderAForceUnwrap()",
+      "line": 481,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"non-exhaustive send applies to a row that a drained action creates\")",
+      "conditionalContexts": [],
+      "displayName": "non-exhaustive send applies to a row that a drained action creates",
+      "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
+      "identifier": "TestStoreExhaustivityTests/drainedCreationIsTheRowAScopedSendTargets()",
+      "line": 385,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"non-exhaustive send applies to an optional child that a drained action opens\")",
+      "conditionalContexts": [],
+      "displayName": "non-exhaustive send applies to an optional child that a drained action opens",
+      "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
+      "identifier": "TestStoreExhaustivityTests/drainedPresentationIsTheChildAScopedSendTargets()",
+      "line": 434,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"non-exhaustive send reaches a row of an optional child that a drained action opens\")",
+      "conditionalContexts": [],
+      "displayName": "non-exhaustive send reaches a row of an optional child that a drained action opens",
+      "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
+      "identifier": "TestStoreExhaustivityTests/drainedPresentationIsTheChildOfTheRowAScopedSendTargets()",
+      "line": 457,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"non-exhaustive send applies to a row that drained actions create, remove and create again\")",
+      "conditionalContexts": [],
+      "displayName": "non-exhaustive send applies to a row that drained actions create, remove and create again",
+      "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
+      "identifier": "TestStoreExhaustivityTests/drainedRecreationIsTheRowAScopedSendTargets()",
+      "line": 410,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"non-exhaustive send applies to the row with its id that drained actions put back\")",
+      "conditionalContexts": [],
+      "displayName": "non-exhaustive send applies to the row with its id that drained actions put back",
+      "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
+      "identifier": "TestStoreExhaustivityTests/drainedRemovalAndReinsertionIsTheRowAScopedSendTargets()",
+      "line": 359,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11066,7 +11156,7 @@
       "displayName": "non-exhaustive send reports a row that a drained action removed and does not send to it",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/drainedRemovalReportsScopedSend()",
-      "line": 330,
+      "line": 332,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11075,7 +11165,7 @@
       "displayName": "exhaustive assertions must describe the complete transition",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/exhaustiveAssertionRequiresWholeState()",
-      "line": 62,
+      "line": 63,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11084,7 +11174,7 @@
       "displayName": "exhaustive receive applies a mismatch and preserves the target",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/exhaustiveReceiveAppliesMismatchAndPreservesTarget()",
-      "line": 456,
+      "line": 692,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11093,7 +11183,7 @@
       "displayName": "exhaustive receive treats an omitted assertion as no state change",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/exhaustiveReceiveWithoutAssertionReportsStateChange()",
-      "line": 47,
+      "line": 48,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11102,7 +11192,7 @@
       "displayName": "exhaustive send reports and reduces every pending effect action",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/exhaustiveSendReportsAndReducesPendingActions()",
-      "line": 385,
+      "line": 621,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11111,7 +11201,7 @@
       "displayName": "exhaustive send treats an omitted assertion as no state change",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/exhaustiveSendWithoutAssertionReportsStateChange()",
-      "line": 33,
+      "line": 34,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11120,7 +11210,7 @@
       "displayName": "exhaustivity defaults to on and scoped stores forward it",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/exhaustivityDefaultsToOnAndScopesForwardIt()",
-      "line": 14,
+      "line": 15,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11129,7 +11219,7 @@
       "displayName": "a failed buffered-action checkpoint leaves later buffered actions buffered",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/failedCheckpointKeepsLaterActionsBuffered()",
-      "line": 676,
+      "line": 912,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11138,7 +11228,7 @@
       "displayName": "a failed buffered-action checkpoint reduces the action it reports",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/failedCheckpointReducesReportedAction(exhaustive:)",
-      "line": 647,
+      "line": 883,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11147,7 +11237,7 @@
       "displayName": "non-exhaustive assertions are partial and start from actual state",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/nonExhaustiveAssertionsArePartial()",
-      "line": 76,
+      "line": 77,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11156,7 +11246,7 @@
       "displayName": "non-exhaustive finish drains actions and their follow-up effects",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/nonExhaustiveFinishDrainsActionsAndEffects()",
-      "line": 616,
+      "line": 852,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11165,7 +11255,7 @@
       "displayName": "non-exhaustive assertions still reject incorrect values",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/nonExhaustiveIncorrectAssertionFails()",
-      "line": 96,
+      "line": 97,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11174,7 +11264,7 @@
       "displayName": "non-exhaustive receive keeps one total deadline and preserves the target",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/nonExhaustiveReceivePreservesTargetAfterDeadline()",
-      "line": 499,
+      "line": 735,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11183,7 +11273,7 @@
       "displayName": "non-exhaustive receive walks effects from skipped actions",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/nonExhaustiveReceiveWalksSkippedEffects()",
-      "line": 483,
+      "line": 719,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11192,7 +11282,7 @@
       "displayName": "non-exhaustive send drains pending actions without failing",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/nonExhaustiveSendDrainsPendingActions()",
-      "line": 403,
+      "line": 639,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11201,7 +11291,7 @@
       "displayName": "non-exhaustive receive applies the assertion to a row its action replaces",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/receivedReplacementUpdatesTheRow()",
-      "line": 304,
+      "line": 306,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11210,7 +11300,7 @@
       "displayName": "scoped exhaustive assertions compare the full root state",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/scopedExhaustiveAssertionComparesRootState()",
-      "line": 142,
+      "line": 143,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11219,7 +11309,7 @@
       "displayName": "scoped exhaustive receive applies a parent mismatch and preserves the target",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/scopedExhaustiveReceiveAppliesParentMismatch()",
-      "line": 545,
+      "line": 781,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11228,7 +11318,7 @@
       "displayName": "scoped non-exhaustive assertions remain partial",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/scopedNonExhaustiveAssertionIsPartial()",
-      "line": 163,
+      "line": 164,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11237,7 +11327,16 @@
       "displayName": "scoped non-exhaustive receive skips parent and child mismatches",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/scopedNonExhaustiveReceiveSkipsMismatches()",
-      "line": 522,
+      "line": 758,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\n    \"a scoped receive reads its key path only when it begins and right before its action\",\n    arguments: ExhaustivityReadLogFeature.Scope.allCases)",
+      "conditionalContexts": [],
+      "displayName": "a scoped receive reads its key path only when it begins and right before its action",
+      "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
+      "identifier": "TestStoreExhaustivityTests/scopedReceiveReadsItsKeyPathOnlyAtBeginAndBeforeItsAction(scope:)",
+      "line": 565,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11246,7 +11345,16 @@
       "displayName": "scoped send applies the parent exhaustivity policy",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/scopedSendAppliesParentExhaustivityPolicy()",
-      "line": 572,
+      "line": 808,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\n    \"a scoped send reads its key path only once its buffered actions are reduced\",\n    arguments: ExhaustivityReadLogFeature.Scope.allCases)",
+      "conditionalContexts": [],
+      "displayName": "a scoped send reads its key path only once its buffered actions are reduced",
+      "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
+      "identifier": "TestStoreExhaustivityTests/scopedSendReadsItsKeyPathOnlyAfterItsBufferedActions(scope:)",
+      "line": 536,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11255,7 +11363,34 @@
       "displayName": "send bounds a recursively emitted pending action",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/sendBoundsRecursivePendingAction()",
-      "line": 417,
+      "line": 653,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"non-exhaustive receive accepts an optional child that skipped actions close and reopen\")",
+      "conditionalContexts": [],
+      "displayName": "non-exhaustive receive accepts an optional child that skipped actions close and reopen",
+      "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
+      "identifier": "TestStoreExhaustivityTests/skippedCloseAndReopenKeepsAForceUnwrappedScope()",
+      "line": 594,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\n    \"non-exhaustive receive reaches a row of an optional child that skipped actions close and reopen\"\n  )",
+      "conditionalContexts": [],
+      "displayName": "non-exhaustive receive reaches a row of an optional child that skipped actions close and reopen",
+      "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
+      "identifier": "TestStoreExhaustivityTests/skippedCloseAndReopenKeepsARowUnderAForceUnwrap()",
+      "line": 509,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"non-exhaustive receive asserts on the row with its id that skipped actions put back\")",
+      "conditionalContexts": [],
+      "displayName": "non-exhaustive receive asserts on the row with its id that skipped actions put back",
+      "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
+      "identifier": "TestStoreExhaustivityTests/skippedRemovalAndReinsertionIsTheRowAReceiveAssertsOn()",
+      "line": 280,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11264,16 +11399,7 @@
       "displayName": "non-exhaustive receive reports a removed row that the received action puts back",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/skippedRemovalReportedWhenReceivedActionPutsRowBack()",
-      "line": 252,
-      "target": "InnoFlowTestingTests"
-    },
-    {
-      "attribute": "@Test(\"non-exhaustive receive reports a row that skipped actions removed and put back\")",
-      "conditionalContexts": [],
-      "displayName": "non-exhaustive receive reports a row that skipped actions removed and put back",
-      "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
-      "identifier": "TestStoreExhaustivityTests/skippedRemovalReportedWhenSkippedActionsPutRowBack()",
-      "line": 279,
+      "line": 253,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11282,7 +11408,7 @@
       "displayName": "non-exhaustive receive reports a row that a skipped action removed",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/skippedRemovalReportsUnavailableScopedAssertion()",
-      "line": 205,
+      "line": 206,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11291,7 +11417,7 @@
       "displayName": "non-exhaustive receive without an assertion accepts a row that a skipped action removed",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/skippedRemovalWithoutAssertionIsPartial()",
-      "line": 232,
+      "line": 233,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11300,7 +11426,7 @@
       "displayName": "warning mode evaluates the assertion closure exactly once",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/warningModeEvaluatesAssertionOnce()",
-      "line": 127,
+      "line": 128,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11309,7 +11435,7 @@
       "displayName": "warning mode reports pending actions without failing",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/warningModeReportsPendingActions()",
-      "line": 438,
+      "line": 674,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11318,7 +11444,7 @@
       "displayName": "warning mode reports skipped receive and finish actions",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/warningModeReportsReceiveAndFinishActions()",
-      "line": 627,
+      "line": 863,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -11327,7 +11453,7 @@
       "displayName": "non-exhaustive warning mode reports omitted state assertions",
       "file": "Tests/InnoFlowTestingTests/TestStoreExhaustivityTests.swift",
       "identifier": "TestStoreExhaustivityTests/warningModeReportsSkippedStateAssertions()",
-      "line": 111,
+      "line": 112,
       "target": "InnoFlowTestingTests"
     },
     {

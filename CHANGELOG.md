@@ -60,13 +60,19 @@ a Swift package tag.
   one a `send` reduces before its own action. The row was alive when the call
   began, so the call fails with a recorded issue, as a `send` whose action
   removes its own row already did: the `receive`'s state assertion fails ("no
-  longer present"), and the `send` does not send its action, as a removed
-  row's `ScopedStore` drops it. A call that begins after the removal still
-  traps. A call applies only to the row it began with. Rows are identified by
-  id after each reduction, as a collection scope of a `Store` identifies them,
-  so the removal is reported even when a later action puts a row with the
-  same id back, while a reduction that replaces the row with another of the
-  same id updates the row.
+  longer present"; a `receive` without one asserts nothing), and the `send`
+  does not send its action, as a removed row's `ScopedStore` drops it. A call
+  that finds no row and began without one still traps. Before its own action
+  is reduced, a call reads the scope's key path only where 6.1.0 read it:
+  when a `receive` begins, and on the state right before that action is
+  reduced. Only a `send` that finds its row missing there, where 6.1.0
+  trapped, also reads the state it began with. The row is the one with the
+  scope's id on that state, as in 6.1.0: a `send` applies to a row that a
+  buffered action added, a row that buffered or skipped actions removed and
+  put back with the same id is the row the call applies to, and a key path
+  that cannot be read on every state, such as `\.child!` or `\.child!.rows`,
+  need not be readable in between, so buffered actions may open the child, or
+  close and reopen it, before the call's own action.
 - **Swift**: the state `Diff:` section points at the field that differs. Two
   unequal `Data` values printed only their storage addresses (`blob.pointer`),
   and equal ones in separate storage added that line too; `Data` now reports
@@ -258,7 +264,13 @@ a Swift package tag.
   row already reports its own element's value — and on the parent state only
   while the collection is empty. Repeating the call without a structural change
   returns the same rows without reading the collection, instead of costing
-  O(n).
+  O(n). A collection that is scoped through more than one action path or child
+  type keeps the 6.1.0 behavior: the store retains one row family per key
+  path, a scope through another signature replaces it, and the replaced rows
+  that no caller kept are released without a notification. A body whose rows
+  were replaced is therefore evaluated again after the next action, and from
+  the first replacement until the store retains no row of the key path every
+  body that scopes it is evaluated again by every action.
 - **Swift**: a store that scopes collections at ever new key paths, such as one
   per section through an identity subscript, no longer keeps a row family and a
   structure signal for each of them; a key path keeps them only while it has
