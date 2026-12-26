@@ -689,8 +689,11 @@ extension TestStore {
   /// states only, as in 6.1.0. A key path through a force unwrap or a
   /// positional subscript, such as `\.child!.rows`, therefore need not be
   /// readable in between: buffered actions may close and reopen `child`
-  /// before the call's own action. A state assertion reads it again on the
-  /// state that action leaves.
+  /// before the call's own action. A state assertion closure reads it once
+  /// more, on the state its expectation starts from: in an exhaustive store
+  /// that is the state right before the action, which the call has already
+  /// read, and in a non-exhaustive store the state the action leaves. A
+  /// `send` or `receive` without a closure reads it no further.
   public func scope<CollectionState, ChildAction>(
     collection: WritableKeyPath<R.State, CollectionState>,
     id: CollectionState.Element.ID,
