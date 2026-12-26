@@ -153,7 +153,8 @@ scheduled publication has been observed in production before this workflow runs 
 main.
 
 A run that turns green when only its failed jobs run again, by hand
-(`gh run rerun --failed`) or by automation, is a source like any other. The proof
+(`gh run rerun --failed`) or by automation ([capacity reruns](CI_GATES.md#capacity-reruns)),
+is a source like any other. The proof
 reads the run's latest attempt, and that attempt reports each job it did not run
 again as a new job of its own: a new ID and check run in the run's check suite, its
 own `created_at` and `run_attempt`, and the earlier execution's runner, times,
