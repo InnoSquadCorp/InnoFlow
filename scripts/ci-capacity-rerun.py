@@ -55,6 +55,9 @@ VERIFIER = load("verify_ci_metadata", "verify-ci-metadata.py")
 # Each covered workflow with its aggregate gates, which only report the results
 # of its other jobs: such a gate fails whenever one of those jobs was lost.
 COVERED = {CI: METADATA.GATES, MINIMUM: {}}
+# The run-name of the CI dispatch that verifies a Dependabot merge. ci.yml derives
+# it and the run's concurrency group (`…-dependabot-<N>`) from the same input.
+RECOVERY = re.compile(re.escape(P.PREFIX) + r"([1-9][0-9]*)")
 
 
 def trusted(environment):
@@ -87,7 +90,9 @@ def queue(path, run, repo_id):
 
     A rerun joins its run's queue again, where ci.yml cancels every other run and
     swift-6-2.yml replaces the one that waits, so only the newest run of a queue
-    is rerun. Every run of a workflow on main counts as one queue.
+    is rerun. The queues follow the workflows' concurrency groups: the push and
+    dispatch runs of a workflow on main share one, and the CI dispatch that
+    verifies a Dependabot merge has its own, which no other main run replaces.
     """
     if ((run.get("repository") or {}).get("id") != repo_id or
             (run.get("head_repository") or {}).get("id") != repo_id):
@@ -96,6 +101,9 @@ def queue(path, run, repo_id):
         bound = VERIFIER.TITLE.fullmatch(str(run.get("display_title", "")))
         return f"pr:{bound[1]}" if bound and bound[2] == run.get("head_sha") else None
     if run.get("event") in {"push", "workflow_dispatch"} and run.get("head_branch") == "main":
+        recovery = RECOVERY.fullmatch(str(run.get("display_title", "")))
+        if path == CI and run.get("event") == "workflow_dispatch" and recovery:
+            return f"dependabot:{recovery[1]}"
         return "main"
     return None
 
@@ -243,6 +251,10 @@ def release_holding(api):
     return None
 
 
+class Deferred(Exception):
+    """A release run waits for or holds a runner, so no rerun competes with it now."""
+
+
 def request(api, label, target, repo_id):
     """POST one failed-job rerun once the run is still the one to rerun; never repeat it."""
     run = api.get(P.route(f"actions/runs/{target['run']}"))
@@ -253,6 +265,12 @@ def request(api, label, target, repo_id):
     reason = current(api, target["path"], run, target["queue"], repo_id)
     if reason is not None:
         return label + ": " + reason
+    # Release runs are read last, right before the request: one that started while
+    # earlier runs were handled defers this one. One that starts after this read
+    # can still meet the rerun.
+    holder = release_holding(api)
+    if holder is not None:
+        raise Deferred(holder)
     try:
         api.mutate("POST", P.route(f"actions/runs/{target['run']}/rerun-failed-jobs"), {})
     except Exception as error:
@@ -293,20 +311,24 @@ def main():
                 print(f"{label}: {reason}")
             else:
                 plans.append((label, target))
-        holder = release_holding(api) if plans else None
     except (KeyError, TypeError, ValueError, OSError) as error:
         print("Capacity rerun stopped: " + str(error), file=sys.stderr)
         return 1
+    holder = None
     for label, target in plans:
-        if holder is not None:
-            print(f"{label}: deferred while release run {holder.get('id')} of {holder.get('path')} "
-                  "waits for or holds a runner")
-            continue
-        try:
-            print(request(api, label, target, repo_id))
-        except (KeyError, TypeError, ValueError, OSError) as error:
-            print(f"{label}: no capacity rerun: {error}", file=sys.stderr)
-            status = 1
+        if holder is None:
+            try:
+                print(request(api, label, target, repo_id))
+                continue
+            except Deferred as deferred:
+                # The rest waits too; the release run's completion starts a scan.
+                holder = deferred.args[0]
+            except (KeyError, TypeError, ValueError, OSError) as error:
+                print(f"{label}: no capacity rerun: {error}", file=sys.stderr)
+                status = 1
+                continue
+        print(f"{label}: deferred while release run {holder.get('id')} of {holder.get('path')} "
+              "waits for or holds a runner")
     return status
 
 

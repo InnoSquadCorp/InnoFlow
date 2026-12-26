@@ -49,7 +49,7 @@ class FakeGitHub:
         self.tip = TIP
         self.pulls = {PR: dict(number=PR, state='open', base=dict(ref='main', repo=REPO), head=dict(sha=HEAD, repo=REPO))}
         self.runs, self.jobs, self.annotations = {}, {}, {}
-        self.posts, self.accept, self.broken = [], True, set()
+        self.posts, self.accept, self.broken, self.reads = [], True, set(), []
         self.next_check = 5000
 
     def run(self, run_id, path=r.CI, number=30, hours=1, **fields):
@@ -100,6 +100,7 @@ class FakeGitHub:
 
     def get(self, route):
         path = self.local(route)
+        self.reads.append(path)
         if path in self.broken:
             raise ConnectionError('GitHub API reply broken: IncompleteRead')
         if path == '':
@@ -119,6 +120,7 @@ class FakeGitHub:
 
     def pages(self, route, key=None):
         path = self.local(route)
+        self.reads.append(path)
         if path in self.broken:
             raise ConnectionError('GitHub API reply broken: IncompleteRead')
         found = re.fullmatch(r'actions/workflows/([\w.-]+)/runs\?created=%3E%3D(\S+)', path)
@@ -199,7 +201,39 @@ class CapacityRerunTests(unittest.TestCase):
         # A Dependabot merge reaches main without a push; its recovery dispatch is main CI.
         api = FakeGitHub()
         api.run(912, event='workflow_dispatch', head_branch='main', head_sha=TIP, display_title='CI / Dependabot merge #45')
-        self.assertIsNotNone(plan(api, 912)[1])
+        self.assertEqual(plan(api, 912)[1]['queue'], 'dependabot:45')
+
+    def test_a_dependabot_recovery_dispatch_has_its_own_queue(self):
+        # ci.yml queues it by its PR (`…-dependabot-<N>`), apart from main's push and dispatch runs.
+        main_run = dict(event='push', head_branch='main', head_sha=TIP, display_title='CI validation / push / refs/heads/main')
+        recovery = dict(main_run, event='workflow_dispatch', display_title='CI / Dependabot merge #45')
+        dispatch = dict(main_run, event='workflow_dispatch', display_title='CI validation / workflow_dispatch / refs/heads/main')
+        waiting = dict(status='queued', conclusion=None, lost=[])
+        # A newer ordinary dispatch supersedes main's push run, not the recovery run.
+        api = FakeGitHub()
+        api.run(911, number=35, hours=3, **main_run)
+        api.run(912, number=36, hours=2, **recovery)
+        api.run(913, number=37, hours=1, **waiting, **dispatch)
+        self.assertEqual(plan(api, 911)[2], 'a newer run of its queue supersedes it')
+        status, _, err = self.run_job(api)
+        self.assertEqual(status, 0, err)
+        self.assertEqual(api.posts, [('POST', 'actions/runs/912/rerun-failed-jobs', {})])
+        # A newer recovery run supersedes the older one of its PR, not main's push run.
+        api = FakeGitHub()
+        api.run(911, number=35, hours=3, **main_run)
+        api.run(912, number=36, hours=2, **recovery)
+        api.run(914, number=38, hours=1, **waiting, **recovery)
+        api.run(915, number=39, hours=1, **waiting, **dict(recovery, display_title='CI / Dependabot merge #46'))
+        self.assertEqual(plan(api, 912)[2], 'a newer run of its queue supersedes it')
+        status, _, err = self.run_job(api)
+        self.assertEqual(status, 0, err)
+        self.assertEqual(api.posts, [('POST', 'actions/runs/911/rerun-failed-jobs', {})])
+        # Only a dispatch of ci.yml carries that queue: a push or a lane run of that title stays on main's.
+        api = FakeGitHub()
+        api.run(916, **dict(recovery, event='push'))
+        api.run(921, r.MINIMUM, number=5, display_title='CI / Dependabot merge #45', event='workflow_dispatch')
+        self.assertEqual(plan(api, 916)[1]['queue'], 'main')
+        self.assertEqual(plan(api, 921, r.MINIMUM)[1]['queue'], 'main')
 
     def test_each_attempt_is_rerun_until_the_bound(self):
         for attempt in range(1, r.MAX_ATTEMPT + 2):
@@ -303,6 +337,45 @@ class CapacityRerunTests(unittest.TestCase):
                 status, out, err = self.run_job(api, 'workflow_run', 901)
                 self.assertEqual((status, api.posts), (0, []), err)
                 self.assertIn(f'deferred while release run 931 of {r.RELEASES[2]} waits for or holds a runner', out)
+        # The state of release runs is read again right before each request, so one that
+        # starts while earlier runs are handled defers the rest, which are not read again.
+        api = FakeGitHub()
+        api.pulls[46] = dict(api.pulls[PR], number=46, head=dict(sha=TIP, repo=REPO))
+        api.pulls[78] = dict(api.pulls[PR], number=78, head=dict(sha=BASE, repo=REPO))
+        api.run(901, number=30, hours=2)
+        api.run(902, number=31, hours=1, head_sha=TIP, display_title=title(46, TIP))
+        api.run(903, number=32, hours=1, head_sha=BASE, display_title=title(78, BASE))
+        rerun = api.mutate
+        def mutate(method, route, payload):
+            rerun(method, route, payload)
+            api.run(931, r.RELEASES[1], number=3, event='workflow_dispatch', head_branch='main', head_sha=TIP,
+                    display_title='Release Evidence Producer', status='queued', conclusion=None, lost=[])
+        api.mutate = mutate
+        status, out, err = self.run_job(api)
+        self.assertEqual(status, 0, err)
+        self.assertEqual(api.posts, [('POST', 'actions/runs/902/rerun-failed-jobs', {})])
+        self.assertIn(f'ci.yml run 901 (pr:{PR}) attempt 1: deferred while release run 931 of {r.RELEASES[1]}', out)
+        self.assertIn('ci.yml run 903 (pr:78) attempt 1: deferred while release run 931', out)
+        self.assertEqual(api.reads.count('actions/runs/903'), 1)
+        # A release state that cannot be read keeps that run's checks; the next request reads it again.
+        api = FakeGitHub()
+        api.pulls[46] = dict(api.pulls[PR], number=46, head=dict(sha=TIP, repo=REPO))
+        api.run(901, number=30, hours=2)
+        api.run(902, number=31, hours=1, head_sha=TIP, display_title=title(46, TIP))
+        read = api.pages
+        reads = []
+        def pages(route, key=None):
+            if route.endswith('/actions/runs?status=queued'):
+                reads.append(route)
+                if len(reads) == 1:
+                    raise ConnectionError('GitHub API reply broken: IncompleteRead')
+            return read(route, key)
+        api.pages = pages
+        status, out, err = self.run_job(api)
+        self.assertEqual(status, 1, out)
+        self.assertIn('ci.yml run 902 (pr:46) attempt 1: no capacity rerun: GitHub API reply broken', err)
+        self.assertEqual(api.posts, [('POST', 'actions/runs/901/rerun-failed-jobs', {})])
+        self.assertEqual(len(reads), 2)
         # A notification from any other workflow is refused.
         api = FakeGitHub()
         api.run(901)

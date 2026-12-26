@@ -7,7 +7,7 @@ failed required checks that no later event replaces. Once that same validation
 succeeds, the trusted coordinator reruns the exact metadata run so its unchanged,
 fail-closed verifier reads the finished evidence. Nothing here reports a verdict.
 """
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import importlib.util
 import json
 import os
@@ -20,6 +20,11 @@ import time
 # another reason. The cap only bounds repeated validation reruns.
 MAX_ATTEMPTS = 20
 JOB = "metadata-rerun"
+# The verifier accepts each validation gate it reads only this long after the
+# gate job completed (verify-ci-metadata.py). A rerun of failed jobs keeps the
+# completion time of every job it does not rerun, so a gate that succeeded in an
+# earlier attempt can be older than this when the validation turns green.
+FRESHNESS = timedelta(hours=24)
 
 
 def load(name, filename):
@@ -33,6 +38,10 @@ METADATA = load("ci_metadata_policy", "ci-metadata-policy.py")
 VERIFIER = load("verify_ci_metadata", "verify-ci-metadata.py")
 
 
+def utcnow():
+    return datetime.now(timezone.utc)
+
+
 def timestamp(p, value):
     p.require(isinstance(value, str), "missing native timestamp")
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -41,7 +50,10 @@ def timestamp(p, value):
 
 
 def validation_finish(api, p, runs, workflow, number, head, merge):
-    """Completion time of the latest real validation, or None while a rerun cannot pass."""
+    """The latest real validation and the completion time of each gate the verifier reads.
+
+    (None, None) while a rerun cannot pass.
+    """
     ordinary = [r for r in runs if not str(r.get("display_title", "")).startswith(METADATA.PREFIX)]
     if not ordinary:
         return None, None
@@ -58,10 +70,13 @@ def validation_finish(api, p, runs, workflow, number, head, merge):
         return None, None
     p.require(type(run.get("run_attempt")) is int and run["run_attempt"] > 0, "invalid validation attempt")
     jobs = api.pages(p.route(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs"), "jobs")
-    required = [j for j in jobs if j.get("name") == "CI Required"]
-    p.require(len(required) == 1 and required[0].get("status") == "completed" and
-              required[0].get("conclusion") == "success", "validation lacks one successful CI Required job")
-    return run, timestamp(p, required[0].get("completed_at"))
+    completed = {}
+    for name in METADATA.GATES:
+        gate = [j for j in jobs if j.get("name") == name]
+        p.require(len(gate) == 1 and gate[0].get("status") == "completed" and
+                  gate[0].get("conclusion") == "success", f"validation lacks one successful {name} job")
+        completed[name] = timestamp(p, gate[0].get("completed_at"))
+    return run, completed
 
 
 def targets(api, p, number):
@@ -88,9 +103,10 @@ def targets(api, p, number):
     runs = api.pages(p.route(f"actions/workflows/ci.yml/runs?event=pull_request&head_sha={head}"), "workflow_runs")
     p.require(all(type(r.get("id")) is int and r["id"] > 0 and type(r.get("run_number")) is int and r["run_number"] > 0
                   for r in runs), "invalid CI run ordering")
-    validation, finished = validation_finish(api, p, runs, workflow, number, head, merge)
+    validation, completed = validation_finish(api, p, runs, workflow, number, head, merge)
     if validation is None:
         return []
+    finished = completed["CI Required"]
     result = []
     for listed in runs:
         # Lower-numbered metadata runs are historical to the merge proof.
@@ -111,6 +127,15 @@ def targets(api, p, number):
         jobs = api.pages(p.route(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs"), "jobs")
         if METADATA.failed_noop(jobs):
             result.append(dict(pr=number, head=head, run=run["id"], attempt=run["run_attempt"]))
+    oldest = min(completed, key=completed.get)
+    if result and utcnow() - completed[oldest] > FRESHNESS:
+        # The verifier rejects this evidence, so a rerun would only fail again. Evidence
+        # that turns stale after this read fails closed in the verifier as well.
+        hours = int(FRESHNESS.total_seconds() // 3600)
+        print(f"PR{number}: validation run {validation['id']} attempt {validation['run_attempt']} has its "
+              f"{oldest} from {completed[oldest]:%Y-%m-%dT%H:%M:%SZ}, older than the {hours} hours the metadata "
+              "verifier accepts; rerun all of its jobs, or push, to give the metadata checks fresh evidence")
+        return []
     return result
 
 

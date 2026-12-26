@@ -75,10 +75,14 @@ longer on scarce runners leaves the newer recheck failed, and no later event
 replaces those required checks. The coordinator's `metadata-rerun` job
 (`ci-metadata-rerun.py`) reruns that exact run only after the latest validation of
 the same head and current test merge succeeds, only when the failed attempt
-started before that success, and only when the attempt failed solely in its
-metadata gates. The rerun's own verifier still decides the checks, and the merge
-proof accepts earlier failed gate attempts only when the latest attempt verified
-validation. A stale test merge is never rerun; it needs a new head or base
+started before that success, only when the attempt failed solely in its
+metadata gates, and only while both gates of that validation, `CI Required` and
+`Build Documentation`, completed within the 24 hours the verifier accepts: a
+rerun of failed jobs keeps the completion time of the jobs it does not run
+again ([capacity reruns](CI_GATES.md#capacity-reruns)). Otherwise it logs that
+the validation needs all of its jobs rerun, or a push. The rerun's own verifier
+still decides the checks, and the merge proof accepts earlier failed gate
+attempts only when the latest attempt verified validation. A stale test merge is never rerun; it needs a new head or base
 update. Ready refresh then follows on the next coordinator event or the hourly
 schedule. The metadata verifier treats a dropped connection, timeout, a body cut
 short of its declared length or a GitHub 5xx reply as "not yet known" and
@@ -107,7 +111,7 @@ failure, a timeout or a cancellation by a person or a newer push is the
 change's verdict and is never rerun, and the rerun's own jobs decide every
 check. Once the validation of a pull request succeeds, rerun or not, the
 coordinator's `metadata-rerun` reruns a metadata-only check that failed before
-it.
+it, as long as the verifier can still accept the validation's gates.
 
 Optional requested reviewers/teams are notifications for an exactly verified
 same-repository Dependabot PR, not an additional approval requirement. Requests
