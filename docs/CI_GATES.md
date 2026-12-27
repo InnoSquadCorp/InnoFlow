@@ -197,14 +197,39 @@ this holds:
   failed. At least one job lost its runner. A failure, a timeout, a job a
   runner took, a cancellation by a person or by a newer push, and the capacity
   notice without the failure annotation each keep the run's verdict.
+- Each failed gate blames only jobs that lost their runner. `ci-policy.py`
+  gives a gate's rejection as an error annotation titled `CI policy rejected`
+  as well as in the log, and a gate that compares job results names the first
+  job whose result is not the expected one. The reason must say that a job
+  expected to succeed reported `abandoned`, as a job without a runner does, or
+  `cancelled`, or that a gate failed whose own reason blames such a job:
+  `CI Required` compares `Build Documentation` before the documentation job.
+  Any other reason keeps the run's verdict, among them a reuse proof older than
+  24 hours ("source verification is stale or from the future"), which no rerun
+  can freshen: `main` run 51803175937 lost runners in attempts 3 and 4 while
+  its gate rejected exactly that. So does a gate that gives no reason, as every
+  gate did before `ci-policy.py` annotated its reason. A rerun checks out the
+  commit its run started with, so a run that started before that change keeps
+  its verdict in every attempt.
 
 Right before the request the script reads the run, its queue, the pull
-request head or the tip of `main`, and last the release runs again. One decision sends at most one
-request: after an unknown reply it reads the run back, an attempt that did not
-appear fails the job, and a later wake-up decides afresh. The jobs of the new
-attempt decide every check. The required checks and the 28 release checks are
-unchanged, and a job that loses its runner in all eight attempts stays failed
-for a person: a missing runner is retried, never waived.
+request head or the tip of `main`, and last the queued and in-progress runs of
+each release workflow again. One decision sends at most one request: after an
+unknown reply it reads the run back, an attempt that did not appear fails the
+job, and a later wake-up decides afresh. The jobs of the new attempt decide
+every check. The required checks and the 28 release checks are unchanged, and
+a job that loses its runner in all eight attempts stays failed for a person: a
+missing runner is retried, never waived.
+
+GitHub counts a list apart from the page it returns, and while runs start and
+end, as they do around the completion that wakes this job, the count can
+disagree with the runs listed. The shared pager then rejects the read as
+"truncated API pages", which refused two due reruns on 2026-12-26 and
+2026-12-27 and left them to a person. The script sends such a read again after
+5 and then 15 seconds, at most four times in one run of the job; a read that
+still disagrees refuses that run's rerun and names the list. It reads each
+release workflow's own lists, which change only when a release run starts or
+ends, rather than the repository's, which change with every run.
 
 The job runs when a run of either workflow fails or is cancelled, when a
 release run (`release-preflight.yml`, `release-evidence.yml`, `cd.yml`)
@@ -219,7 +244,11 @@ release run that starts after that read can still meet the rerun's jobs, since
 nothing serializes the two workflows. The scan considers the newest run
 of each queue created in the last three days and catches a completion that no
 notification announced. The completion of an attempt that a job token
-requested is announced as well (PR 115 on 2026-12-18).
+requested is announced as well (PR 115 on 2026-12-18). GitHub starts scheduled
+runs only when it can, and here it started two of the first sixteen hourly
+scans after this workflow was added, so the scan is a backstop and no promise:
+a notified run is decided once, and a run that a refusal or a missing
+notification left failed waits for the next scan that starts, or for a person.
 
 The metadata-only `CI Required` and `Build Documentation` of a pull request are
 not rerun when its validation restarts: they fail again as soon as they see a
@@ -240,12 +269,14 @@ after such a merge `main` CI runs in full.
 
 The job draws on the repository's shared job-token request budget
 ([the shared request budget](dependabot-auto-merge.md#the-shared-request-budget)):
-a few requests for a notification that cannot lead to a rerun, about one more
-per lost job for one that can, and a few per queue for a scan. Its token can
-write Actions only to request reruns and reads contents, checks and pull
-requests. It has no secret and no `pull_request_target` trigger, and it checks
-out only `scripts/` of its own commit. One run decides at a time, and a
-notification that waits is not dropped.
+a few requests for a notification that cannot lead to a rerun; for one that
+can, about one more per lost job and per failed gate, and six for the release
+workflows' lists right before the request; at most four lists read again in
+one run; and a few per queue for a scan. Its token can write Actions only to
+request reruns and reads contents, checks and pull requests. It has no secret
+and no `pull_request_target` trigger, and it checks out only `scripts/` of its
+own commit. One run decides at a time, and a notification that waits is not
+dropped.
 
 `check-public-operations.py` holds the workflow to a reviewed copy.
 `check-ci-efficiency.rb` holds its triggers to the current names of the

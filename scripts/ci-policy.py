@@ -272,6 +272,19 @@ def load_json(raw):
     return json.loads(raw, object_pairs_hook=unique)
 
 
+# A rejection is printed to standard error and also given as an error annotation
+# with this title, because the API serves annotations while a log needs a
+# download: the capacity rerun (scripts/ci-capacity-rerun.py) reruns a failed
+# gate only when this reason blames a job that never got a runner.
+REJECTED = "CI policy rejected"
+
+
+def rejection(error):
+    """The workflow command that turns `error` into one error annotation."""
+    message = str(error).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return f"::error title={REJECTED}::{message}"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -341,7 +354,8 @@ def main():
             evaluate(plan, load_json(args.needs_json), proof)
             print("CI Required: every logical contract has fresh success or revalidated exact-tree PR evidence; no unexplained skips.")
     except (ValueError, KeyError, TypeError, OSError, subprocess.CalledProcessError) as error:
-        print(f"CI policy rejected: {error}", file=sys.stderr)
+        print(f"{REJECTED}: {error}", file=sys.stderr)
+        print(rejection(error))
         return 1
     return 0
 
