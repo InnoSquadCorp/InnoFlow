@@ -259,10 +259,14 @@ covers the decisions.
 
 When the documentation job of a `main` run succeeded before a rerun of its
 failed jobs, the run keeps that earlier attempt's artifact, and
-`docs-publish.yml` publishes only an artifact of a run's latest attempt: such a
-run turns green without publishing the site. The scheduled `Publish
-Documentation` run then warns that current `main` is not published, and a
-manual `Documentation` run (`docs.yml`) on `main` publishes it.
+`docs-publish.yml` publishes it: the publisher proves the attempt that ran the
+latest attempt's documentation job and deploys only the artifact of that
+attempt ([automation policy](automation-policy.md#documentation-and-oss)).
+`docs.yml` keeps the artifact for seven days, so a run that turns green days
+after its documentation job ran can still be published. Once the artifact has
+expired, the publisher refuses the run, the scheduled `Publish Documentation`
+run warns that current `main` is not published, and a manual `Documentation`
+run (`docs.yml`) on `main` publishes it.
 
 ## Runtime gate policy (2026-10-06)
 
