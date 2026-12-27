@@ -10,6 +10,8 @@ selection finds them: the runs API lists them by commit, no notification involve
 """
 import contextlib
 import copy
+from datetime import datetime, timedelta, timezone
+import hashlib
 import importlib.util
 import io
 import json
@@ -39,6 +41,15 @@ SOURCES = {'CI': 'ci.yml', 'Documentation': 'docs.yml'}
 COMMIT_TITLE = 'docs: describe the published release (#1)'
 DOCS, STANDALONE = 'Documentation / Build Documentation', 'Build Documentation'
 UPLOAD, METADATA = 'Upload Documentation Artifact', 'Verify prior validation for metadata'
+REQUIRED, GATE = 'CI Required', 'Require every planned CI result'
+# How long docs.yml keeps a Pages artifact; a refusal for a missing one says so.
+RETENTION = int(re.search(r'(?m)^          retention-days: ([1-9][0-9]*)$', (WORKFLOW_FILES / 'docs.yml').read_text())[1])
+# A transcript's first job execution starts ten minutes after this, each later one ten minutes after that.
+CLOCK = datetime(2026, 12, 11, 17, 53, 34, tzinfo=timezone.utc)
+# The fields in which GitHub's record of a carried-over job differs from the record of the attempt
+# that ran it (fixtures/rerun-failed-jobs-api.json).
+CARRIED_FIELDS = {'id', 'node_id', 'run_attempt', 'created_at', 'url', 'html_url', 'check_run_url', 'runner_group_id'}
+REAL_RERUNS = json.loads((Path(__file__).parent / 'fixtures/rerun-failed-jobs-api.json').read_text())
 PUBLISHER = f'{p.REPOSITORY}/.github/workflows/docs-publish.yml@refs/heads/main'
 TRUSTED = {'github.repository': p.REPOSITORY, 'github.ref': 'refs/heads/main', 'github.workflow_ref': PUBLISHER}
 # A scheduled run has no notification: the runner names the repository it was started for.
@@ -81,17 +92,32 @@ def reported_steps(block, context):
             for name in steps + ['Complete job']]
 
 
+def stamp(moment):
+    return moment.strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
 class Transcript:
     """What the REST API returns for one source run of the real workflow files.
+
+    The run has the jobs and steps its workflow file declares. Attempt 1 ran every job:
+    CI's required gate failed there (`first` names other outcomes), and a standalone
+    Documentation run succeeded. Unless `rerun` is None, attempt 2 is the latest: it ran
+    every job again (`'all'`), or only those that did not succeed (`'failed'`, as
+    `gh run rerun --failed` and an automatic rerun of lost jobs do), with the outcomes
+    `second` names. `rerun()` starts a further attempt. A job an attempt does not run
+    again is reported the way GitHub reports it (`carry`), and every execution of the
+    documentation job that uploads leaves the Pages artifact of the attempt it ran in.
 
     `also` adds further source runs of the same repository; the first transcript
     answers for the repository, its refs and Pages.
     """
 
-    def __init__(self, name='CI', event='push', ref='refs/heads/main', recovery=None, run=RUN, head=HEAD):
+    def __init__(self, name='CI', event='push', ref='refs/heads/main', recovery=None, run=RUN, head=HEAD,
+                 rerun='all', first=None, second=None):
         file = SOURCES[name]
         self.id, self.head, offset = run, head, (run - RUN) * 1000
         self.suite, self.first_job, self.first_check = 20 + offset, 200 + offset, 300 + offset
+        self.first_runner, self.first_artifact = 1000 + offset, 30 + offset
         source = (WORKFLOW_FILES / file).read_text()
         # Contexts GitHub leaves unset for a push or dispatch evaluate as empty.
         context = {'github.workflow': name, 'github.event_name': event, 'github.ref': ref,
@@ -113,7 +139,7 @@ class Transcript:
                                       name=re.match(r'name: (.+)\n', (WORKFLOW_FILES / other).read_text())[1])
                           for index, other in enumerate(SOURCES.values())}
         self.workflow = self.workflows[file]
-        self.run = dict(id=run, run_attempt=ATTEMPT, name=title, display_title=shown, path=self.workflow['path'],
+        self.run = dict(id=run, run_attempt=1, name=title, display_title=shown, path=self.workflow['path'],
                         workflow_id=self.workflow['id'], check_suite_id=self.suite, head_sha=head,
                         head_branch=ref.split('/', 2)[2], event=event, status='completed', conclusion='success',
                         repository=self.repo, head_repository=self.repo)
@@ -123,7 +149,8 @@ class Transcript:
         self.tag_object = dict(object=dict(type='commit', sha=head))
         self.pr = dict(number=recovery or PR, state='closed', merged=True, merge_commit_sha=head,
                        user=dict(p.BOT), base=dict(ref='main', repo=self.repo), head=dict(repo=self.repo))
-        self.jobs, self.checks = [], {}
+        # Job name -> the steps every execution of that job reports for this event.
+        self.planned = {}
         if name == 'CI':
             # A push or dispatch plans the full lane, so the reusable documentation job
             # always runs; it uploads only what ci-plan declares a post-merge build.
@@ -133,21 +160,15 @@ class Transcript:
             post_merge = re.search(r'(?m)^      post_merge: \$\{\{ (.+) \}\}$', jobs['ci-plan'])[1]
             called = dict(context, **{'inputs.publish_pages': evaluated(post_merge, context) is True})
             reusable = re.search(r'(?m)^    uses: \./\.github/workflows/(.+)$', caller)[1]
-            self.add_job(job_name(jobs['ci-plan']), reported_steps(jobs['ci-plan'], context))
+            self.planned[job_name(jobs['ci-plan'])] = reported_steps(jobs['ci-plan'], context)
             for child in job_blocks(reusable).values():
-                self.add_job(job_name(caller) + ' / ' + job_name(child), reported_steps(child, called))
+                self.planned[job_name(caller) + ' / ' + job_name(child)] = reported_steps(child, called)
             for key in ['docs-required', 'ci-required']:
-                self.add_job(job_name(jobs[key]), reported_steps(jobs[key], context))
+                self.planned[job_name(jobs[key])] = reported_steps(jobs[key], context)
         else:
             for child in job_blocks(file).values():
-                self.add_job(job_name(child), reported_steps(child, context))
-        self.artifact = dict(id=30 + offset, name=f'github-pages-{run}-{ATTEMPT}-{head}', expired=False,
-                             size_in_bytes=256, digest='sha256:' + 'c' * 64,
-                             workflow_run=dict(id=run, repository_id=100, head_repository_id=100,
-                                               head_branch=self.run['head_branch'], head_sha=head))
-        # A skipped upload step leaves no Pages artifact behind.
-        uploaded = self.step(DOCS if name == 'CI' else STANDALONE, UPLOAD)['conclusion'] == 'success'
-        self.artifacts = [self.artifact] if uploaded else []
+                self.planned[job_name(child)] = reported_steps(child, context)
+        self.docs = DOCS if name == 'CI' else STANDALONE
         self.page = dict(build_type='workflow', html_url='https://innosquadcorp.github.io/InnoFlow/')
         self.deployment = dict(id=head, page_url=self.page['html_url'])
         self.statuses = ['succeed']
@@ -159,6 +180,16 @@ class Transcript:
         self.oidc_hook = None
         self.proof_run_reads = 0
         self.fail_create = False
+        # Attempt -> its job records; job ID -> the attempt that job's execution ran in;
+        # attempt -> the Pages artifact its documentation job uploads, listed newest first.
+        self.attempts, self.ran_in, self.uploads, self.artifacts, self.checks = {}, {}, {}, [], {}
+        self.records = self.executions = 0
+        if first is None:
+            first = {} if rerun is None else {REQUIRED: GATE}
+        self.attempts[1] = self.jobs = [self.execute(1, job, first.get(job, 'success')) for job in self.planned]
+        self.settle()
+        if rerun is not None:
+            self.rerun(failed_only=rerun == 'failed', outcomes=second)
 
     def also(self, *others):
         self.sources.extend(others)
@@ -168,18 +199,89 @@ class Transcript:
         (found,) = [source for source in self.sources if source.id == run]
         return found
 
-    def add_job(self, name, steps):
-        index = len(self.jobs)
-        job_id, check_id = self.first_job + index, self.first_check + index
-        self.jobs.append(dict(id=job_id, name=name, status='completed', conclusion='success',
-                             check_run_url=f'https://api.github.com/repos/{p.REPOSITORY}/check-runs/{check_id}',
-                             steps=steps))
-        self.checks[str(check_id)] = dict(id=check_id, name=name, status='completed', conclusion='success',
-                                        app=dict(id=p.APP), check_suite=dict(id=self.suite), head_sha=self.head,
-                                        details_url=f'https://github.com/{p.REPOSITORY}/actions/runs/{self.id}/job/{job_id}')
+    def record(self, attempt, fields, created):
+        """A job of `attempt` and its check run, as the jobs and check runs APIs report them."""
+        self.records += 1
+        job_id, check_id = self.first_job + self.records, self.first_check + self.records
+        job = dict(fields, id=job_id, node_id=f'CR_{job_id}', run_id=self.id, run_attempt=attempt, created_at=created,
+                   url=f'https://api.github.com/repos/{p.REPOSITORY}/actions/jobs/{job_id}',
+                   html_url=f'https://github.com/{p.REPOSITORY}/actions/runs/{self.id}/job/{job_id}',
+                   check_run_url=f'https://api.github.com/repos/{p.REPOSITORY}/check-runs/{check_id}')
+        self.checks[str(check_id)] = dict(id=check_id, name=fields['name'], status=fields['status'],
+                                          conclusion=fields['conclusion'], app=dict(id=p.APP),
+                                          check_suite=dict(id=self.suite), head_sha=self.head,
+                                          details_url=job['html_url'])
+        return job
 
-    def job(self, name):
-        (found,) = [job for job in self.jobs if job['name'] == name]
+    def execute(self, attempt, name, outcome='success'):
+        """A job that runs in `attempt`: its own runner, times and steps.
+
+        `outcome` is 'success', the name of the step that fails, or 'lost': cancelled
+        while waiting for a hosted runner, with no runner and no steps.
+        """
+        self.executions += 1
+        start = CLOCK + timedelta(minutes=10 * self.executions)
+        lost = outcome == 'lost'
+        steps = [] if lost else copy.deepcopy(self.planned[name])
+        for number, step in enumerate(steps, 1):
+            step.update(number=number, started_at=stamp(start + timedelta(seconds=number)),
+                        completed_at=stamp(start + timedelta(seconds=number + 1)))
+            if step['name'] == outcome:
+                step['conclusion'] = 'failure'
+        assert lost or outcome == 'success' or any(step['conclusion'] == 'failure' for step in steps), outcome
+        runner = 0 if lost else self.first_runner + self.executions
+        job = self.record(attempt, dict(
+            name=name, status='completed', conclusion='cancelled' if lost else 'failure' if steps and outcome != 'success' else 'success',
+            head_sha=self.head, runner_id=runner, runner_name=f'GitHub Actions {runner}' if runner else '',
+            runner_group_id=0, started_at=stamp(start), completed_at=stamp(start + timedelta(minutes=5)), steps=steps),
+            created=stamp(start - timedelta(seconds=3)))
+        self.ran_in[job['id']] = attempt
+        if name == self.docs:
+            artifact_name = f'github-pages-{self.id}-{attempt}-{self.head}'
+            self.uploads[attempt] = dict(id=self.first_artifact + 10 * attempt, name=artifact_name, expired=False,
+                                         size_in_bytes=256, digest='sha256:' + hashlib.sha256(artifact_name.encode()).hexdigest(),
+                                         workflow_run=dict(id=self.id, repository_id=100, head_repository_id=100,
+                                                           head_branch=self.run['head_branch'], head_sha=self.head))
+            # A skipped upload step leaves no Pages artifact behind.
+            if any(step['name'] == UPLOAD and step['conclusion'] == 'success' for step in steps):
+                self.artifacts.insert(0, self.uploads[attempt])
+        return job
+
+    def carry(self, attempt, job, created):
+        """How `attempt` reports a job it did not run again (CI run 48841260741, attempt 2).
+
+        A new job and check run, with its own ID and the new attempt's number, that repeat the
+        earlier execution: runner, times, conclusion and steps. Only the runner group ID turns null.
+        """
+        kept = {key: copy.deepcopy(value) for key, value in job.items()
+                if key not in {'id', 'node_id', 'run_id', 'run_attempt', 'created_at', 'url', 'html_url', 'check_run_url'}}
+        carried = self.record(attempt, dict(kept, runner_group_id=None), created)
+        self.ran_in[carried['id']] = self.ran_in[job['id']]
+        return carried
+
+    def rerun(self, failed_only=False, outcomes=None):
+        """Start the next attempt as `gh run rerun` does, or with `failed_only` as `gh run rerun --failed`.
+
+        Every job runs again, or with `failed_only` only those that did not succeed, ending as
+        `outcomes` names; every other job is carried over.
+        """
+        outcomes = outcomes or {}
+        attempt = self.run['run_attempt'] + 1
+        created = stamp(CLOCK + timedelta(minutes=10 * self.executions + 9))
+        self.attempts[attempt] = self.jobs = [
+            self.carry(attempt, job, created) if failed_only and job['conclusion'] == 'success' else
+            self.execute(attempt, job['name'], outcomes.get(job['name'], 'success')) for job in self.jobs]
+        self.report(run_attempt=attempt)
+        self.settle()
+        return self
+
+    def settle(self):
+        """The run concludes as its latest attempt's jobs do; `artifact` is what that attempt's documentation job uploaded."""
+        self.report(conclusion='success' if all(job['conclusion'] == 'success' for job in self.jobs) else 'failure')
+        self.artifact = self.uploads[self.ran_in[self.job(self.docs)['id']]]
+
+    def job(self, name, attempt=None):
+        (found,) = [job for job in (self.jobs if attempt is None else self.attempts[attempt]) if job['name'] == name]
         return found
 
     def step(self, job, name):
@@ -230,10 +332,13 @@ class Transcript:
     def pages(self, route, key):
         self.reads.append(route)
         suffix = route.removeprefix(p.route() + '/')
-        found = re.fullmatch(rf'actions/runs/([0-9]+)/attempts/{ATTEMPT}/jobs', suffix)
+        found = re.fullmatch(r'actions/runs/([0-9]+)/attempts/([1-9][0-9]*)/jobs', suffix)
         if found:
+            # Every attempt the run has, and no other.
             assert key == 'jobs'
-            return copy.deepcopy(self.source(int(found[1])).jobs)
+            attempts = self.source(int(found[1])).attempts
+            if int(found[2]) not in attempts: raise AssertionError('Unexpected page read ' + route)
+            return copy.deepcopy(attempts[int(found[2])])
         found = re.fullmatch(r'actions/runs/([0-9]+)/artifacts', suffix)
         if found:
             assert key == 'artifacts'
@@ -258,6 +363,14 @@ class Transcript:
         if self.fail_create: raise OSError('ambiguous create response')
         assert route == p.route('pages/deployments')
         return copy.deepcopy(self.deployment)
+
+
+def gone(attempt):
+    return f'no Pages artifact of attempt {attempt} remains (kept {RETENTION} days)'
+
+
+def expired(attempt):
+    return f'Pages artifact of attempt {attempt} has expired'
 
 
 def refusal(code, suffix='git/ref/tags/6.0.0'):
@@ -520,10 +633,14 @@ class PublisherProofTests(unittest.TestCase):
         self.assertNotIn(p.route(f'pulls/{PR}'), api.reads)
 
     def test_artifact_origin_attempt_digest_and_completeness(self):
-        missing, incomplete = 'missing or duplicate exact-attempt Pages artifact', 'unverified or incomplete Pages artifact'
-        changes = [(missing, lambda a: a.artifacts.clear()), (missing, lambda a: a.artifacts.append(copy.deepcopy(a.artifact))),
-                   (missing, lambda a: a.artifact.update(name=f'github-pages-{RUN}-1-{HEAD}')),
-                   (incomplete, lambda a: a.artifact.update(expired=True)), (incomplete, lambda a: a.artifact.update(size_in_bytes=0)),
+        incomplete = 'unverified or incomplete Pages artifact'
+        changes = [(gone(ATTEMPT), lambda a: a.artifacts.clear()),
+                   (f'duplicate Pages artifact of attempt {ATTEMPT}', lambda a: a.artifacts.append(copy.deepcopy(a.artifact))),
+                   (gone(ATTEMPT), lambda a: a.artifact.update(name=f'github-pages-{RUN}-1-{HEAD}')),
+                   (gone(ATTEMPT), lambda a: a.artifact.update(name=f'github-pages-{RUN}-{ATTEMPT}-{OLD}')),
+                   (expired(ATTEMPT), lambda a: a.artifact.update(expired=True)),
+                   (incomplete, lambda a: a.artifact.update(expired=None)), (incomplete, lambda a: a.artifact.pop('expired')),
+                   (incomplete, lambda a: a.artifact.update(expired='false')), (incomplete, lambda a: a.artifact.update(size_in_bytes=0)),
                    (TypeError, lambda a: a.artifact.update(digest=None)), (incomplete, lambda a: a.artifact.update(digest='')),
                    (incomplete, lambda a: a.artifact.update(id=0)), (incomplete, lambda a: a.artifact.update(workflow_run={})),
                    (incomplete, lambda a: a.artifact['workflow_run'].update(id=RUN - 1)),
@@ -533,6 +650,152 @@ class PublisherProofTests(unittest.TestCase):
                    (incomplete, lambda a: a.artifact['workflow_run'].update(head_branch='feature'))]
         for reason, change in changes:
             with self.subTest(reason=reason, change=change): self.reject(reason, change)
+
+    def test_a_run_green_after_re_running_only_failed_jobs_publishes_what_its_documentation_job_uploaded(self):
+        # Regression: main CI run 48841260741 turned green in attempt 2, which ran only its failed
+        # jobs again. Its documentation job had run and uploaded in attempt 1, and attempt 2 reported
+        # that job as a new one, so no artifact carried attempt 2's number: Publish Documentation run
+        # 48914253899 and the reconcile after it refused the run, and the site kept older documentation.
+        for source in [MAIN_PUSH, RECOVERY]:
+            with self.subTest(source=source):
+                api = Transcript(rerun='failed', **source)
+                ran, latest = api.job(DOCS, attempt=1), api.job(DOCS)
+                self.assertEqual((ran['run_attempt'], latest['run_attempt'], api.run['run_attempt']), (1, ATTEMPT, ATTEMPT))
+                self.assertNotEqual(ran['id'], latest['id'])
+                self.assertEqual([artifact['name'] for artifact in api.artifacts], [f'github-pages-{RUN}-1-{HEAD}'])
+                self.assertEqual(self.admitted(api), source == MAIN_PUSH)
+                self.assert_published_once(api)
+                self.assertIs(api.artifact, api.uploads[1])
+                # The job that ran is proven by attempt 1's own record of it and that record's check run.
+                self.assertIn(p.route(f'actions/runs/{RUN}/attempts/1/jobs'), api.reads)
+                self.assertIn(p.route('check-runs/' + ran['check_run_url'].rsplit('/', 1)[1]), api.reads)
+                self.assertFalse(any('/zip' in path or '/download' in path for path in api.reads))
+
+    def test_an_execution_the_latest_attempt_replaced_is_never_published(self):
+        # Every job ran again in attempt 2: its own artifact is published, never attempt 1's.
+        api = Transcript()
+        self.assertEqual([artifact['name'] for artifact in api.artifacts],
+                         [f'github-pages-{RUN}-{attempt}-{HEAD}' for attempt in (2, 1)])
+        self.assert_published_once(api)
+        self.assertIs(api.artifact, api.uploads[2])
+        # The documentation job uploaded in attempt 1 and then failed, or lost its runner there: the
+        # rerun of the failed jobs ran it again, and only that execution's artifact is published.
+        for first in [{DOCS: 'Complete job', REQUIRED: GATE}, {DOCS: 'lost', REQUIRED: GATE}]:
+            with self.subTest(first=first):
+                api = Transcript(rerun='failed', first=first)
+                self.assertEqual(len(api.artifacts), 1 + (first[DOCS] == 'Complete job'))
+                self.assert_published_once(api)
+                self.assertIs(api.artifact, api.uploads[2])
+        # Without its artifact the latest execution is refused; no older artifact stands in for it.
+        for history in [dict(), dict(rerun='failed', first={DOCS: 'Complete job', REQUIRED: GATE})]:
+            with self.subTest(history=history):
+                self.reject(gone(ATTEMPT), lambda a: a.artifacts.remove(a.artifact), **history)
+                self.reject(expired(ATTEMPT), lambda a: a.artifact.update(expired=True), **history)
+
+    def test_the_attempt_a_job_ran_in_is_the_earliest_that_reports_its_execution(self):
+        def published(api, attempt, read):
+            self.assert_published_once(api)
+            self.assertIs(api.artifact, api.uploads[attempt])
+            # The walk reads attempts from the first up to the one that ran the job, and no further.
+            listings = sorted(int(path.split('/attempts/')[1].split('/')[0]) for path in set(api.reads) if '/attempts/' in path)
+            self.assertEqual(listings, sorted({*read, api.run['run_attempt']}))
+        # Carried over twice: attempts 2 and 3 both report the execution of attempt 1.
+        published(Transcript(rerun='failed', second={REQUIRED: GATE}).rerun(failed_only=True), 1, [1])
+        # Run again in attempt 2 and carried over by attempt 3.
+        published(Transcript(second={REQUIRED: GATE}).rerun(failed_only=True), 2, [1, 2])
+        # Run again by every attempt: no earlier attempt reports the latest execution.
+        published(Transcript(second={REQUIRED: GATE}).rerun(), 3, [1, 2])
+        # An attempt cancelled while it waited for its concurrency group has no jobs; it is passed over.
+        api = Transcript(second={REQUIRED: GATE})
+        api.attempts[1].clear()
+        api.artifacts.remove(api.uploads[1])
+        published(api.rerun(failed_only=True), 2, [1, 2])
+        # A run with one attempt reads no other, and needs no identity of the execution.
+        published(Transcript(rerun=None), 1, [])
+        api = Transcript(rerun=None)
+        api.job(DOCS).update(runner_id=0, runner_name='', started_at=None)
+        published(api, 1, [])
+
+    def test_only_the_same_execution_names_the_attempt_a_job_ran_in(self):
+        # The fields an attempt gives every job record of its own differ, as GitHub's do.
+        api = Transcript(rerun='failed')
+        ran, latest = api.job(DOCS, attempt=1), api.job(DOCS)
+        self.assertEqual({key for key in ran if ran[key] != latest[key]}, CARRIED_FIELDS)
+        self.assertEqual({key: ran[key] for key in p.EXECUTION}, {key: latest[key] for key in p.EXECUTION})
+        # Any difference in the execution leaves the latest attempt with no artifact of its own: the
+        # job counts as run there. It is refused, and attempt 1's artifact is not published.
+        def step(job):
+            return job['steps'][2]
+        changes = {'name': lambda job: job.update(name=STANDALONE), 'status': lambda job: job.update(status='in_progress'),
+                   'conclusion': lambda job: job.update(conclusion='failure'), 'head_sha': lambda job: job.update(head_sha=OLD),
+                   'runner_id': lambda job: job.update(runner_id=job['runner_id'] + 1),
+                   'runner_name': lambda job: job.update(runner_name=job['runner_name'] + ' '),
+                   'started_at': lambda job: job.update(started_at=stamp(CLOCK)),
+                   'completed_at': lambda job: job.update(completed_at=stamp(CLOCK)),
+                   'steps': lambda job: step(job).update(completed_at=step(job)['started_at'])}
+        self.assertEqual(set(changes), set(p.EXECUTION))
+        for field, change in changes.items():
+            with self.subTest(field=field):
+                self.reject(gone(ATTEMPT), lambda a, change=change: change(a.job(DOCS, attempt=1)), rerun='failed')
+        # In the latest attempt's record the same changes refuse the run too, those that the
+        # job proof does not refuse first among them.
+        for field in ['runner_id', 'runner_name', 'started_at', 'completed_at', 'steps']:
+            with self.subTest(latest=field):
+                self.reject(gone(ATTEMPT), lambda a, change=changes[field]: change(a.job(DOCS)), rerun='failed')
+        # A latest execution without a runner or times identifies no attempt.
+        for field, value in [('runner_id', 0), ('runner_id', None), ('runner_id', '1001'), ('started_at', ''),
+                             ('completed_at', None)]:
+            with self.subTest(field=field, value=value):
+                self.reject('unidentified source job execution: ' + DOCS, lambda a: a.job(DOCS).update({field: value}),
+                            rerun='failed')
+
+    def test_the_job_that_ran_is_proven_by_its_own_record_in_its_attempt(self):
+        label = DOCS + ' (attempt 1)'
+        proof = 'wrong source app/suite/job/head proof: ' + label
+        def original(api):
+            return api.job(DOCS, attempt=1)
+        def check(api):
+            return api.checks[original(api)['check_run_url'].rsplit('/', 1)[1]]
+        changes = [(proof, lambda a: check(a)['app'].update(id=999)), (proof, lambda a: check(a)['check_suite'].update(id=999)),
+                   (proof, lambda a: check(a).update(head_sha=OLD)), (proof, lambda a: check(a).update(name=STANDALONE)),
+                   (proof, lambda a: check(a).update(conclusion='failure')), (proof, lambda a: check(a).update(status='in_progress')),
+                   # The latest attempt's check run of the job is not attempt 1's.
+                   (proof, lambda a: check(a).update(details_url=a.job(DOCS)['html_url'])),
+                   (proof, lambda a: original(a).update(check_run_url=a.job(DOCS)['check_run_url'])),
+                   ('invalid source job/check connection: ' + label,
+                    lambda a: original(a).update(check_run_url='https://evil.test/check-runs/1')),
+                   ('source job of another run or attempt: ' + label, lambda a: original(a).update(run_id=RUN + 1)),
+                   ('source job of another run or attempt: ' + label, lambda a: original(a).pop('run_attempt')),
+                   ('source job did not succeed: ' + label, lambda a: original(a).update(id=0)),
+                   ('duplicate source jobs in attempt 1', lambda a: a.attempts[1].append(copy.deepcopy(original(a)))),
+                   ('duplicate source jobs in attempt 1', lambda a: a.attempts[1].append(dict(original(a), id=999))),
+                   ('duplicate source jobs in attempt 1', lambda a: a.attempts[1].append(dict(a.job('CI Plan', attempt=1))))]
+        for reason, change in changes:
+            with self.subTest(reason=reason, change=change):
+                self.reject(reason, change, rerun='failed')
+        # The latest attempt's records belong to the run and to that attempt too.
+        for job in [DOCS, 'CI Plan', REQUIRED]:
+            for change in [dict(run_attempt=1), dict(run_attempt=ATTEMPT + 1), dict(run_id=RUN + 1)]:
+                with self.subTest(job=job, change=change):
+                    self.reject('source job of another run or attempt: ' + job, lambda a: a.job(job).update(change))
+
+    def test_an_expired_artifact_of_the_attempt_the_job_ran_in_is_refused_by_name(self):
+        # docs.yml keeps an artifact as long as the publisher says, once, on the upload step.
+        build = (WORKFLOW_FILES / 'docs.yml').read_text()
+        self.assertEqual(p.ARTIFACT_RETENTION_DAYS, RETENTION)
+        self.assertEqual(re.findall(r'(?m)^ +retention-days:.*$', build), [f'          retention-days: {RETENTION}'])
+        self.assertLess(build.index(f'      - name: {UPLOAD}\n'), build.index('retention-days:'))
+        # Expiry removes an artifact from the run's listing; one still listed may say it expired.
+        # Either refuses the run, and no other attempt's artifact is published in its place.
+        self.reject(gone(1), lambda a: a.artifacts.remove(a.artifact), rerun='failed')
+        self.reject(expired(1), lambda a: a.artifact.update(expired=True), rerun='failed')
+        # Carried over twice, by attempts 2 and 3.
+        def third(api):
+            api.rerun(failed_only=True)
+            self.assertEqual((api.run['run_attempt'], api.run['conclusion']), (3, 'success'))
+            return api.artifact
+        self.reject(gone(1), lambda a: a.artifacts.remove(third(a)), rerun='failed', second={REQUIRED: GATE})
+        self.reject(expired(1), lambda a: third(a).update(expired=True), rerun='failed', second={REQUIRED: GATE})
 
     def test_stale_main_moved_tag_and_branch_push_are_rejected(self):
         stale, branch_push = 'refusing stale documentation: source is not current main', 'standalone branch pushes must be built by CI'
@@ -931,8 +1194,8 @@ class ScheduledReconcileTests(unittest.TestCase):
                 api = Transcript()
                 change(api)
                 self.assertEqual(self.selected(api), (None, [self.WAITING]))
-        unproven = [('unverified or incomplete Pages artifact', lambda a: a.artifact.update(expired=True)),
-                    ('missing or duplicate exact-attempt Pages artifact', lambda a: a.artifacts.clear()),
+        unproven = [(expired(ATTEMPT), lambda a: a.artifact.update(expired=True)),
+                    (gone(ATTEMPT), lambda a: a.artifacts.clear()),
                     ('failed or unexpected skipped source step: ' + DOCS,
                      lambda a: a.step(DOCS, UPLOAD).update(conclusion='skipped')),
                     ('missing or duplicate source job: CI Required', lambda a: a.jobs.remove(a.job('CI Required'))),
@@ -1078,12 +1341,39 @@ class ScheduledReconcileTests(unittest.TestCase):
                                  ('GET', 'https://api.github.com/' + p.route('git/ref/tags/6.0.0')))
                 self.assertEqual(str(raised.exception) == 'source tag no longer exists', code == 404)
 
+    def test_a_run_green_after_re_running_only_failed_jobs_is_selected_and_deployed(self):
+        # Regression: the reconcile after Publish Documentation run 48914253899 refused CI run
+        # 48841260741 the same way (run 48939571784), and main stayed unpublished.
+        for source in [MAIN_PUSH, RECOVERY]:
+            with self.subTest(source=source):
+                api = Transcript(rerun='failed', **source)
+                selected, log = self.selected(api)
+                self.assertEqual((selected['id'], selected['run_attempt'], log), (RUN, ATTEMPT, [self.chosen('ci.yml')]))
+                self.assertEqual(self.deploy(api, selected), (api.page['html_url'], True))
+                ((route, data),) = api.mutations
+                self.assertEqual((route, data['artifact_id']), (p.route('pages/deployments'), api.uploads[1]['id']))
+        # An expired artifact refuses the run by its attempt and retention, and the selection goes on.
+        api = Transcript(rerun='failed')
+        api.artifacts.remove(api.artifact)
+        self.assertEqual(self.selected(api), (None, [self.refused(RUN, gone(1)), self.UNPROVEN]))
+        api = Transcript(rerun='failed').also(Transcript(run=RUN + 6, rerun='failed', **TAG_PUSH))
+        api.source(RUN + 6).artifacts.clear()
+        selected, log = self.selected(api)
+        self.assertEqual((selected['id'], log), (RUN, [self.refused(RUN + 6, gone(1)), self.chosen('ci.yml')]))
+        # One that expires after the selection is refused by the deploy job, which proves the source again.
+        api = Transcript(rerun='failed')
+        selected, _ = self.selected(api)
+        api.artifact.update(expired=True)
+        with self.assertRaisesRegex(p.Rejected, '^' + re.escape(expired(1)) + '$'):
+            self.deploy(api, selected)
+        self.assertEqual(api.mutations, [])
+
     def test_the_deploy_job_proves_the_selected_source_again(self):
         stale, forged = 'refusing stale documentation: source is not current main', 'source notification is stale or forged'
         foreign = 'unsuccessful or foreign source run'
         changes = [(forged, lambda a, s: a.run.update(run_attempt=3)),  # A re-run started after the selection.
                    (stale, lambda a, s: a.main['object'].update(sha=OLD)),
-                   ('unverified or incomplete Pages artifact', lambda a, s: a.artifact.update(expired=True)),
+                   (expired(ATTEMPT), lambda a, s: a.artifact.update(expired=True)),
                    (foreign, lambda a, s: a.run.update(conclusion='failure')),
                    # The select job's output is a claim like any notification: edited, it no longer matches.
                    (forged, lambda a, s: s.update(run_attempt=1)), (forged, lambda a, s: s.update(name='CI')),
@@ -1282,6 +1572,78 @@ class ScheduledReconcileTests(unittest.TestCase):
             with self.subTest(ineligible=ineligible):
                 self.assertFalse(self.scheduled('deploy-docs', **{'github.event_name': 'workflow_run', output: selection},
                                                 **dict(eligible, **ineligible)))
+
+
+class CarriedJobRecordTests(unittest.TestCase):
+    """GitHub's own job records of runs that re-ran only their failed jobs (fixtures/rerun-failed-jobs-api.json).
+
+    They hold the transcript's model of a carried-over job, and the publisher's walk, to what the API returned.
+    """
+
+    DOCS_STEPS = ['Checkout', 'Build Documentation', UPLOAD]
+
+    @staticmethod
+    def records():
+        """(run, attempt, job, carried) for every record: an attempt never ran a job that started before it did."""
+        for run in REAL_RERUNS['runs']:
+            for attempt, listing in run['attempts'].items():
+                for job in listing['jobs']:
+                    yield run, int(attempt), job, job['started_at'] < listing['run_started_at']
+
+    def test_an_attempt_reports_a_job_it_carried_over_as_a_new_job_with_the_same_execution(self):
+        carried = again = 0
+        for run, attempt, job, kept in self.records():
+            with self.subTest(run=run['id'], attempt=attempt, job=job['name']):
+                # Every attempt reports each of its jobs under its own number, with a check run of its own.
+                self.assertEqual((job['run_id'], job['run_attempt']), (run['id'], attempt))
+                self.assertEqual(job['check_run_url'], f'https://api.github.com/repos/{p.REPOSITORY}/check-runs/{job["id"]}')
+                earlier = [other for number, listing in run['attempts'].items() if int(number) < attempt
+                           for other in listing['jobs'] if other['name'] == job['name']]
+                execution = {key: job[key] for key in p.EXECUTION}
+                if kept:
+                    carried += 1
+                    # Each earlier attempt reports the same execution; the first, which ran it, differs only
+                    # in the fields an attempt gives every job record of its own.
+                    self.assertEqual(earlier[0]['run_attempt'], 1)
+                    self.assertTrue(all({key: other[key] for key in p.EXECUTION} == execution for other in earlier))
+                    self.assertEqual(set(job), set(earlier[0]))
+                    self.assertEqual({key for key in job if job[key] != earlier[0][key]}, CARRIED_FIELDS)
+                elif earlier:
+                    again += 1
+                    self.assertTrue(all({key: other[key] for key in p.EXECUTION} != execution for other in earlier))
+        self.assertEqual((carried, again), (4, 3))
+
+    def test_the_walk_names_the_attempt_that_ran_the_job_and_proves_its_record_there(self):
+        class Records:
+            """Answers the walk's reads from the fixture alone, and fails any other."""
+            def __init__(self, run):
+                self.run, self.reads = run, []
+            def pages(self, path, key):
+                self.reads.append(path)
+                listing = re.escape(p.route(f'actions/runs/{self.run["id"]}/attempts/')) + r'([0-9]+)/jobs'
+                assert key == 'jobs'
+                return copy.deepcopy(self.run['attempts'][re.fullmatch(listing, path)[1]]['jobs'])
+            def get(self, path):
+                self.reads.append(path)
+                (check,) = [check for check in self.run['check_runs'] if path == p.route(f'check-runs/{check["id"]}')]
+                return copy.deepcopy(check)
+        def walk(run, attempt, name, steps):
+            api = Records(run)
+            latest = dict(id=run['id'], run_attempt=attempt, check_suite_id=run['check_suite_id'], head_sha=run['head_sha'])
+            return p.ran_in(api, latest, run['attempts'][str(attempt)]['jobs'], name, steps), api.reads
+        pushed, validated = REAL_RERUNS['runs']
+        first = p.route(f'actions/runs/{pushed["id"]}/attempts/1/jobs')
+        # Main CI run 48841260741: attempt 2 carried over the documentation job that ran and uploaded
+        # in attempt 1, proven by attempt 1's record and its check run, and ran its required gate again.
+        self.assertEqual(walk(pushed, 2, DOCS, self.DOCS_STEPS), (1, [first, p.route('check-runs/150181780339')]))
+        self.assertEqual(walk(pushed, 2, REQUIRED, [GATE]), (2, [first]))
+        # Pull request validation 50959773427 carried its documentation job over from attempt 1 in
+        # every later attempt. The walk stops at attempt 1 (attempts 2 and 3 are not in the fixture),
+        # whose record of the job is refused: validation skips the upload.
+        for attempt in [4, 5]:
+            with self.subTest(attempt=attempt), self.assertRaisesRegex(p.Rejected, '^' + re.escape(
+                    f'failed or unexpected skipped source step: {DOCS} (attempt 1)') + '$'):
+                walk(validated, attempt, DOCS, self.DOCS_STEPS)
 
 
 if __name__ == '__main__':

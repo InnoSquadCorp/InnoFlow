@@ -134,7 +134,7 @@ only: a dispatched CI run, a recovery run included, reaches the deploy job throu
 reconcile alone, because only its title tells it from a manual dispatch, which the
 publisher always refuses and which therefore has no place in the Pages queue. An
 unprovable source is logged with a warning and does not fail the run: no
-schedule can restore an artifact after its three-day retention, and the next verified
+schedule can restore an artifact after its seven-day retention, and the next verified
 main run or a manual `Documentation` run on main publishes. A green scheduled run is
 therefore no statement about the site. It speaks for the commit that was main when its
 select job read the ref: that commit was already live, had no successful source run
@@ -151,6 +151,36 @@ compares every line outside comments with it, the checkout pin aside, so a trigg
 permission, condition, step or runner changes only together with that copy; no
 scheduled publication has been observed in production before this workflow runs from
 main.
+
+A run that turns green when only its failed jobs run again, by hand
+(`gh run rerun --failed`) or by automation ([capacity reruns](CI_GATES.md#capacity-reruns)),
+is a source like any other. The proof
+reads the run's latest attempt, and that attempt reports each job it did not run
+again as a new job of its own: a new ID and check run in the run's check suite, its
+own `created_at` and `run_attempt`, and the earlier execution's runner, times,
+conclusion and steps (CI runs 48841260741 and 50959773427, read 2026-12-26 and kept
+in `scripts/tests/fixtures/rerun-failed-jobs-api.json`). A job's `run_attempt` is
+therefore the attempt that reports it, not always the one it ran in, while
+`docs.yml` names the Pages artifact by the attempt its documentation job ran in.
+Until this rule the publisher required the artifact of the latest attempt, which
+such a run does not have: Publish Documentation run 48914253899 and reconcile
+48939571784 refused main CI run 48841260741, green in attempt 2 with the
+documentation job of attempt 1, and the site kept older documentation. The
+publisher now reads the attempts from the first and takes the earliest whose
+documentation job reports the latest attempt's execution (`EXECUTION` in
+`scripts/publish-docs.py`): that attempt ran the job, and its own record of the job
+is proven as the latest attempt's is, by its check run of GitHub Actions in the
+run's check suite, its `run_attempt` and its steps. A job that no earlier attempt
+reports ran in the latest attempt. Only the artifact of the attempt that ran the
+latest attempt's documentation job is published: an execution that a later attempt
+replaced is never deployed, and no other attempt's artifact stands in for a missing
+one. Every job record the proof reads must carry the run and the attempt that
+listed it. `docs.yml` keeps each Pages artifact for seven days
+(`ARTIFACT_RETENTION_DAYS`; the suite holds the two together), up from three, so
+that a run that turns green days after its documentation job ran still has the
+artifact; one is about 1.4 MB. An expired artifact leaves the run's listing without
+a trace, so the refusal names the attempt and the retention, and a manual
+`Documentation` run on main publishes instead.
 
 Deploy jobs share the `pages` concurrency group and run one at a time, and with
 `queue: max` a job that waits there keeps its place. GitHub's default queue holds one
