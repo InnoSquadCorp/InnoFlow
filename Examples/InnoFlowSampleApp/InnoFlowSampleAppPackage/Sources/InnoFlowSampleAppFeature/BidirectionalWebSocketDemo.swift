@@ -367,7 +367,9 @@ struct BidirectionalWebSocketFeature {
           state.lastError = nil
           state.canReconnect = false
           state.appendTranscript("system: reconnecting via transport adapter \(reason)")
-          return .none
+          // The adapter replaces the connection: a send that is still pending
+          // belongs to the old one, and its draft stays for the new one.
+          return cancelPendingSend(state: &state)
 
         case .received(let text):
           state.statusNote = "Received message"

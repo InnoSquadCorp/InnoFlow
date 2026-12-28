@@ -164,7 +164,7 @@ struct CounterView: View {
 
 `binding(_:to:)` is the canonical spelling. `binding(_:send:)` and existing trailing-closure calls such as `store.binding(\.$step) { .setStep($0) }` are semantically identical compatibility spellings that stay supported without deprecation; prefer `to:` in new code.
 
-A write through one of these bindings, a `ScopedStore` binding or `presentationBinding` sends its action inside the binding's transaction, so `store.binding(\.$step, to: CounterFeature.Action.setStep).animation(.default)` animates the state change that action makes (*After 6.1.0*; in 6.1.0 these bindings drop the transaction, so wrap the write in `withAnimation` there). The transaction covers the reduction of the sent action; for actions that its effects send later, use `EffectTask.animation(_:)`.
+A write through one of these bindings, a `ScopedStore` binding or `presentationBinding` sends its action inside the binding's transaction, so `store.binding(\.$step, to: CounterFeature.Action.setStep).animation(.default)` animates the state change that action makes (*After 6.1.0*; in 6.1.0 these bindings drop the transaction, so wrap the write in `withAnimation` there). The transaction covers the reduction of the sent action when the store reduces it at once. A write made while the store is draining its action queue (from an Observation callback during a reduction, for example) is queued and reduced after the setter's transaction has ended, so it is not animated. Neither are the actions that the action's effects send later; use `EffectTask.animation(_:)` for those.
 
 ### Modules with default MainActor isolation
 

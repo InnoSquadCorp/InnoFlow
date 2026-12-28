@@ -1401,11 +1401,12 @@ struct InnoFlowSampleAppFeatureTests {
   }
 
   @Test(
-    "Bidirectional websocket drops a pending send when the connection ends",
+    "Bidirectional websocket drops a pending send when the connection ends or is replaced",
     arguments: [
       BidirectionalWebSocketFeature.Action.disconnectTapped,
       ._transportEvent(.disconnected("peer closed")),
       ._transportEvent(.transportFailure("transport failed")),
+      ._transportEvent(.reconnecting("link lost")),
     ])
   @MainActor
   func bidirectionalWebSocketDropsPendingSendAtConnectionEnd(
@@ -1422,8 +1423,10 @@ struct InnoFlowSampleAppFeatureTests {
     await clock.advance(by: .milliseconds(100))
     await store.finish()
 
+    // The late answer of the old connection changes nothing.
     #expect(store.state == ended)
-    #expect(store.state.connectionState == .disconnected)
+    #expect(store.state.connectionState != .connected)
+    #expect(store.state.sendingMessage == nil)
     #expect(store.state.draftMessage == "one")
 
     // The unsent draft can be sent on the next connection.

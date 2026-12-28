@@ -343,7 +343,9 @@ a Swift package tag.
   dropped the binding's transaction: a write through
   `store.binding(\.$step, to: Feature.Action.setStep).animation(.default)`
   changed the state without an animation. The setters now send their action
-  inside the binding's transaction. A write inside `withAnimation` was
+  inside the binding's transaction. A write made while the store drains its
+  action queue is queued and reduced after that transaction has ended, so it
+  is still not animated. A write inside `withAnimation` was
   animated before and still is; a write without a transaction is unchanged.
   6.1.0 had this defect.
 - **Swift** (sample): the offline-first demo runs one save at a time. A save
@@ -355,8 +357,8 @@ a Swift package tag.
   title the server holds.
 - **Swift** (sample): the websocket demo keeps text typed during a send, sends
   a message once when Send is tapped twice, and drops a pending send when its
-  connection ends, so a late answer no longer changes the transcript after
-  Disconnect.
+  connection ends or the adapter replaces it, so a late answer no longer
+  changes the transcript after Disconnect.
 - **Swift** (sample): the orchestration demo's button always says "Start
   Sync"; it said "Restart Sync" during a sync, although the lane ignores a
   request made while one runs. The form validation demo submits the trimmed

@@ -20,7 +20,9 @@ extension Store {
       get: { self.state[keyPath: keyPath].value },
       // The setter receives the binding's transaction: forwarding it keeps
       // `binding.animation(_:)` and `binding.transaction(_:)` in effect for
-      // the state change the action makes.
+      // the state change the action makes when the store reduces it at once.
+      // A send made during a drain is queued and reduced later, outside the
+      // transaction.
       set: { value, transaction in
         withTransaction(transaction) { _ = self.send(action(value)) }
       }
