@@ -107,9 +107,10 @@ class SwiftTestConditionsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             active(["#if canImport(AppKit)"], "6.4",
                    identifier="CollectionRowRemovalTests/hostedRowSurvivesRemoval(container:content:)")
-        # Every reviewed AppKit-hosted row test is selected by a host run only,
+        # Every reviewed AppKit-hosted test is selected by a host run only,
         # and only with its own condition.
-        for identifier in ("CollectionRowRemovedSendTests/bindingSetterOfRemovedRow(container:)",
+        for identifier in ("BindingTransactionTests/hostedUpdateCarriesTheBindingTransaction(target:write:)",
+                           "CollectionRowRemovedSendTests/bindingSetterOfRemovedRow(container:)",
                            "CollectionRowRemovedSendTests/onDisappearSendOfRemovedRow(container:)",
                            "CollectionRowUnreadValueRemovalTests/hostedRowChangedThenRemoved(container:content:)",
                            "CollectionRowViewedRemovalTests/hostedRowRemovedWhileAnotherValueInvalidatesIt(container:invalidation:)",

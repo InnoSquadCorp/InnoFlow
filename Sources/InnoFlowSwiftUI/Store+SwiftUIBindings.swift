@@ -18,7 +18,12 @@ extension Store {
   ) -> Binding<Value> where Value: Equatable & Sendable {
     Binding(
       get: { self.state[keyPath: keyPath].value },
-      set: { self.send(action($0)) }
+      // The setter receives the binding's transaction: forwarding it keeps
+      // `binding.animation(_:)` and `binding.transaction(_:)` in effect for
+      // the state change the action makes.
+      set: { value, transaction in
+        withTransaction(transaction) { _ = self.send(action(value)) }
+      }
     )
   }
 
@@ -68,7 +73,10 @@ extension ScopedStore {
       // snapshot and observes only the value, without the stale-read
       // diagnostic of `state`.
       get: { self.cachedState[keyPath: keyPath].value },
-      set: { self.send(action($0)) }
+      // Forwards the binding's transaction, as `Store.binding` does.
+      set: { value, transaction in
+        withTransaction(transaction) { _ = self.send(action(value)) }
+      }
     )
   }
 

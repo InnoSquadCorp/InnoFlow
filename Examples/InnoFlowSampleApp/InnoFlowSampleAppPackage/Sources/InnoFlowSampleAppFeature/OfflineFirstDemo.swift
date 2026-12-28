@@ -8,6 +8,11 @@
 //      task emits either `_saveConfirmed` or `_saveRolledBack(...)` so the
 //      reducer can resolve the truth once the server responds.
 //
+// Saves run one at a time. Cancelling a running save would only drop its
+// answer: the server may already have applied it. A save requested meanwhile
+// starts once the running one is resolved, so `lastSavedTitle` always names
+// what the server holds.
+//
 // `PhaseMap` is intentionally absent — optimistic state is a per-item
 // concern and does not need a feature-wide phase graph.
 
@@ -70,6 +75,8 @@ struct OfflineFirstFeature {
     )
     var log: [String] = []
     var errorMessage: String?
+    /// The debounce ended, or Save Now was tapped, while another save ran.
+    var needsSaveAfterInFlight = false
   }
 
   struct SaveRollback: Equatable, Sendable {
@@ -111,6 +118,8 @@ struct OfflineFirstFeature {
       switch action {
       case .titleChanged(let newTitle):
         state.draft.title = newTitle
+        // This edit's own debounce requests the next save.
+        state.needsSaveAfterInFlight = false
         state.log.append("edit: '\(newTitle)'")
         let duration = dependencies.debounceDuration
         return .run { send, context in
@@ -137,8 +146,11 @@ struct OfflineFirstFeature {
         // edit. We mark the `inFlightTitle` so the reducer can compare the
         // server's truth when the task resumes.
         let draft = state.draft
+        if let inFlightTitle = draft.inFlightTitle {
+          state.needsSaveAfterInFlight = draft.title != inFlightTitle
+          return .none
+        }
         guard draft.title != draft.lastSavedTitle else { return .none }
-        guard draft.inFlightTitle != draft.title else { return .none }
         state.draft.inFlightTitle = draft.title
         state.errorMessage = nil
         state.log.append("save attempt: '\(draft.title)'")
@@ -147,15 +159,13 @@ struct OfflineFirstFeature {
         let id = draft.id
         let pendingTitle = draft.title
         let previousTitle = draft.lastSavedTitle
-        return .run { send, context in
+        return .run { send, _ in
           do {
-            try await context.checkCancellation()
             try await repository.save(id: id, title: pendingTitle)
-            try await context.checkCancellation()
             await send(._saveConfirmed(pendingTitle))
-          } catch is CancellationError {
-            return
           } catch {
+            // Every failure resolves the in-flight save, also a repository's
+            // own `CancellationError`.
             await send(
               ._saveRolledBack(
                 .init(
@@ -167,46 +177,40 @@ struct OfflineFirstFeature {
             )
           }
         }
-        .cancellable("offline-save", cancelInFlight: true)
+        .cancellable("offline-save")
 
       case ._saveConfirmed(let title):
         state.draft.lastSavedTitle = title
         state.draft.inFlightTitle = nil
         state.errorMessage = nil
         state.log.append("confirmed: '\(title)'")
-        return .none
+        return deferredSave(state: &state)
 
       case ._saveRolledBack(let rollback):
         let previous = rollback.previous
         let failedTitle = rollback.failedTitle
         let reason = rollback.reason
-        let isInFlight = state.draft.inFlightTitle == failedTitle
-        let isCurrent = state.draft.title == failedTitle
-
-        if isInFlight || isCurrent {
-          state.draft.inFlightTitle = nil
-        }
+        state.draft.inFlightTitle = nil
         state.errorMessage = reason
 
-        switch (isInFlight, isCurrent) {
-        case (true, true):
+        if state.draft.title == failedTitle {
           state.draft.title = previous
           state.log.append(
             "rolled back current in-flight '\(failedTitle)' to '\(previous)': \(reason)"
           )
-        case (true, false):
+        } else {
+          // A newer local edit stays; only the failed save is cleared.
           state.log.append("cleared stale in-flight '\(failedTitle)': \(reason)")
-        case (false, true):
-          state.draft.title = previous
-          state.log.append(
-            "restored current '\(failedTitle)' without matching in-flight save: \(reason)"
-          )
-        case (false, false):
-          state.log.append("ignored stale rollback for '\(failedTitle)': \(reason)")
         }
-        return .none
+        return deferredSave(state: &state)
       }
     }
+  }
+
+  private func deferredSave(state: inout State) -> EffectTask<Action> {
+    guard state.needsSaveAfterInFlight else { return .none }
+    state.needsSaveAfterInFlight = false
+    return .send(._persistPendingSave)
   }
 }
 

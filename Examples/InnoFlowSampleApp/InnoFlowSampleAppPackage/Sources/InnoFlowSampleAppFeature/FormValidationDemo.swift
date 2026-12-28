@@ -69,7 +69,7 @@ struct FormValidationFeature {
           return .none
         }
 
-        let summary = "\(state.fullName) <\(state.email)>"
+        let summary = "\(Self.normalized(state.fullName)) <\(Self.normalized(state.email))>"
         state.submittedSummary = summary
         state.diagnostics.append("submitted form successfully")
         return .none
@@ -94,9 +94,9 @@ struct FormValidationFeature {
   }
 
   private static func validationMessages(for state: State) -> [String] {
-    let trimmedName = state.fullName.trimmingCharacters(in: .whitespacesAndNewlines)
-    let trimmedEmail = state.email.trimmingCharacters(in: .whitespacesAndNewlines)
-    let trimmedConfirmation = state.confirmEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmedName = normalized(state.fullName)
+    let trimmedEmail = normalized(state.email)
+    let trimmedConfirmation = normalized(state.confirmEmail)
 
     var messages: [String] = []
 
@@ -114,6 +114,11 @@ struct FormValidationFeature {
     }
 
     return messages
+  }
+
+  /// The value that is validated and submitted; the field keeps what was typed.
+  private static func normalized(_ value: String) -> String {
+    value.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   private static func looksLikeEmail(_ value: String) -> Bool {

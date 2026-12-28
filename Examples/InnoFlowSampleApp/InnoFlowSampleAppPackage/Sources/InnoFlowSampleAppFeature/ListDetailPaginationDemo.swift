@@ -8,8 +8,8 @@
 // The key pieces:
 //   * `ForEachReducer(state:action:reducer:)` so row reducers see their own
 //     element and parent sees aggregate updates.
-//   * `store.scope(collection:id:action:)` for detail views that project a
-//     single row by id.
+//   * `store.scope(collection:action:)` for the list rows and the detail view,
+//     which picks its row from the scoped collection by id.
 //   * Queue-based `.send(.loadNextPage)` for "load next page" chaining so
 //     pagination is driven by the store FIFO rather than reducer re-entry.
 
@@ -195,7 +195,6 @@ struct ListDetailPaginationFeature {
 
 struct ListDetailPaginationDemoView: View {
   @State private var store = Store(reducer: ListDetailPaginationFeature())
-  @State private var selectedArticleID: UUID?
 
   var body: some View {
     // No stack of its own: the hub pushes this view onto its stack, and a
@@ -205,7 +204,7 @@ struct ListDetailPaginationDemoView: View {
         DemoCard(
           title: "What this demonstrates",
           summary:
-            "Queue-driven pagination. Each row is a `ForEachReducer` child, and the detail view uses `scope(collection:id:action:)` to project a single article by id."
+            "Queue-driven pagination. Each row is a `ForEachReducer` child, and the detail view picks its article by id from the rows of `scope(collection:action:)`."
         )
       }
 

@@ -182,6 +182,8 @@ struct BidirectionalWebSocketFeature {
     var transcript: [String] = []
     var lastError: String?
     var canReconnect = false
+    /// The text whose send has not been answered yet.
+    var sendingMessage: String?
 
     mutating func appendTranscript(_ entry: String) {
       let storedEntry: String
@@ -212,6 +214,7 @@ struct BidirectionalWebSocketFeature {
 
     var canSendMessage: Bool {
       connectionState == .connected
+        && sendingMessage == nil
         && !draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
   }
@@ -233,6 +236,7 @@ struct BidirectionalWebSocketFeature {
   }
 
   private static let streamCancellationID: StaticEffectID = "bidirectional-websocket-stream"
+  private static let sendCancellationID: StaticEffectID = "bidirectional-websocket-send"
   static let defaultIntegrationNote = BidirectionalWebSocketDemoDependencies.defaultIntegrationNote
 
   let dependencies: Dependencies
@@ -280,14 +284,20 @@ struct BidirectionalWebSocketFeature {
         state.statusNote = "Connecting via adapter"
         state.lastError = nil
         state.canReconnect = false
-        return transportStreamEffect(mode: .connect)
+        return .concatenate(
+          cancelPendingSend(state: &state),
+          transportStreamEffect(mode: .connect)
+        )
 
       case .reconnectTapped:
         state.connectionState = .reconnecting
         state.statusNote = "Requesting adapter reconnect"
         state.lastError = nil
         state.canReconnect = false
-        return transportStreamEffect(mode: .reconnect)
+        return .concatenate(
+          cancelPendingSend(state: &state),
+          transportStreamEffect(mode: .reconnect)
+        )
 
       case .disconnectTapped:
         state.connectionState = .disconnected
@@ -295,6 +305,7 @@ struct BidirectionalWebSocketFeature {
         state.canReconnect = true
         return .concatenate(
           .cancel(Self.streamCancellationID),
+          cancelPendingSend(state: &state),
           .run { _, _ in
             await dependencies.socketClient.disconnect()
           }
@@ -303,6 +314,7 @@ struct BidirectionalWebSocketFeature {
       case .sendTapped:
         let text = state.draftMessage.trimmingCharacters(in: .whitespacesAndNewlines)
         guard state.canSendMessage, !text.isEmpty else { return .none }
+        state.sendingMessage = text
         let socketClient = dependencies.socketClient
         return .run { send, _ in
           do {
@@ -315,13 +327,19 @@ struct BidirectionalWebSocketFeature {
             await send(._transportEvent(.transportFailure(error.localizedDescription)))
           }
         }
+        .cancellable(Self.sendCancellationID)
 
       case .clearTranscript:
         state.transcript = []
         return .none
 
       case ._sendSucceeded:
-        state.draftMessage = ""
+        // Text typed while the send was pending is the next draft.
+        let draft = state.draftMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+        if draft == state.sendingMessage {
+          state.draftMessage = ""
+        }
+        state.sendingMessage = nil
         return .none
 
       case ._transportEvent(let event):
@@ -341,7 +359,7 @@ struct BidirectionalWebSocketFeature {
           state.lastError = nil
           state.canReconnect = true
           state.appendTranscript("system: \(reason)")
-          return .none
+          return cancelPendingSend(state: &state)
 
         case .reconnecting(let reason):
           state.connectionState = .reconnecting
@@ -367,10 +385,17 @@ struct BidirectionalWebSocketFeature {
           state.lastError = reason
           state.canReconnect = true
           state.appendTranscript("system: transport error \(reason)")
-          return .none
+          return cancelPendingSend(state: &state)
         }
       }
     }
+  }
+
+  /// A send belongs to the connection it started on: when that connection ends
+  /// or is replaced, a late answer must not reach the state.
+  private func cancelPendingSend(state: inout State) -> EffectTask<Action> {
+    state.sendingMessage = nil
+    return .cancel(Self.sendCancellationID)
   }
 
   private func transportStreamEffect(mode: StreamMode) -> EffectTask<Action> {

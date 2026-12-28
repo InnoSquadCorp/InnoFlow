@@ -23,7 +23,7 @@
     "Tests/InnoFlowCoreTests/ActionPathIdentityTests.swift": "466519a11ff2e2560ff87a1b5c2c16468c1efcea21a17ea26521abe9e9257dee",
     "Tests/InnoFlowCoreTests/CollectionProjectionRefreshTests.swift": "3b51f98611427b83274939d50109aed05fd16d2f5b72a596fb5f82196ef725cd",
     "Tests/InnoFlowCoreTests/CollectionScopeCacheRetentionTests.swift": "4a956ad921be92894ef9d112b2010fb311fda9d0ff93c1c0cd793154a62d9cf8",
-    "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift": "9bc84125c35f8805a22a74bf6845ece2acf0c7ac40f6022a647458a3212f2e71",
+    "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift": "53e4b0f56d3bf718555929f15da13ed27d18e75435f69c42ca4ad431c7a05497",
     "Tests/InnoFlowCoreTests/CompletionRelayConsistencyTests.swift": "33f09c88171a71b7251f49950e00c3633546520f232f8993ea5e1bb4b6aa50ab",
     "Tests/InnoFlowCoreTests/DeepEffectTraversalTests.swift": "72d62318abf96d44d4a92e110c5a67daaacbbed97d2af39cfd9f20ea8b41ede3",
     "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift": "f1ed899b4c8d2278f37522fde4242726a980c394b9f644032820aeed56039ebc",
@@ -106,6 +106,7 @@
     "Tests/InnoFlowSwiftUIIntegrationTests/StoreSwiftUIPreviewTests.swift": "0f2f2e756e71c296ceb08b02aa541a6a8605a0f6f224805476a979f1e626d3ee",
     "Tests/InnoFlowSwiftUIIntegrationTests/TestStoreCoreTests.swift": "df51c6a1de9dae78bbfb2808f1948cb33d22d130185d36afea28f40b041291cf",
     "Tests/InnoFlowSwiftUITestSupport/SwiftUIFixtures.swift": "522184701af6e22c482716ba8bfc90c841496952902af7781227b353cb8494bb",
+    "Tests/InnoFlowSwiftUITests/BindingTransactionTests.swift": "37b1f20a6749ccf5736ad13d48c1b2066604fe57898aa88ef51a7510cbf10208",
     "Tests/InnoFlowSwiftUITests/CollectionRowRemovalTests.swift": "ef8afcba8b72a78e137ce61a154603ece80c5e896b78595e17fb10787e69b41e",
     "Tests/InnoFlowSwiftUITests/CollectionRowRemovedSendTests.swift": "f2e55977cc69b707fc71e1c31d1d5e2a39d08f1471fd639b2f47c037a99b7bc6",
     "Tests/InnoFlowSwiftUITests/CollectionRowUnreadValueRemovalTests.swift": "6b4c741a512de2cb570f06fe3a203f8e77af0b9432dbe94afae00abf05aa7792",
@@ -441,12 +442,21 @@
       "target": "InnoFlowCoreTests"
     },
     {
+      "attribute": "@Test(\"The evaluation that creates the rows is evaluated once more by the next action\")",
+      "conditionalContexts": [],
+      "displayName": "The evaluation that creates the rows is evaluated once more by the next action",
+      "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
+      "identifier": "CollectionScopeObservationTests/creatingEvaluationDependsOnTheStateOnce()",
+      "line": 160,
+      "target": "InnoFlowCoreTests"
+    },
+    {
       "attribute": "@Test(\"Control: a body that scoped an empty collection is invalidated when an element is added\")",
       "conditionalContexts": [],
       "displayName": "Control: a body that scoped an empty collection is invalidated when an element is added",
       "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
       "identifier": "CollectionScopeObservationTests/emptyCollectionScopeIsInvalidatedByTheFirstElement()",
-      "line": 181,
+      "line": 200,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -464,7 +474,7 @@
       "displayName": "Repeating the scope without a structural change returns the same rows without reading the collection",
       "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
       "identifier": "CollectionScopeObservationTests/repeatedScopeWithoutStructuralChangeIsFree()",
-      "line": 194,
+      "line": 213,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -473,7 +483,7 @@
       "displayName": "A body that read row values is re-evaluated after another scope replaced its rows",
       "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
       "identifier": "CollectionScopeObservationTests/replacedRowFamilyInvalidatesItsReader(other:)",
-      "line": 274,
+      "line": 293,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -482,7 +492,7 @@
       "displayName": "While a key path is shared, a body that finds its rows cached depends on the parent's state",
       "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
       "identifier": "CollectionScopeObservationTests/sharedKeyPathCacheHitRecordsTheState()",
-      "line": 324,
+      "line": 343,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -491,7 +501,7 @@
       "displayName": "A key path is shared only while the store retains a row of it",
       "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
       "identifier": "CollectionScopeObservationTests/sharedKeyPathEndsWithItsLastRow()",
-      "line": 348,
+      "line": 367,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -500,7 +510,7 @@
       "displayName": "Bodies that scope one collection through two paths are evaluated once per action",
       "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
       "identifier": "CollectionScopeObservationTests/sharedKeyPathReadersDoNotInvalidateEachOther()",
-      "line": 295,
+      "line": 314,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -509,7 +519,7 @@
       "displayName": "Control: a body that reads row values through one path follows them through its rows",
       "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
       "identifier": "CollectionScopeObservationTests/singlePathReaderFollowsItsRows()",
-      "line": 257,
+      "line": 276,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -518,7 +528,7 @@
       "displayName": "A structural change invalidates the scoping body",
       "file": "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift",
       "identifier": "CollectionScopeObservationTests/structuralChangeInvalidates(change:)",
-      "line": 160,
+      "line": 179,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -6943,6 +6953,26 @@
       "identifier": "TestStoreCoreTests/testStoreTrailingThrottleSkipsStaleEffectsAtCancellationBoundaries()",
       "line": 1424,
       "target": "InnoFlowSwiftUIIntegrationTests"
+    },
+    {
+      "attribute": "@Test(\n      \"A hosted view is updated inside the transaction of the binding that was written\",\n      arguments: BindingTransactionTarget.allCases, BindingTransactionWrite.allCases\n    )",
+      "conditionalContexts": [
+        "#if canImport(AppKit)"
+      ],
+      "displayName": "A hosted view is updated inside the transaction of the binding that was written",
+      "file": "Tests/InnoFlowSwiftUITests/BindingTransactionTests.swift",
+      "identifier": "BindingTransactionTests/hostedUpdateCarriesTheBindingTransaction(target:write:)",
+      "line": 133,
+      "target": "InnoFlowSwiftUITests"
+    },
+    {
+      "attribute": "@Test(\n    \"A write through a binding with a transaction still sends its action\",\n    arguments: BindingTransactionTarget.allCases, BindingTransactionWrite.allCases\n  )",
+      "conditionalContexts": [],
+      "displayName": "A write through a binding with a transaction still sends its action",
+      "file": "Tests/InnoFlowSwiftUITests/BindingTransactionTests.swift",
+      "identifier": "BindingTransactionTests/writeSendsItsAction(target:write:)",
+      "line": 113,
+      "target": "InnoFlowSwiftUITests"
     },
     {
       "attribute": "@Test(\n      \"A hosted row that shows its state survives the removal of its element\",\n      arguments: Container.allCases, RowContent.allCases\n    )",

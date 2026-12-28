@@ -14,6 +14,7 @@ HOST_TEST = "CompiledHarnessCacheTests/preservesProcessIsolation()"
 # runtime inventories do not select this suite.
 APPKIT_CONDITION = ["#if canImport(AppKit)"]
 APPKIT_HOST_TESTS = (
+    "BindingTransactionTests/hostedUpdateCarriesTheBindingTransaction(target:write:)",
     "CollectionRowRemovalTests/hostedRowSurvivesRemoval(container:content:)",
     "CollectionRowRemovedSendTests/bindingSetterOfRemovedRow(container:)",
     "CollectionRowRemovedSendTests/onDisappearSendOfRemovedRow(container:)",
