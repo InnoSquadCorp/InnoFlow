@@ -316,14 +316,20 @@ def release_holding(api):
 class Recounting:
     """The API client, reading a list again when its count and its pages disagree.
 
-    `paused` counts the pauses before such reads, so a caller can tell that time
-    passed while it read.
+    `paused` counts the pauses so far, so a caller can tell that time passed while
+    it read: one before each list read again here, and one before each GET that
+    the shared client sends again after a server error. Each spends one of its
+    client's `retries_left`.
     """
 
     def __init__(self, api):
         self.api = api
         self.retries_left = COUNT_RETRY_BUDGET
-        self.paused = 0
+        self.resend_budget = api.retries_left
+
+    @property
+    def paused(self):
+        return COUNT_RETRY_BUDGET - self.retries_left + self.resend_budget - self.api.retries_left
 
     def get(self, path):
         return self.api.get(path)
@@ -344,7 +350,6 @@ class Recounting:
                     # Name the list, so that a refusal says which read disagreed.
                     raise P.Rejected(f"{TRUNCATED}: {path}") from error
                 self.retries_left -= 1
-                self.paused += 1
                 print(f"GitHub API {path}: {TRUNCATED}; reading it again in {pause}s", file=sys.stderr)
                 time.sleep(pause)
 

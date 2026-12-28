@@ -7,9 +7,11 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 import tempfile
 import unittest
 from unittest import mock
+import urllib.error
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('capacity_rerun', ROOT / 'scripts/ci-capacity-rerun.py')
@@ -76,12 +78,25 @@ class FakeGitHub:
         # How many reads of a list GitHub answers with a count its pages disagree with.
         self.truncated = {}
         self.checks = {}
+        # How many more times GitHub answers a read with a server error, and the
+        # shared client's budget of GETs it sends again after one.
+        self.server_errors = {}
+        self.retries_left = P.GET_RETRY_BUDGET
 
     def read(self, route):
         """Record a read; a rerunner that never stops reading fails instead of hanging."""
         path = self.local(route)
         self.reads.append(path)
         assert len(self.reads) <= READ_LIMIT, 'the rerunner keeps reading'
+        # As the shared client does, pause and send the GET again after a server error.
+        pauses = iter(P.GET_RETRY_PAUSES)
+        while self.server_errors.get(path, 0) > 0:
+            self.server_errors[path] -= 1
+            pause = next(pauses, None) if self.retries_left > 0 else None
+            if pause is None:
+                raise urllib.error.HTTPError('https://api.github.com/' + route, 503, 'Service Unavailable', {}, None)
+            self.retries_left -= 1
+            r.time.sleep(pause)
         return path
 
     def run(self, run_id, path=r.CI, number=30, hours=1, **fields):
@@ -123,9 +138,10 @@ class FakeGitHub:
         job.update(conclusion='cancelled', runner_id=0, runner_name='', steps=[])
         self.annotations[job['id']] = [dict(annotation_level='failure', message=m) for m in messages or [r.CAPACITY]]
         self.annotations[job['id']].append(dict(annotation_level='notice', message=NOTICE))
-        # The aggregate gates report the lost job and fail in their aggregation step only.
+        # The aggregate gates report the lost job and fail in their aggregation step
+        # only; Build Documentation needs only CI Plan and the documentation job.
         for gate, step in r.COVERED.get(self.runs[run_id]['path'], {}).items():
-            if gate == 'CI Required' or name == DOCS:
+            if gate == 'CI Required' or name in (DOCS, 'CI Plan'):
                 aggregate = self.job(run_id, gate)
                 aggregate['conclusion'] = 'failure'
                 next(s for s in aggregate['steps'] if s['name'] == step)['conclusion'] = 'failure'
@@ -149,16 +165,9 @@ class FakeGitHub:
         else:
             results = {NEEDS_IDS[job['name']]: dict(result=self.result(job))
                        for job in self.jobs[run_id] if job['name'] in NEEDS_IDS and job is not gate}
-            try:
-                if gate['name'] == 'CI Required':
-                    policy.evaluate(FULL_PLAN, {job: results.get(job, dict(result='success'))
-                                                for job in ('ci-plan', *policy.JOBS)})
-                else:
-                    policy.evaluate_documentation(FULL_PLAN, {job: results.get(job, dict(result='success'))
-                                                              for job in ('ci-plan', 'documentation')})
-                reason = None
-            except ValueError as error:
-                reason = str(error)
+            names = ('ci-plan', *policy.JOBS) if gate['name'] == 'CI Required' else ('ci-plan', 'documentation')
+            reason = gate_reason('evaluate' if gate['name'] == 'CI Required' else 'evaluate-documentation',
+                                 {job: results.get(job, dict(result='success')) for job in names})
         exit_code = dict(annotation_level='failure', title='', message='Process completed with exit code 1.')
         return ([annotate(policy.rejection(reason))] if reason is not None else []) + [exit_code]
 
@@ -227,6 +236,22 @@ class FakeGitHub:
         prefix = f'repos/{P.REPOSITORY}'
         assert route == prefix or route.startswith(prefix + '/'), route
         return route[len(prefix) + 1:]
+
+
+def gate_reason(command, needs):
+    """The reason ci-policy.py gives for a gate as ci.yml runs it, or None when it passes.
+
+    CI Plan's outputs, the plan and the reuse proof, are empty unless it succeeded.
+    """
+    planned = needs['ci-plan']['result'] == 'success'
+    environment = dict(CI_PLAN=json.dumps(FULL_PLAN) if planned else '', CI_REUSE='{}' if planned else '',
+                       CI_NEEDS=json.dumps(needs))
+    with mock.patch.dict(os.environ, environment), mock.patch.object(sys, 'argv', ['ci-policy.py', command]), \
+            mock.patch('sys.stdout', new_callable=io.StringIO) as out, mock.patch('sys.stderr', new_callable=io.StringIO):
+        status = policy.main()
+    commands = [line for line in out.getvalue().splitlines() if line.startswith('::error')]
+    assert status == (1 if commands else 0), out.getvalue()
+    return annotate(commands[0])['message'] if commands else None
 
 
 def plan(api, run_id, path=r.CI):
@@ -516,16 +541,20 @@ class CapacityRerunTests(unittest.TestCase):
             ('a release run started', release, r.Deferred),
             ('nothing changed', lambda a: None, 'failed jobs rerun as attempt 2; its jobs decide the checks'),
         ]
+        # A pause before a list read again here, or before a GET the shared client
+        # sends again after a server error, such as the pull request's after the queue.
+        pauses = [('list read again', 'queue'), ('list read again', 0), ('list read again', -1),
+                  ('GET sent again', 'pull'), ('GET sent again', -1)]
         for name, change, expected in changes:
-            for where in ('queue', 0, len(releases) - 1):
+            for kind, where in pauses:
                 api = FakeGitHub()
                 api.run(901)
                 label, target, _ = plan(api, 901)
                 queue = f"actions/workflows/ci.yml/runs?created=%3E%3D{api.runs[901]['created_at']}"
-                paused = queue if where == 'queue' else releases[where]
-                api.truncated[paused] = 1
+                paused = queue if where == 'queue' else f'pulls/{PR}' if where == 'pull' else releases[where]
+                (api.truncated if kind == 'list read again' else api.server_errors)[paused] = 1
                 start = len(api.reads)
-                with self.subTest(name, where=paused), \
+                with self.subTest(name, pause=kind, where=paused), \
                         mock.patch.object(r.time, 'sleep', side_effect=lambda seconds: change(api)) as sleep, \
                         mock.patch('sys.stderr', new_callable=io.StringIO):
                     if expected is r.Deferred:
@@ -539,7 +568,9 @@ class CapacityRerunTests(unittest.TestCase):
                         continue
                     # The request follows a whole round of reads without a pause.
                     reads = ['actions/runs/901', queue, f'pulls/{PR}', *releases]
-                    first = reads[:reads.index(paused) + 1] + reads[reads.index(paused):]
+                    # A list read again is read twice here; the shared client sends a GET again itself.
+                    first = (reads[:reads.index(paused) + 1] + reads[reads.index(paused):]
+                             if kind == 'list read again' else reads)
                     self.assertEqual(api.reads[start:], [*first, *reads, 'actions/runs/901'])
                     self.assertEqual(api.posts, [('POST', 'actions/runs/901/rerun-failed-jobs', {})])
         # The pauses of one run of the job bound the rounds: when each round pauses
@@ -564,6 +595,63 @@ class CapacityRerunTests(unittest.TestCase):
         self.assertEqual(str(raised.exception), f'{r.TRUNCATED}: repos/{P.REPOSITORY}/{releases[0]}')
         self.assertEqual([call.args[0] for call in sleep.call_args_list], [5] * r.COUNT_RETRY_BUDGET)
         self.assertEqual((len(sent), api.posts), (2 * r.COUNT_RETRY_BUDGET + 1, []))
+        # So does the shared client's budget: when the pull request's GET meets a
+        # server error in every round, the fifth is not sent again and ends them.
+        api = FakeGitHub()
+        api.run(901)
+        label, target, _ = plan(api, 901)
+        get_once = api.get
+
+        def get(route):
+            if api.local(route) == f'pulls/{PR}':
+                api.server_errors[f'pulls/{PR}'] = 1
+            return get_once(route)
+
+        api.get = get
+        with mock.patch.object(r.time, 'sleep') as sleep, mock.patch('sys.stderr', new_callable=io.StringIO):
+            with self.assertRaises(urllib.error.HTTPError):
+                r.request(r.Recounting(api), label, target, REPO['id'])
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [5] * P.GET_RETRY_BUDGET)
+        # plan() read the pull request once; then five rounds did.
+        self.assertEqual((api.reads.count(f'pulls/{PR}'), api.posts), (1 + P.GET_RETRY_BUDGET + 1, []))
+
+    def test_a_get_the_shared_client_sends_again_is_a_pause(self):
+        # CodeRabbit on PR 127: the shared client pauses before it sends a GET again
+        # after a server error, and Recounting reads that pause from the client's budget.
+        rerunner = r.Recounting(P.GitHub(token='test'))
+        replies = [urllib.error.HTTPError(f'https://api.github.com/repos/{P.REPOSITORY}', 503, 'Service Unavailable', {}, None),
+                   (dict(REPO), {})]
+
+        def send(method, path, payload):
+            reply = replies.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+        rerunner.api.send = send
+        with mock.patch.object(r.time, 'sleep') as sleep, mock.patch('sys.stderr', new_callable=io.StringIO):
+            self.assertEqual(rerunner.paused, 0)
+            self.assertEqual(r.repository(rerunner), REPO['id'])
+        self.assertEqual(([call.args[0] for call in sleep.call_args_list], rerunner.paused, replies), ([5], 1, []))
+        # docs/CI_GATES.md names these numbers.
+        self.assertEqual((P.GET_RETRY_PAUSES, P.GET_RETRY_BUDGET, sorted(P.RETRYABLE_GET_STATUS)),
+                         ((5, 15), 4, [500, 502, 503, 504]))
+
+    def test_a_run_whose_ci_plan_lost_its_runner_is_rerun(self):
+        # The gates then get no plan; they name CI Plan rather than the empty JSON
+        # (CodeRabbit on PR 127), so the run is rerun as before gates gave reasons.
+        api = FakeGitHub()
+        api.run(901, lost=['CI Plan'])
+        for job in api.jobs[901]:
+            if job['name'] not in ('CI Plan', *r.COVERED[r.CI]):
+                job.update(conclusion='skipped', runner_id=0, runner_name='', steps=[])
+        for gate in r.COVERED[r.CI]:
+            with self.subTest(gate):
+                self.assertEqual(api.gate_annotations(901, api.job(901, gate))[0]['message'],
+                                 "ci-plan: expected success, got 'abandoned'")
+        status, out, err = self.run_job(api, 'workflow_run', 901)
+        self.assertEqual(status, 0, err)
+        self.assertEqual(api.posts, [('POST', 'actions/runs/901/rerun-failed-jobs', {})])
 
     def test_an_unconfirmed_request_is_reported_without_a_second_post(self):
         api = FakeGitHub()

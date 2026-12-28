@@ -200,7 +200,9 @@ this holds:
 - Each failed gate blames only jobs that lost their runner. `ci-policy.py`
   gives a gate's rejection as an error annotation titled `CI policy rejected`
   as well as in the log, and a gate that compares job results names the first
-  job whose result is not the expected one. The reason must say that a job
+  job whose result is not the expected one, starting with `CI Plan`: a gate
+  checks that job before it reads its outputs, the plan and the reuse proof,
+  which are empty when the job lost its runner. The reason must say that a job
   expected to succeed reported `abandoned`, as a job without a runner does, or
   `cancelled`, or that a gate failed whose own reason blames such a job:
   `CI Required` compares `Build Documentation` before the documentation job.
@@ -231,9 +233,11 @@ run of the job; a read that still disagrees refuses that run's rerun and names
 the list. A newer run of the queue can start during a pause, and the rerun
 would cancel it, so when a pause falls among the reads right before the
 request, the script makes all of them again and requests the rerun only after
-a round without one. It reads each release workflow's own lists, which change
-only when a release run starts or ends, rather than the repository's, which
-change with every run.
+a round without one. The shared client's own pauses count too: it sends a GET
+again after 5 and then 15 seconds when GitHub answers with a server error
+(500, 502, 503 or 504), at most four times in one run. The script reads each
+release workflow's own lists, which change only when a release run starts or
+ends, rather than the repository's, which change with every run.
 
 The job runs when a run of either workflow fails or is cancelled, when a
 release run (`release-preflight.yml`, `release-evidence.yml`, `cd.yml`)
@@ -275,13 +279,13 @@ The job draws on the repository's shared job-token request budget
 ([the shared request budget](dependabot-auto-merge.md#the-shared-request-budget)):
 a few requests for a notification that cannot lead to a rerun; for one that
 can, about one more per lost job and per failed gate, and six for the release
-workflows' lists right before the request; at most four lists read again in
-one run, and as many more rounds of the reads right before the request; and a
-few per queue for a scan. Its token can write Actions only to
-request reruns and reads contents, checks and pull requests. It has no secret
-and no `pull_request_target` trigger, and it checks out only `scripts/` of its
-own commit. One run decides at a time, and a notification that waits is not
-dropped.
+workflows' lists right before the request; at most four lists read again and
+four GETs sent again in one run, and as many more rounds of the reads right
+before the request; and a few per queue for a scan. Its token can write Actions
+only to request reruns and reads contents, checks and pull requests. It has no
+secret and no `pull_request_target` trigger, and it checks out only `scripts/`
+of its own commit. One run decides at a time, and a notification that waits is
+not dropped.
 
 `check-public-operations.py` holds the workflow to a reviewed copy.
 `check-ci-efficiency.rb` holds its triggers to the current names of the
