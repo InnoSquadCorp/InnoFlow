@@ -635,11 +635,12 @@ run_sample_static_contract_checks() {
   ensure_principle_gate_context
 
   echo "[principle-gates] Checking canonical sample app only"
-  local sample_guide="Examples/InnoFlowSampleApp/AGENTS.md"
-  if [[ "$(cat Examples/InnoFlowSampleApp/CLAUDE.md)" != "@AGENTS.md" ]] ||
+  local sample_entry="Examples/InnoFlowSampleApp/AGENTS.md"
+  local sample_guide="Examples/InnoFlowSampleApp/CLAUDE.md"
+  if ! grep -Fq '](CLAUDE.md)' "$sample_entry" ||
      ! grep -Fq 'InnoFlowSampleAppPackage' "$sample_guide" ||
      ! grep -Fq '@InnoFlow' "$sample_guide" ||
-     grep -Eq 'YourApp|list_schems_ws|_name_ws[(]' "$sample_guide"; then
+     grep -Eq 'YourApp|list_schems_ws|_name_ws[(]' "$sample_entry" "$sample_guide"; then
     echo "[principle-gates] Failed: sample guidance does not match the shared package contract"
     exit 1
   fi
