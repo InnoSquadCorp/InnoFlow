@@ -38,6 +38,8 @@ NEEDS_IDS = {'CI Plan': 'ci-plan', 'Lint': 'lint', 'Package Tests (Core)': 'test
              'Coverage Gate / coverage': 'coverage', DOCS: 'documentation', 'Build Documentation': 'docs-required'}
 FULL_PLAN = policy.make_plan('workflow_dispatch', {}, [])
 STALE = 'source verification is stale or from the future'
+# More reads than any test needs: a loop that never ends fails its test.
+READ_LIMIT = 500
 
 
 def annotate(command):
@@ -74,6 +76,13 @@ class FakeGitHub:
         # How many reads of a list GitHub answers with a count its pages disagree with.
         self.truncated = {}
         self.checks = {}
+
+    def read(self, route):
+        """Record a read; a rerunner that never stops reading fails instead of hanging."""
+        path = self.local(route)
+        self.reads.append(path)
+        assert len(self.reads) <= READ_LIMIT, 'the rerunner keeps reading'
+        return path
 
     def run(self, run_id, path=r.CI, number=30, hours=1, **fields):
         """A completed failed run of `path` whose first attempt lost the jobs named in `lost`."""
@@ -154,8 +163,7 @@ class FakeGitHub:
         return ([annotate(policy.rejection(reason))] if reason is not None else []) + [exit_code]
 
     def get(self, route):
-        path = self.local(route)
-        self.reads.append(path)
+        path = self.read(route)
         if path in self.broken:
             raise ConnectionError('GitHub API reply broken: IncompleteRead')
         if path == '':
@@ -174,8 +182,7 @@ class FakeGitHub:
         raise AssertionError('unexpected GET ' + route)
 
     def pages(self, route, key=None):
-        path = self.local(route)
-        self.reads.append(path)
+        path = self.read(route)
         if path in self.broken:
             raise ConnectionError('GitHub API reply broken: IncompleteRead')
         if self.truncated.get(path, 0) > 0:
@@ -485,8 +492,78 @@ class CapacityRerunTests(unittest.TestCase):
             label, target, _ = plan(api, 901)
             change(api)
             with self.subTest(name):
-                self.assertEqual(r.request(api, label, target, REPO['id']), f'{label}: {expected}')
+                self.assertEqual(r.request(r.Recounting(api), label, target, REPO['id']), f'{label}: {expected}')
                 self.assertEqual(api.posts, [])
+
+    def test_a_pause_among_the_reads_before_the_request_makes_them_all_again(self):
+        # CodeRabbit on PR 127: while a list waits to be read again, a newer run of
+        # the queue can start, and a rerun of the older run would cancel it.
+        releases = [f'actions/workflows/{Path(path).name}/runs?status={status}'
+                    for path in r.RELEASES for status in ('queued', 'in_progress')]
+
+        def newer(a):
+            a.run(903, number=31, hours=0.5, status='queued', conclusion=None, lost=[])
+
+        def release(a):
+            a.run(931, r.RELEASES[2], number=3, event='push', head_branch='6.2.0', head_sha=TIP,
+                  display_title='Release Gate', status='queued', conclusion=None, lost=[])
+
+        changes = [
+            ('a newer validation arrived', newer, 'a newer run of its queue supersedes it'),
+            ('the PR moved', lambda a: a.pulls[PR]['head'].update(sha=TIP), f'PR {PR} no longer awaits this head into main'),
+            ('another rerun started', lambda a: a.runs[901].update(run_attempt=2, status='queued', conclusion=None),
+             'changed meanwhile; left alone'),
+            ('a release run started', release, r.Deferred),
+            ('nothing changed', lambda a: None, 'failed jobs rerun as attempt 2; its jobs decide the checks'),
+        ]
+        for name, change, expected in changes:
+            for where in ('queue', 0, len(releases) - 1):
+                api = FakeGitHub()
+                api.run(901)
+                label, target, _ = plan(api, 901)
+                queue = f"actions/workflows/ci.yml/runs?created=%3E%3D{api.runs[901]['created_at']}"
+                paused = queue if where == 'queue' else releases[where]
+                api.truncated[paused] = 1
+                start = len(api.reads)
+                with self.subTest(name, where=paused), \
+                        mock.patch.object(r.time, 'sleep', side_effect=lambda seconds: change(api)) as sleep, \
+                        mock.patch('sys.stderr', new_callable=io.StringIO):
+                    if expected is r.Deferred:
+                        with self.assertRaises(r.Deferred):
+                            r.request(r.Recounting(api), label, target, REPO['id'])
+                    else:
+                        self.assertEqual(r.request(r.Recounting(api), label, target, REPO['id']), f'{label}: {expected}')
+                    self.assertEqual([call.args[0] for call in sleep.call_args_list], [5])
+                    if name != 'nothing changed':
+                        self.assertEqual(api.posts, [])
+                        continue
+                    # The request follows a whole round of reads without a pause.
+                    reads = ['actions/runs/901', queue, f'pulls/{PR}', *releases]
+                    first = reads[:reads.index(paused) + 1] + reads[reads.index(paused):]
+                    self.assertEqual(api.reads[start:], [*first, *reads, 'actions/runs/901'])
+                    self.assertEqual(api.posts, [('POST', 'actions/runs/901/rerun-failed-jobs', {})])
+        # The pauses of one run of the job bound the rounds: when each round pauses
+        # once, the fifth finds the budget spent and the target is refused.
+        api = FakeGitHub()
+        api.run(901)
+        label, target, _ = plan(api, 901)
+        read, sent = api.pages, []
+
+        def pages(route, key=None):
+            if api.local(route) == releases[0]:
+                sent.append(route)
+                assert len(sent) <= 2 * r.COUNT_RETRY_BUDGET + 1, 'the rounds never end'
+                if len(sent) % 2:
+                    raise P.Rejected(r.TRUNCATED)
+            return read(route, key)
+
+        api.pages = pages
+        with mock.patch.object(r.time, 'sleep') as sleep, mock.patch('sys.stderr', new_callable=io.StringIO):
+            with self.assertRaises(P.Rejected) as raised:
+                r.request(r.Recounting(api), label, target, REPO['id'])
+        self.assertEqual(str(raised.exception), f'{r.TRUNCATED}: repos/{P.REPOSITORY}/{releases[0]}')
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [5] * r.COUNT_RETRY_BUDGET)
+        self.assertEqual((len(sent), api.posts), (2 * r.COUNT_RETRY_BUDGET + 1, []))
 
     def test_an_unconfirmed_request_is_reported_without_a_second_post(self):
         api = FakeGitHub()
@@ -655,8 +732,9 @@ class CapacityRerunTests(unittest.TestCase):
         self.assertEqual(api.posts, [('POST', 'actions/runs/901/rerun-failed-jobs', {})])
         self.assertIn(f'GitHub API repos/{P.REPOSITORY}/{lists[0]}: truncated API pages; reading it again in 5s', err)
         self.assertEqual(self.sleeps, [5])
-        # Each release workflow's own lists are read, never the repository's.
-        self.assertEqual([path for path in api.reads if '/runs?status=' in path], [lists[0], *lists])
+        # Each release workflow's own lists are read, never the repository's; the
+        # pause fell among the reads right before the request, so they are all made again.
+        self.assertEqual([path for path in api.reads if '/runs?status=' in path], [lists[0], *lists, *lists])
         # One read is sent again after 5 and then 15 seconds; then the target is refused, naming the list.
         api = FakeGitHub()
         api.run(901)

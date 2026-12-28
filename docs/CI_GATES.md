@@ -224,12 +224,16 @@ missing runner is retried, never waived.
 GitHub counts a list apart from the page it returns, and while runs start and
 end, as they do around the completion that wakes this job, the count can
 disagree with the runs listed. The shared pager then rejects the read as
-"truncated API pages", which refused two due reruns on 2026-12-26 and
-2026-12-27 and left them to a person. The script sends such a read again after
-5 and then 15 seconds, at most four times in one run of the job; a read that
-still disagrees refuses that run's rerun and names the list. It reads each
-release workflow's own lists, which change only when a release run starts or
-ends, rather than the repository's, which change with every run.
+"truncated API pages", which refused four due reruns on 2026-12-26 and
+2026-12-27 and left them to a person or to a scan hours later. The script
+sends such a read again after 5 and then 15 seconds, at most four times in one
+run of the job; a read that still disagrees refuses that run's rerun and names
+the list. A newer run of the queue can start during a pause, and the rerun
+would cancel it, so when a pause falls among the reads right before the
+request, the script makes all of them again and requests the rerun only after
+a round without one. It reads each release workflow's own lists, which change
+only when a release run starts or ends, rather than the repository's, which
+change with every run.
 
 The job runs when a run of either workflow fails or is cancelled, when a
 release run (`release-preflight.yml`, `release-evidence.yml`, `cd.yml`)
@@ -272,7 +276,8 @@ The job draws on the repository's shared job-token request budget
 a few requests for a notification that cannot lead to a rerun; for one that
 can, about one more per lost job and per failed gate, and six for the release
 workflows' lists right before the request; at most four lists read again in
-one run; and a few per queue for a scan. Its token can write Actions only to
+one run, and as many more rounds of the reads right before the request; and a
+few per queue for a scan. Its token can write Actions only to
 request reruns and reads contents, checks and pull requests. It has no secret
 and no `pull_request_target` trigger, and it checks out only `scripts/` of its
 own commit. One run decides at a time, and a notification that waits is not

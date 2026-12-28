@@ -314,11 +314,16 @@ def release_holding(api):
 
 
 class Recounting:
-    """The API client, reading a list again when its count and its pages disagree."""
+    """The API client, reading a list again when its count and its pages disagree.
+
+    `paused` counts the pauses before such reads, so a caller can tell that time
+    passed while it read.
+    """
 
     def __init__(self, api):
         self.api = api
         self.retries_left = COUNT_RETRY_BUDGET
+        self.paused = 0
 
     def get(self, path):
         return self.api.get(path)
@@ -339,6 +344,7 @@ class Recounting:
                     # Name the list, so that a refusal says which read disagreed.
                     raise P.Rejected(f"{TRUNCATED}: {path}") from error
                 self.retries_left -= 1
+                self.paused += 1
                 print(f"GitHub API {path}: {TRUNCATED}; reading it again in {pause}s", file=sys.stderr)
                 time.sleep(pause)
 
@@ -349,20 +355,27 @@ class Deferred(Exception):
 
 def request(api, label, target, repo_id):
     """POST one failed-job rerun once the run is still the one to rerun; never repeat it."""
-    run = api.get(P.route(f"actions/runs/{target['run']}"))
-    if not (run.get("id") == target["run"] and run.get("run_attempt") == target["attempt"] and
-            run.get("status") == "completed" and run.get("conclusion") in {"failure", "cancelled"} and
-            run.get("head_sha") == target["head"]):
-        return label + ": changed meanwhile; left alone"
-    reason = current(api, target["path"], run, target["queue"], repo_id)
-    if reason is not None:
-        return label + ": " + reason
-    # Release runs are read last, right before the request: one that started while
-    # earlier runs were handled defers this one. One that starts after this read
-    # can still meet the rerun.
-    holder = release_holding(api)
-    if holder is not None:
-        raise Deferred(holder)
+    # A pause among these reads lets a newer run of the queue start, which a rerun
+    # of this one would cancel, so they are all made again until a round has no
+    # pause. The pauses of one run of the job are bounded, and so is this loop.
+    while True:
+        paused = api.paused
+        run = api.get(P.route(f"actions/runs/{target['run']}"))
+        if not (run.get("id") == target["run"] and run.get("run_attempt") == target["attempt"] and
+                run.get("status") == "completed" and run.get("conclusion") in {"failure", "cancelled"} and
+                run.get("head_sha") == target["head"]):
+            return label + ": changed meanwhile; left alone"
+        reason = current(api, target["path"], run, target["queue"], repo_id)
+        if reason is not None:
+            return label + ": " + reason
+        # Release runs are read last, right before the request: one that started while
+        # earlier runs were handled defers this one. One that starts after this read
+        # can still meet the rerun.
+        holder = release_holding(api)
+        if holder is not None:
+            raise Deferred(holder)
+        if api.paused == paused:
+            break
     try:
         api.mutate("POST", P.route(f"actions/runs/{target['run']}/rerun-failed-jobs"), {})
     except Exception as error:
