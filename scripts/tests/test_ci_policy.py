@@ -364,6 +364,37 @@ class RequiredTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             policy.load_json('{"policy":{"result":"failure"},"policy":{"result":"success"}}')
 
+    def test_cli_rejection_is_also_an_error_annotation(self):
+        # The capacity rerun reads a failed gate's reason from this annotation.
+        plan = policy.make_plan("workflow_dispatch", {}, [])
+        needs = results(plan)
+        needs["lint"]["result"] = "abandoned"
+        for command, given in [("evaluate", needs), ("evaluate-documentation",
+                                                     {"ci-plan": needs["ci-plan"], "documentation": {"result": "abandoned"}})]:
+            job = "lint" if command == "evaluate" else "documentation"
+            proc = subprocess.run([sys_executable(), str(SCRIPT), command],
+                                  env={**os.environ, "CI_PLAN": json.dumps(plan), "CI_NEEDS": json.dumps(given)},
+                                  capture_output=True, text=True)
+            with self.subTest(command=command):
+                self.assertEqual(proc.returncode, 1)
+                self.assertEqual(proc.stderr, f"CI policy rejected: {job}: expected success, got 'abandoned'\n")
+                self.assertEqual(proc.stdout, f"::error title=CI policy rejected::{job}: expected success, got 'abandoned'\n")
+
+    def test_a_gate_whose_ci_plan_did_not_succeed_names_it(self):
+        # CI Plan's outputs, the plan and the reuse proof, are empty when it never ran,
+        # as when it lost its runner: the gates name the job, not the empty JSON.
+        for result in ("abandoned", "cancelled", "failure", "skipped"):
+            needs = {job: {"result": "skipped"} for job in policy.JOBS}
+            needs["ci-plan"] = {"result": result}
+            for command, given in [("evaluate", needs),
+                                   ("evaluate-documentation", {"ci-plan": needs["ci-plan"], "documentation": {"result": "skipped"}})]:
+                proc = subprocess.run([sys_executable(), str(SCRIPT), command],
+                                      env={**os.environ, "CI_PLAN": "", "CI_REUSE": "", "CI_NEEDS": json.dumps(given)},
+                                      capture_output=True, text=True)
+                with self.subTest(command=command, result=result):
+                    self.assertEqual(proc.returncode, 1)
+                    self.assertEqual(proc.stdout, f"::error title=CI policy rejected::ci-plan: expected success, got '{result}'\n")
+
 
 if __name__ == "__main__":
     unittest.main()

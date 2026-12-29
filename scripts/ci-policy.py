@@ -261,6 +261,20 @@ def evaluate_documentation(plan, needs):
             raise ValueError(f"{job}: expected {expected}, got {result!r}")
 
 
+def require_ci_plan(needs):
+    """Reject a gate whose CI Plan did not succeed before reading CI Plan's outputs.
+
+    The plan and the reuse proof are CI Plan's outputs, empty when the job never
+    ran, as when it lost its runner. The rejection then names the job, as
+    `evaluate` and `evaluate_documentation` do, rather than the empty JSON, so
+    the capacity rerun (scripts/ci-capacity-rerun.py) can tell whom it blames.
+    """
+    job = needs.get("ci-plan") if isinstance(needs, dict) else None
+    result = job.get("result") if isinstance(job, dict) else None
+    if result != "success":
+        raise ValueError(f"ci-plan: expected success, got {result!r}")
+
+
 def load_json(raw):
     def unique(pairs):
         result = {}
@@ -270,6 +284,19 @@ def load_json(raw):
             result[key] = value
         return result
     return json.loads(raw, object_pairs_hook=unique)
+
+
+# A rejection is printed to standard error and also given as an error annotation
+# with this title, because the API serves annotations while a log needs a
+# download: the capacity rerun (scripts/ci-capacity-rerun.py) reruns a failed
+# gate only when this reason blames a job that never got a runner.
+REJECTED = "CI policy rejected"
+
+
+def rejection(error):
+    """The workflow command that turns `error` into one error annotation."""
+    message = str(error).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return f"::error title={REJECTED}::{message}"
 
 
 def main():
@@ -321,13 +348,17 @@ def main():
                         stream.write(job + "=" + str(selected and job not in reused).lower() + "\n")
             print(json.dumps(plan, indent=2))
         elif args.command == "evaluate-documentation":
+            needs = load_json(args.needs_json)
+            require_ci_plan(needs)
             plan = load_json(args.plan_json)
             if "prose" in plan:
                 event = load_json(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
                 prose.revalidate(plan["prose"], args.root, os.environ["GITHUB_EVENT_NAME"], event)
-            evaluate_documentation(plan, load_json(args.needs_json))
+            evaluate_documentation(plan, needs)
             print("Build Documentation: planned documentation requirement satisfied.")
         else:
+            needs = load_json(args.needs_json)
+            require_ci_plan(needs)
             proof = load_json(args.reuse_proof_json)
             reuse = reuse_policy()
             reuse.validate_proof(proof)
@@ -338,10 +369,11 @@ def main():
             if "prose" in plan:
                 event = load_json(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
                 prose.revalidate(plan["prose"], args.root, os.environ["GITHUB_EVENT_NAME"], event)
-            evaluate(plan, load_json(args.needs_json), proof)
+            evaluate(plan, needs, proof)
             print("CI Required: every logical contract has fresh success or revalidated exact-tree PR evidence; no unexplained skips.")
     except (ValueError, KeyError, TypeError, OSError, subprocess.CalledProcessError) as error:
-        print(f"CI policy rejected: {error}", file=sys.stderr)
+        print(f"{REJECTED}: {error}", file=sys.stderr)
+        print(rejection(error))
         return 1
     return 0
 

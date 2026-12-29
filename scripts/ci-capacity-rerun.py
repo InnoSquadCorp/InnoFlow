@@ -7,7 +7,7 @@ yet the run fails, and nothing reran it on its own: in December 2026 a pull
 request validation needed up to five attempts, and main CI stayed red for a
 week. This background job reruns the failed jobs of the newest run of a
 covered workflow when every job that did not succeed lost its runner that way,
-or is an aggregate gate that failed only because of them, until the run has had
+or is an aggregate gate whose own reason blames only them, until the run has had
 MAX_ATTEMPT attempts. The jobs of the new attempt still decide every check: a
 lost job runs again, it is never waived. docs/CI_GATES.md, "Capacity reruns".
 """
@@ -40,6 +40,24 @@ MINIMUM = ".github/workflows/swift-6-2.yml"
 RELEASES = (".github/workflows/release-preflight.yml", ".github/workflows/release-evidence.yml",
             ".github/workflows/cd.yml")
 CREATED = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+# ci-policy.py gives a gate's rejection as an error annotation with this title
+# whose message is the reason. A gate that compares job results names the first
+# job whose result is not the expected one: a job GitHub never gave a runner
+# reports 'abandoned' to the jobs that need it, a cancelled job 'cancelled', and
+# a gate that failed 'failure'. Every other reason, a stale or unverifiable proof
+# among them, says something a rerun cannot change.
+REJECTED = "CI policy rejected"
+BLAME = re.compile(r"([a-z][a-z0-9-]*): expected success, got '(abandoned|cancelled|failure)'")
+LOST_RESULTS = ("abandoned", "cancelled")
+# GitHub counts a list apart from the page it returns, and while runs start and
+# end, as they do around the completion that wakes this job, the two can
+# disagree: the shared pager then rejects the read as truncated. That refused
+# two reruns that were due (2026-12-26 23:41Z, 2026-12-27 06:02Z), and a refused
+# notification waits for a scan that GitHub may never start, so such a read is
+# sent again after each pause, at most COUNT_RETRY_BUDGET times in one run.
+TRUNCATED = "truncated API pages"
+COUNT_PAUSES = (5, 15)
+COUNT_RETRY_BUDGET = 4
 
 
 def load(name, filename):
@@ -179,15 +197,54 @@ def aggregate_failure(gates, job):
                 for s in steps))
 
 
-def capacity_annotated(api, job):
-    """GitHub's capacity annotation is the job's only failure annotation."""
+def failure_annotations(api, job):
+    """The failure annotations of a job's check run."""
     url = job.get("check_run_url", "")
     prefix = f"https://api.github.com/repos/{P.REPOSITORY}/check-runs/"
     P.require(isinstance(url, str) and url.startswith(prefix) and re.fullmatch(r"[1-9][0-9]*", url[len(prefix):]),
               "missing job/check association")
-    failures = [a for a in api.pages(P.route(f"check-runs/{url[len(prefix):]}/annotations"))
-                if a.get("annotation_level") == "failure"]
+    return [a for a in api.pages(P.route(f"check-runs/{url[len(prefix):]}/annotations"))
+            if a.get("annotation_level") == "failure"]
+
+
+def capacity_annotated(api, job):
+    """GitHub's capacity annotation is the job's only failure annotation."""
+    failures = failure_annotations(api, job)
     return bool(failures) and all(a.get("message") == CAPACITY for a in failures)
+
+
+def gate_reason(api, job):
+    """The one reason ci-policy.py gave for a failed gate, or None."""
+    reasons = [a.get("message") for a in failure_annotations(api, job) if a.get("title") == REJECTED]
+    return reasons[0] if len(reasons) == 1 and isinstance(reasons[0], str) else None
+
+
+def unexplained(api, gates):
+    """Why one of these failed gates did not fail only because of lost jobs, or None.
+
+    By now every other job that did not succeed lost its runner, so a gate that
+    blames an 'abandoned' or 'cancelled' job blames a lost one, and a gate that
+    blames a 'failure' blames another failed gate: that one must then blame a
+    lost job. Any other reason keeps the run's verdict, and so does a gate that
+    gives none, as every gate did before ci-policy.py annotated its reason.
+    """
+    blames = []
+    for job in gates:
+        reason = gate_reason(api, job)
+        blames.append((job.get("name"), reason, BLAME.fullmatch(reason) if reason is not None else None))
+    lost = [match is not None and match[2] in LOST_RESULTS for _, _, match in blames]
+    # A gate that blames another gate's failure is reported after the gates it can blame.
+    order = sorted(range(len(blames)), key=lambda index: blames[index][2] is not None and blames[index][2][2] == "failure")
+    for index in order:
+        name, reason, match = blames[index]
+        others = lost[:index] + lost[index + 1:]
+        if lost[index] or (match is not None and match[2] == "failure" and others and all(others)):
+            continue
+        if reason is None:
+            return f"gate {name!r} gave no reason"
+        # The reason is the run's own text: one bounded line in the log.
+        return f"gate {name!r} failed for another reason: {reason[:200]!r}"
+    return None
 
 
 def lost_only(api, gates, jobs):
@@ -196,11 +253,12 @@ def lost_only(api, gates, jobs):
     An attempt cancelled while it waited for its concurrency group has no jobs;
     it lost nothing, so it is left alone like any other run without a lost job.
     """
-    lost = []
+    lost, failed = [], []
     for job in jobs:
         if job.get("status") == "completed" and job.get("conclusion") in {"success", "skipped"}:
             continue
         if aggregate_failure(gates, job):
+            failed.append(job)
             continue
         # A failure, a timeout, or a job a runner took is the run's own verdict.
         if not unacquired(job):
@@ -212,7 +270,7 @@ def lost_only(api, gates, jobs):
     for job in lost:
         if not capacity_annotated(api, job):
             return f"job {job.get('name')!r} was cancelled for another reason"
-    return None
+    return unexplained(api, failed)
 
 
 def plan(api, path, run_id, repo_id):
@@ -243,12 +301,57 @@ def plan(api, path, run_id, repo_id):
 
 
 def release_holding(api):
-    """A release run that waits for or holds a runner, or None."""
-    for status in ("queued", "in_progress"):
-        for run in api.pages(P.route(f"actions/runs?status={status}"), "workflow_runs"):
-            if run.get("path") in RELEASES:
+    """A release run that waits for or holds a runner, or None.
+
+    Each release workflow's own lists are read: they change only when one of its
+    runs starts or ends, while the repository's lists change with every run.
+    """
+    for path in RELEASES:
+        for status in ("queued", "in_progress"):
+            for run in api.pages(P.route(f"actions/workflows/{Path(path).name}/runs?status={status}"), "workflow_runs"):
                 return run
     return None
+
+
+class Recounting:
+    """The API client, reading a list again when its count and its pages disagree.
+
+    `paused` counts the pauses so far, so a caller can tell that time passed while
+    it read: one before each list read again here, and one before each GET that
+    the shared client sends again after a server error. Each spends one of its
+    client's `retries_left`.
+    """
+
+    def __init__(self, api):
+        self.api = api
+        self.retries_left = COUNT_RETRY_BUDGET
+        self.resend_budget = api.retries_left
+
+    @property
+    def paused(self):
+        return COUNT_RETRY_BUDGET - self.retries_left + self.resend_budget - self.api.retries_left
+
+    def get(self, path):
+        return self.api.get(path)
+
+    def mutate(self, method, path, payload):
+        return self.api.mutate(method, path, payload)
+
+    def pages(self, path, key=None):
+        pauses = iter(COUNT_PAUSES)
+        while True:
+            try:
+                return self.api.pages(path, key)
+            except P.Rejected as error:
+                if error.args != (TRUNCATED,):
+                    raise
+                pause = next(pauses, None) if self.retries_left > 0 else None
+                if pause is None:
+                    # Name the list, so that a refusal says which read disagreed.
+                    raise P.Rejected(f"{TRUNCATED}: {path}") from error
+                self.retries_left -= 1
+                print(f"GitHub API {path}: {TRUNCATED}; reading it again in {pause}s", file=sys.stderr)
+                time.sleep(pause)
 
 
 class Deferred(Exception):
@@ -257,20 +360,27 @@ class Deferred(Exception):
 
 def request(api, label, target, repo_id):
     """POST one failed-job rerun once the run is still the one to rerun; never repeat it."""
-    run = api.get(P.route(f"actions/runs/{target['run']}"))
-    if not (run.get("id") == target["run"] and run.get("run_attempt") == target["attempt"] and
-            run.get("status") == "completed" and run.get("conclusion") in {"failure", "cancelled"} and
-            run.get("head_sha") == target["head"]):
-        return label + ": changed meanwhile; left alone"
-    reason = current(api, target["path"], run, target["queue"], repo_id)
-    if reason is not None:
-        return label + ": " + reason
-    # Release runs are read last, right before the request: one that started while
-    # earlier runs were handled defers this one. One that starts after this read
-    # can still meet the rerun.
-    holder = release_holding(api)
-    if holder is not None:
-        raise Deferred(holder)
+    # A pause among these reads lets a newer run of the queue start, which a rerun
+    # of this one would cancel, so they are all made again until a round has no
+    # pause. The pauses of one run of the job are bounded, and so is this loop.
+    while True:
+        paused = api.paused
+        run = api.get(P.route(f"actions/runs/{target['run']}"))
+        if not (run.get("id") == target["run"] and run.get("run_attempt") == target["attempt"] and
+                run.get("status") == "completed" and run.get("conclusion") in {"failure", "cancelled"} and
+                run.get("head_sha") == target["head"]):
+            return label + ": changed meanwhile; left alone"
+        reason = current(api, target["path"], run, target["queue"], repo_id)
+        if reason is not None:
+            return label + ": " + reason
+        # Release runs are read last, right before the request: one that started while
+        # earlier runs were handled defers this one. One that starts after this read
+        # can still meet the rerun.
+        holder = release_holding(api)
+        if holder is not None:
+            raise Deferred(holder)
+        if api.paused == paused:
+            break
     try:
         api.mutate("POST", P.route(f"actions/runs/{target['run']}/rerun-failed-jobs"), {})
     except Exception as error:
@@ -292,7 +402,7 @@ def main():
     try:
         trusted(os.environ)
         notified = notification(os.environ) if os.environ["GITHUB_EVENT_NAME"] == "workflow_run" else None
-        api = P.GitHub()
+        api = Recounting(P.GitHub())
     except (KeyError, TypeError, ValueError, OSError) as error:
         print("Capacity rerun rejected: " + str(error), file=sys.stderr)
         return 1
