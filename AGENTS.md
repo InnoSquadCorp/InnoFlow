@@ -1,9 +1,9 @@
 # Repository Guidelines
 
 > **Canonical source: [CLAUDE.md](CLAUDE.md).** AGENTS.md is preserved as a redirect for
-> tools that resolve `AGENTS.md` by convention. The authoring contract, composition
-> primitives, PhaseMap rules, testing recipes, and contribution discipline all live in
-> CLAUDE.md — keep edits there.
+> tools that resolve `AGENTS.md` by convention. Keep the authoring contract and contribution discipline
+> there. The [contributor recipes](docs/CONTRIBUTOR_RECIPES.md) cover composition,
+> PhaseMap and testing examples.
 
 Key reminders that earn their own line here so search tooling still surfaces them:
 

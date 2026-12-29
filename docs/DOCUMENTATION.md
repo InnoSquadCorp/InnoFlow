@@ -49,7 +49,7 @@ quality; changes still need a language review.
 | AI-assisted consumers | [Library skill](../skills/README.md), [exact-version validation](../skills/validation.md) |
 | Toolchains and compiler plugins | [Macro operations](MACRO_OPERATIONS.md), [toolchain tracking](SWIFT_TOOLCHAIN_TRACKING.md), [SPI](SWIFT_PACKAGE_INDEX.md) |
 | Current CI, contribution and release rules | [CI gates](CI_GATES.md), [selective targets](CI_SELECTIVE_TEST_TARGETS.md), [automation](automation-policy.md), [contributing](../CONTRIBUTING.md), [release procedure](../RELEASING.md) |
-| Architecture and stewardship | [Contract](../ARCHITECTURE_CONTRACT.md), [rules](../CLAUDE.md), [governance](../GOVERNANCE.md), [support](../SUPPORT.md), [security](../SECURITY.md) |
+| Architecture and stewardship | [Contract](../ARCHITECTURE_CONTRACT.md), [rules](../CLAUDE.md), [contributor recipes](CONTRIBUTOR_RECIPES.md), [governance](../GOVERNANCE.md), [support](../SUPPORT.md), [security](../SECURITY.md) |
 | Benchmarks and comparisons | [Benchmark methodology](../Benchmarks/README.md), [performance policy](PERFORMANCE_BASELINES.md), [framework positioning](FRAMEWORK_COMPARISON.md) |
 
 ## Validation claims

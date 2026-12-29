@@ -436,6 +436,7 @@ configure_principle_gate_paths() {
     "README.ja.md"
     "README.ru.md"
     "CLAUDE.md"
+    "docs/CONTRIBUTOR_RECIPES.md"
     "AGENTS.md"
     "ARCHITECTURE_CONTRACT.md"
     "CONTRIBUTING.md"
@@ -506,7 +507,7 @@ run_authoring_surface_checks() {
     echo "[principle-gates] Failed: docs or canonical sample still manually define synthesized action paths"
     exit 1
   fi
-  if search_lines "_ReducerBuilder[A-Za-z]+" README.md CLAUDE.md AGENTS.md CONTRIBUTING.md ARCHITECTURE_CONTRACT.md Sources/InnoFlow/InnoFlow.docc Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Sources; then
+  if search_lines "_ReducerBuilder[A-Za-z]+" README.md CLAUDE.md docs/CONTRIBUTOR_RECIPES.md AGENTS.md CONTRIBUTING.md ARCHITECTURE_CONTRACT.md Sources/InnoFlow/InnoFlow.docc Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Sources; then
     echo "[principle-gates] Failed: docs or canonical sample expose builder implementation types"
     exit 1
   fi
@@ -634,6 +635,15 @@ run_sample_static_contract_checks() {
   ensure_principle_gate_context
 
   echo "[principle-gates] Checking canonical sample app only"
+  local sample_entry="Examples/InnoFlowSampleApp/AGENTS.md"
+  local sample_guide="Examples/InnoFlowSampleApp/CLAUDE.md"
+  if ! grep -Fq '](CLAUDE.md)' "$sample_entry" ||
+     ! grep -Fq 'InnoFlowSampleAppPackage' "$sample_guide" ||
+     ! grep -Fq '@InnoFlow' "$sample_guide" ||
+     grep -Eq 'YourApp|list_schems_ws|_name_ws[(]' "$sample_entry" "$sample_guide"; then
+    echo "[principle-gates] Failed: sample guidance does not match the shared package contract"
+    exit 1
+  fi
   local sample_root_view="Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Sources/InnoFlowSampleAppFeature/InnoFlowSampleAppRootView.swift"
   local sample_catalog="Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Sources/InnoFlowSampleAppFeature/SampleCatalog.swift"
   local -a canonical_sample_ids=(
@@ -946,9 +956,9 @@ run_doc_contract_checks() {
     validate_selected_store_dynamic_member_doc "$lifecycle_doc" || exit 1
   done
   search_lines "dependingOn:" README.md ARCHITECTURE_CONTRACT.md Sources/InnoFlow/InnoFlow.docc >/dev/null
-  search_lines 'semantic `id`|semantic `id:`' CLAUDE.md README.md ARCHITECTURE_CONTRACT.md MIGRATION.md >/dev/null
+  search_lines 'semantic `id`|semantic `id:`' CLAUDE.md docs/CONTRIBUTOR_RECIPES.md README.md ARCHITECTURE_CONTRACT.md MIGRATION.md >/dev/null
   search_lines "always-refresh fallback|always refresh fallback" README.md ARCHITECTURE_CONTRACT.md Sources/InnoFlow/InnoFlow.docc >/dev/null
-  search_lines "PhaseMap" README.md ARCHITECTURE_CONTRACT.md CLAUDE.md PHASE_DRIVEN_MODELING.md Sources/InnoFlow/InnoFlow.docc Examples/InnoFlowSampleApp/README.md >/dev/null
+  search_lines "PhaseMap" README.md ARCHITECTURE_CONTRACT.md CLAUDE.md docs/CONTRIBUTOR_RECIPES.md PHASE_DRIVEN_MODELING.md Sources/InnoFlow/InnoFlow.docc Examples/InnoFlowSampleApp/README.md >/dev/null
   search_lines "derivedGraph" README.md ARCHITECTURE_CONTRACT.md PHASE_DRIVEN_MODELING.md Sources/InnoFlow/InnoFlow.docc Examples/InnoFlowSampleApp/README.md >/dev/null
   search_lines "EffectContext|context\\.sleep" README.md ARCHITECTURE_CONTRACT.md Sources/InnoFlow/InnoFlow.docc >/dev/null
   search_lines "FlowTask" README.md ARCHITECTURE_CONTRACT.md Sources/InnoFlow/InnoFlow.docc >/dev/null
@@ -975,7 +985,7 @@ run_doc_contract_checks() {
   search_lines "visionOS" README.md ARCHITECTURE_CONTRACT.md Sources/InnoFlow/InnoFlow.docc >/dev/null
   search_lines "app layer owns window|immersive-space orchestration stays in the app layer|spatial runtime" README.md ARCHITECTURE_CONTRACT.md Sources/InnoFlow/InnoFlow.docc >/dev/null
   search_lines "PhaseMap\\(" Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Sources/InnoFlowSampleAppFeature/PhaseDrivenFSMDemo.swift >/dev/null
-  if search_lines "On\\(Action\\._" README.md CLAUDE.md PHASE_DRIVEN_MODELING.md Sources/InnoFlow/InnoFlow.docc Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Sources; then
+  if search_lines "On\\(Action\\._" README.md CLAUDE.md docs/CONTRIBUTOR_RECIPES.md PHASE_DRIVEN_MODELING.md Sources/InnoFlow/InnoFlow.docc Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Sources; then
     echo "[principle-gates] Failed: canonical docs or sample still expose underscored action path names in PhaseMap"
     exit 1
   fi
@@ -1220,7 +1230,7 @@ run_macro_operations_checks() {
     exit 1
   fi
   local action_path_contract_doc
-  for action_path_contract_doc in README.md CLAUDE.md ARCHITECTURE_CONTRACT.md; do
+  for action_path_contract_doc in README.md CLAUDE.md docs/CONTRIBUTOR_RECIPES.md ARCHITECTURE_CONTRACT.md; do
     if ! grep -F '@InnoFlowCasePathIgnored' "$action_path_contract_doc" >/dev/null; then
       echo "[principle-gates] Failed: $action_path_contract_doc must document the action-path opt-out contract"
       exit 1
