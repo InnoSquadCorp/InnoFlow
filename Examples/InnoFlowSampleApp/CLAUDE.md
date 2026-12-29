@@ -43,7 +43,7 @@ SwiftUI advice.
 ## Build, test and run
 
 The sample supports Swift 6.2 (Xcode 26.3) and newer in Swift 6 language mode, and
-iOS 18 and newer. Pull request CI builds and tests it with Swift 6.3, Release
+iOS 18.4 and newer. Pull request CI builds and tests it with Swift 6.3, Release
 Preflight also with Swift 6.4, and the advisory `swift-6-2.yml` lane runs the
 package tests with Swift 6.2.
 

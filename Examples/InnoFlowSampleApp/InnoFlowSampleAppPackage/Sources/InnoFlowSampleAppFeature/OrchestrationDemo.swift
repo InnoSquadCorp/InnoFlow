@@ -310,12 +310,13 @@ struct OrchestrationDemoView: View {
             .foregroundStyle(.secondary)
 
           HStack {
-            Button(store.isSyncing ? "Restart Sync" : "Start Sync") {
+            // Always "Start": the lane drops a request made while a sync runs.
+            Button("Start Sync") {
               store.send(.startSync)
             }
             .buttonStyle(.borderedProminent)
-            .accessibilityLabel(store.isSyncing ? "Restart sync" : "Start sync")
-            .accessibilityHint("Begins the long-running progress pipeline")
+            .accessibilityLabel("Start sync")
+            .accessibilityHint("Begins the progress pipeline; ignored while one is running")
 
             Button("Cancel") {
               store.send(.cancelSync)

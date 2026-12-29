@@ -296,8 +296,11 @@ extension Store {
   /// The rows report their own elements' values, so a body that calls this
   /// depends on the collection's structure — its ids, their order and their
   /// number — and, while the collection is empty, on the parent's state; no
-  /// other change invalidates it. Repeating the call while the structure is
-  /// unchanged returns the same rows without reading the collection.
+  /// other change invalidates it. Creating a row reads the parent's state,
+  /// so the evaluation that creates the rows depends on that state too: the
+  /// next action evaluates that body once more, and the rows then exist.
+  /// Repeating the call while the structure is unchanged returns the same
+  /// rows without reading the collection.
   ///
   /// Scope one collection through one action path. A scope of the same key
   /// path through another action path or child type replaces the row family,

@@ -17,10 +17,12 @@ extension Store {
   ) -> Binding<Bool> {
     Binding(
       get: { self.state[keyPath: stateKeyPath] != nil },
-      set: { newValue in
+      // Forwards the binding's transaction, so `binding.animation(_:)`
+      // animates the dismissal the action makes.
+      set: { newValue, transaction in
         guard newValue == false else { return }
         guard self.state[keyPath: stateKeyPath] != nil else { return }
-        self.send(onDismiss())
+        withTransaction(transaction) { _ = self.send(onDismiss()) }
       }
     )
   }

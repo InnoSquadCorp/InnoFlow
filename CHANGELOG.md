@@ -262,7 +262,9 @@ a Swift package tag.
   again by every action. The call read the whole parent state; it now depends
   only on the collection's structure (ids, their order and their number) — each
   row already reports its own element's value — and on the parent state only
-  while the collection is empty. Repeating the call without a structural change
+  while the collection is empty. The evaluation that creates the rows still
+  reads the parent state, so the next action evaluates that body once more.
+  Repeating the call without a structural change
   returns the same rows without reading the collection, instead of costing
   O(n). A collection that is scoped through more than one action path or child
   type keeps the 6.1.0 behavior: the store retains one row family per key
@@ -335,6 +337,44 @@ a Swift package tag.
   and the Copilot file) describe the sample and point to the repository's
   authoring rules. They were a generic app template that told an agent to write
   features without reducers.
+- **Swift**: `binding.animation(_:)` and `binding.transaction(_:)` take effect
+  on the bindings of `Store.binding`, `ScopedStore.binding` and
+  `Store.presentationBinding`. Their setters took only the new value and so
+  dropped the binding's transaction: a write through
+  `store.binding(\.$step, to: Feature.Action.setStep).animation(.default)`
+  changed the state without an animation. The setters now send their action
+  inside the binding's transaction. A write made while the store drains its
+  action queue is queued and reduced after that transaction has ended, so it
+  is still not animated. A write inside `withAnimation` was
+  animated before and still is; a write without a transaction is unchanged.
+  6.1.0 had this defect.
+- **Swift** (sample): the offline-first demo runs one save at a time. A save
+  cancelled the one in flight and so dropped its answer, although the server
+  may already have applied it: typing the saved title back during a save was
+  never saved, and a rejected save that had superseded another rolled back to
+  a title the server no longer held. A save requested during another now
+  starts when that one is confirmed or rejected, and a rollback restores the
+  title the server holds.
+- **Swift** (sample): the websocket demo keeps text typed during a send, sends
+  a message once when Send is tapped twice, and drops a pending send when its
+  connection ends or the adapter replaces it, so a late answer no longer
+  changes the transcript after Disconnect.
+- **Swift** (sample): the orchestration demo's button always says "Start
+  Sync"; it said "Restart Sync" during a sync, although the lane ignores a
+  request made while one runs. The form validation demo submits the trimmed
+  values it validated. The list-detail demo no longer names a `Store`
+  `scope(collection:id:action:)`, which does not exist, and the sample's
+  guides state its deployment target, iOS 18.4, where they said iOS 18.
+- **Swift** (docs): `MIGRATION.md` lists the changes since 6.1.0 that were
+  only in this file: the stored `static let phaseMap` and the warnings the
+  6.1.0 workarounds now get, state reads that no longer observe liveness, a
+  send through a removed row, what a body that scopes a collection depends
+  on, the throttle window rules and the fields a state diff prints. The DocC
+  overview, getting-started and visionOS articles and the architecture
+  contract promised selective invalidation for `select(dependingOn:)` and
+  `select(dependingOnAll:)` without saying that it needs a held handle; a
+  view body that creates the selection is invalidated by any state change,
+  as the user guide says.
 - Validate Kotlin store capacity before attaching its owned Job, so rejected
   construction leaves the parent and existing siblings unchanged.
 - Preserve generic owner/inner type arguments in KSP factories, including

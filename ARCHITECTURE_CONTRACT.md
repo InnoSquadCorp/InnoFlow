@@ -35,7 +35,7 @@ instead. The [changelog](CHANGELOG.md) lists those changes under Unreleased.
 ## Selection and derived state
 
 - `SelectedStore` is the official derived-read model.
-- Use `select(dependingOn:)` for a single explicit state slice; use the variadic `select(dependingOnAll:)` for two or more slices. Both forms keep selective invalidation regardless of arity.
+- Use `select(dependingOn:)` for a single explicit state slice; use the variadic `select(dependingOnAll:)` for two or more slices. Both forms keep selective invalidation regardless of arity for a reader of a handle it holds; obtaining a closure-based selection reads the parent's state, so a view body that creates one is invalidated by any state change.
 - Closure-based `select { ... }` remains an always-refresh fallback when dependency reads cannot be declared soundly.
 - `IdentifiedArray` equality and hashing include stored ID-to-position mappings
   and ordered values. Identity-only changes invalidate root/scoped selections;
