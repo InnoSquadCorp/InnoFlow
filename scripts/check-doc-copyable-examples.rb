@@ -443,7 +443,7 @@ begin
   install_files = %w[docs/USER_GUIDE.md README.md README.ko.md README.es.md README.de.md README.zh-Hans.md README.ja.md README.ru.md]
   install_files.each do |relative|
     fragments = {
-      dependency: "1dd242d1cbe348ec31f6e3217a71dcb1daf18d461c133a320c7ab35817d80527",
+      dependency: "4852dbbeee492110ba58ecdf92005dc213153644bb0eb56e6da52c6655e688dc",
       targets: "59e63b72f151296d6324852f77d759567b8dbabeefd73d738a577fe0518ff204",
     }.transform_values do |digest|
       matches = selected.fetch(relative).select { |sha, _source| sha == digest }

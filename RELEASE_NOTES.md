@@ -1,5 +1,59 @@
 # InnoFlow Release Notes
 
+## 6.2.0 Release
+
+Release candidate prepared on **2026-12-30**. It is not tagged or published:
+6.1.0 remains the published stable release until this candidate's main CI,
+28-check Release Preflight, evidence producer and verify-only Release Gate
+succeed and its publication is separately approved.
+
+This minor release lowers the minimum compiler to Swift 6.2, adds
+`IdentifiedArray.modify(id:_:)` and changes documented runtime and testing
+behavior. Against 6.1.0 the API digester reports no public breakage; its
+package-access diagnostics are listed one by one in
+`docs/contracts/api-breakage-allowlist.json`.
+
+- The package and the canonical sample build with Swift 6.2 (Xcode 26.3) as
+  well as Swift 6.3 and later; 6.1.0 requires Swift 6.3. Required CI covers
+  Swift 6.3 and 6.4, and an advisory lane covers 6.2. On Swift 6.2 generated
+  code spells `InnoFlowCore.CasePath` instead of `InnoFlowCore::CasePath`.
+- `IdentifiedArray.modify(id:_:)` mutates a stored element in place.
+- `PhaseMap` is `Sendable`, so a feature stores its map in a plain
+  `static let phaseMap`. The workarounds a stored map needed in 6.1.0
+  (`nonisolated(unsafe)`, your own `@unchecked Sendable` conformance) now get
+  a compiler warning, which stops a build that treats warnings as errors.
+- A binding InnoFlow hands to SwiftUI sends its action inside the binding's
+  transaction, so `binding.animation(_:)` and `binding.transaction(_:)` apply
+  to the state change when the store reduces the action at once.
+- A removed collection row no longer stops a debug build. A row that a view
+  read answers state reads with its last snapshot, and a send through the row
+  returns a finished task and is reported through
+  `StoreInstrumentation.didDropAction` with reason `.missingChildState`. A
+  state read no longer observes whether its projection is alive; `isAlive`,
+  `optionalState` and `optionalValue` do.
+- A view body that calls `scope(collection:)` depends on the collection's
+  structure, not on the whole parent state. A key-path selection that was
+  read and whose value then stops changing is released after a bounded number
+  of refresh passes, once its readers were notified and none read it again.
+- A drop report from `IfLet`, `IfCaseLet`, `ForEachReducer` or
+  `ForEachIdentifiedReducer` is recorded while the store handles the action,
+  and an effect beside it is handled as if the report were `.none`.
+- An effect ID cancellation changes only the throttle windows that carry the
+  ID, and work after an awaited trailing throttle request waits until the
+  window has ended and the work it fired has returned.
+- `TestStore` reports every failure through the framework that created the
+  store, also from a task that does not inherit the test's task-local values,
+  and the `Diff:` section of a state mismatch prints the stored properties of
+  class fields and the first differing byte of `Data`.
+- The signpost adapters mark public the action payloads, cancellation
+  identifiers and phase information you opt into; error descriptions stay
+  private.
+
+See the [changelog](CHANGELOG.md) for every change and read the
+[migration notes](MIGRATION.md) before upgrading. Kotlin/Android and
+TypeScript/React packages keep independent versions and release gates; they
+are not part of this release.
+
 ## 6.1.0 Release
 
 Published on **2026-12-24** from tag commit
@@ -8,7 +62,7 @@ tagged 2026-12-17). The exact-SHA validation, evidence and publication
 succeeded in [Release Gate run 51273972555](https://github.com/InnoSquadCorp/InnoFlow/actions/runs/51273972555).
 The development branch now records `STABLE_VERSION=6.1.0`; the immutable
 release tag keeps its 6.0.2 candidate-freeze marker. Changes merged after the
-tag are listed under Unreleased in the [changelog](CHANGELOG.md).
+tag are listed under 6.2.0 in the [changelog](CHANGELOG.md).
 
 This minor release adds public testing API and changes documented runtime
 behavior. Against 6.0.2 the API digester reports no public breakage; its

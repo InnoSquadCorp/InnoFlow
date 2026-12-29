@@ -44,7 +44,7 @@ copyable_source = File.read(File.join(root, "scripts/check-doc-copyable-examples
 copyable_pairs = copyable_source.scan(/\["([^"\n]+\.md)", "([0-9a-f]{64})"\]/)
 copyable_pairs += DocExampleContexts::EXAMPLES.values.flatten(1)
 copyable_install_digests = %w[
-  1dd242d1cbe348ec31f6e3217a71dcb1daf18d461c133a320c7ab35817d80527
+  4852dbbeee492110ba58ecdf92005dc213153644bb0eb56e6da52c6655e688dc
   59e63b72f151296d6324852f77d759567b8dbabeefd73d738a577fe0518ff204
 ]
 review.each do |row|

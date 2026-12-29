@@ -121,7 +121,7 @@ from a task that does not inherit the test's task-local values (a detached
 task, or a task created in a callback) cannot see it either, so the recorded
 owner, not `Test.current`, selects the channel there. Swift Testing records
 such an issue without a test, and the run fails. The case of a task that does
-not inherit the test's task-local values is *After 6.1.0*: 6.1.0 sends its
+not inherit the test's task-local values is *Since 6.2.0*: 6.1.0 sends its
 failure to XCTest, so under Swift Testing it is lost and the test passes.
 Otherwise failures use
 XCTest's `XCTFail` when XCTest is available. XCTest's public failure interface

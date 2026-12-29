@@ -31,7 +31,7 @@ static var phaseGraph: PhaseTransitionGraph<State.Phase> {
 }
 ```
 
-The map is a stored `static let` (*After 6.1.0*). 6.1.0's `PhaseMap` is not `Sendable`, so
+The map is a stored `static let` (*Since 6.2.0*). 6.1.0's `PhaseMap` is not `Sendable`, so
 with 6.1.0 declare it as a computed `static var phaseMap` in Swift 6 language mode.
 
 Keep the graph focused on business lifecycle only. In the sample, the phase contract answers "can

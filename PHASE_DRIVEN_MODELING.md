@@ -80,7 +80,7 @@ struct ProfileFeature {
 }
 ```
 
-The map is a stored `static let` (*After 6.1.0*). 6.1.0's `PhaseMap` is not `Sendable`, so
+The map is a stored `static let` (*Since 6.2.0*). 6.1.0's `PhaseMap` is not `Sendable`, so
 with 6.1.0 declare it as a computed `static var phaseMap` in Swift 6 language mode.
 
 ## Test-side validation
@@ -147,7 +147,7 @@ struct ProfileFeature {
 
 The macro turns a missing direct source or target reference to the map's phase
 enum, the enum the static `phaseMap` is typed over, into a compile-time error
-(*After 6.1.0*; 6.1.0 checks the nested `Phase`). Within 6.x it checks an enum
+(*Since 6.2.0*; 6.1.0 checks the nested `Phase`). Within 6.x it checks an enum
 other than the nested `Phase` only where 6.0.x reported an error: when the
 nested `Phase` has a case no rule references, or when the feature declares no
 `Phase`. A feature whose nested `Phase` is fully referenced gets no diagnostic

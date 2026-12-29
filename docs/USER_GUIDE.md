@@ -1,8 +1,9 @@
 # InnoFlow user guide
 
-> Current API guide for the main branch. 6.1.0 is the published stable
-> release. Behavior merged after the 6.1.0 tag is unreleased and marked
-> *After 6.1.0*, together with what 6.1.0 does instead. Start with the
+> Current API guide for the 6.2.0 release candidate; 6.1.0 remains the
+> published stable release until 6.2.0 publication is verified. Behavior that
+> differs from 6.1.0 is marked *Since 6.2.0*, together with what 6.1.0 does
+> instead. Start with the
 > [README](../README.md) or [documentation index](DOCUMENTATION.md).
 > Code fences are either complete declarations, context-dependent excerpts,
 > or explicitly historical fragments. The [review ledger](contracts/doc-swift-fence-review.tsv)
@@ -18,15 +19,16 @@ Keep state and actions explicit; a simple `@InnoFlow` body declares
 policies for a counter, form, or ordinary request.
 
 Follow the counter and deterministic test below, then add concepts only when
-that feature needs them. This documentation describes the published stable
-release [6.1.0](https://github.com/InnoSquadCorp/InnoFlow/releases/tag/6.1.0)
-and the unreleased changes marked *After 6.1.0*.
+that feature needs them. This documentation describes the 6.2.0 release
+candidate; the published stable release is still
+[6.1.0](https://github.com/InnoSquadCorp/InnoFlow/releases/tag/6.1.0), and what
+differs from it is marked *Since 6.2.0*.
 
 ## Installation
 
 InnoFlow 6.1.0 requires a Swift 6.3 or newer toolchain and compiles all package
 targets in Swift 6 language mode. The canonical sample and DocC workflow use
-the same toolchain contract. *After 6.1.0* the package also builds with Swift
+the same toolchain contract. *Since 6.2.0* the package also builds with Swift
 6.2 (Xcode 26.3), and so does the canonical sample; an advisory CI lane tests both
 packages, not the sample's Xcode app target or its UI tests.
 [Macro operations](MACRO_OPERATIONS.md#swift-62-differences) lists what
@@ -36,7 +38,7 @@ differs there.
 
 ```swift
 dependencies: [
-  .package(url: "https://github.com/InnoSquadCorp/InnoFlow.git", from: "6.1.0")
+  .package(url: "https://github.com/InnoSquadCorp/InnoFlow.git", from: "6.2.0")
 ]
 ```
 
@@ -164,7 +166,7 @@ struct CounterView: View {
 
 `binding(_:to:)` is the canonical spelling. `binding(_:send:)` and existing trailing-closure calls such as `store.binding(\.$step) { .setStep($0) }` are semantically identical compatibility spellings that stay supported without deprecation; prefer `to:` in new code.
 
-A write through one of these bindings, a `ScopedStore` binding or `presentationBinding` sends its action inside the binding's transaction, so `store.binding(\.$step, to: CounterFeature.Action.setStep).animation(.default)` animates the state change that action makes (*After 6.1.0*; in 6.1.0 these bindings drop the transaction, so wrap the write in `withAnimation` there). The transaction covers the reduction of the sent action when the store reduces it at once. A write made while the store is draining its action queue (from an Observation callback during a reduction, for example) is queued and reduced after the setter's transaction has ended, so it is not animated. Neither are the actions that the action's effects send later; use `EffectTask.animation(_:)` for those.
+A write through one of these bindings, a `ScopedStore` binding or `presentationBinding` sends its action inside the binding's transaction, so `store.binding(\.$step, to: CounterFeature.Action.setStep).animation(.default)` animates the state change that action makes (*Since 6.2.0*; in 6.1.0 these bindings drop the transaction, so wrap the write in `withAnimation` there). The transaction covers the reduction of the sent action when the store reduces it at once. A write made while the store is draining its action queue (from an Observation callback during a reduction, for example) is queued and reduced after the setter's transaction has ended, so it is not animated. Neither are the actions that the action's effects send later; use `EffectTask.animation(_:)` for those.
 
 ### Modules with default MainActor isolation
 
@@ -189,7 +191,7 @@ compiles these shapes in CI and checks that the unmarked composition is still
 rejected. Swift 5 language mode with the same setting compiles unmarked
 features.
 
-*After 6.1.0*, `PhaseMap` is `Sendable`, so a feature can store its map in a
+*Since 6.2.0*, `PhaseMap` is `Sendable`, so a feature can store its map in a
 `static let phaseMap`, as the examples in this guide do. 6.1.0's `PhaseMap` is
 not `Sendable`: in Swift 6 language mode, with any default isolation, declare
 the map there as a computed
@@ -327,7 +329,7 @@ child. With the parent first, the child never sees that action and debug builds 
 assertion. `optionalChild(state:action:instanceID:reducer:)` always reduces the child before the
 parent. `IfCaseLet` follows the same order; a row action that reaches `ForEachReducer` or
 `ForEachIdentifiedReducer` after the parent removed the row is dropped without an assertion and
-reported to `didDropAction` with reason `.missingChildState` (*After 6.1.0*; 6.1.0 drops it
+reported to `didDropAction` with reason `.missingChildState` (*Since 6.2.0*; 6.1.0 drops it
 without a report).
 
 ### `IfCaseLet`
@@ -365,7 +367,7 @@ ForEachReducer(
 )
 ```
 
-*After 6.1.0*, to change one element of an `IdentifiedArray` in a reducer, use `modify(id:_:)`,
+*Since 6.2.0*, to change one element of an `IdentifiedArray` in a reducer, use `modify(id:_:)`,
 as in `state.todos.modify(id: id) { $0.isDone.toggle() }`. It mutates the stored element in place
 and returns `nil` when no element has the id. A write through `state.todos[id: id]` copies the
 element out and back, so every write copies the arrays and strings the element holds. The store
@@ -384,14 +386,14 @@ diagnose stale ownership in debug and use the last cached snapshot in optimized 
 row that a view was reading, through its state or a selection created on it, is the exception once
 its element is removed: SwiftUI can evaluate the row's body after dropping the row, so the row and
 every selection created on it answer dynamic-member reads with their last value without the
-diagnostic (*After 6.1.0*; in 6.1.0 such a read can stop a debug build, so a row view reads the row
+diagnostic (*Since 6.2.0*; in 6.1.0 such a read can stop a debug build, so a row view reads the row
 through `optionalState` there). Use `requireAlive()` when liveness is a precondition, or
 `optionalValue` when a released projection should be handled as absence.
 
-*After 6.1.0*, one notification carries no value change: while a key-path selection's value stays
+*Since 6.2.0*, one notification carries no value change: while a key-path selection's value stays
 unchanged, its owner notifies the selection's readers now and then, at growing intervals, and
 releases the selection when none reads it again. A view that still shows the value evaluates its
-body once more and keeps the selection; see "Unreleased" in [MIGRATION.md](../MIGRATION.md). In
+body once more and keeps the selection; see "6.2.0" in [MIGRATION.md](../MIGRATION.md). In
 6.1.0 a selection that was read and whose value never changes stays registered, with its key path
 evaluated, until its owner is released or deactivated.
 
@@ -465,7 +467,7 @@ The explicit-ID cache is weak; retain the `SelectedStore` when identity must
 survive repeated view evaluations. Key-path-only `select(\.phase)` keeps one
 identity while the selection is held or still observed: the owner retains it
 from a read until that read's notification and one more, then releases it.
-*After 6.1.0*, while the value does not change, the owner sends that notification itself,
+*Since 6.2.0*, while the value does not change, the owner sends that notification itself,
 without a value change, after a growing number of state changes, so a reader that is gone does
 not keep the selection evaluated.
 See "Key-path selection lifetime" in [MIGRATION.md](../MIGRATION.md).
@@ -798,7 +800,7 @@ Store dispatch is queue-based.
 post-reduce decorator, computes the next phase from the final reducer state plus the current action,
 and exposes `derivedGraph` so the same contract remains available as a `PhaseTransitionGraph`.
 For a full sample-backed walkthrough, see [`PhaseDrivenWalkthrough.md`](../Sources/InnoFlow/InnoFlow.docc/PhaseDrivenWalkthrough.md).
-The example stores the map in a `static let` (*After 6.1.0*); with 6.1.0, declare it as a
+The example stores the map in a `static let` (*Since 6.2.0*); with 6.1.0, declare it as a
 computed `static var`, as described under "Modules with default MainActor isolation".
 
 ```swift
@@ -871,7 +873,7 @@ Use these rules:
 - `PhaseMap` remains partial by default. Unmatched phase/action pairs are legal no-ops unless a team opts into stricter validation in tests.
 - `@InnoFlow(phaseManaged: true, strictPhaseTotality: true)` makes every
   directly declared case of the map's phase enum appear as a static `From`
-  source or `On` target at compile time (*After 6.1.0*; 6.1.0 checks the
+  source or `On` target at compile time (*Since 6.2.0*; 6.1.0 checks the
   feature's nested `Phase`). Within 6.x an enum other than the nested `Phase`
   is checked only when the nested `Phase` has a case no rule references or the
   feature declares no `Phase` (see the design rationale below). Predicate and
@@ -900,7 +902,7 @@ Design rationale:
   `Phase` has a case no rule references, or, in strict mode, where the feature
   declares no `Phase`. A feature whose `Phase` is fully referenced therefore
   gets no diagnostic for the map's enum. Reading the phase type
-  from the map is *After 6.1.0*; 6.1.0 checks the nested `Phase` in both modes.
+  from the map is *Since 6.2.0*; 6.1.0 checks the nested `Phase` in both modes.
 
 If you need the reasoning behind those boundaries, see
 [ADR-phase-transition-guards](../docs/adr/ADR-phase-transition-guards.md),
@@ -1049,7 +1051,7 @@ consuming actions delivered afterward. For an optional case-path payload, the
 return value is intentionally nested (`Payload??`) so a matched `nil` remains
 distinct from mismatch, timeout, or cancellation.
 
-State mismatch diagnostics now include a `Diff:` section before full expected/actual dumps. It lists only values that differ by `==`: `Data` reports its first differing byte, a class field its stored properties (a difference that several paths reach once; an object both states share is skipped), and `Duration` its description (*After 6.1.0*; 6.1.0 shows a `Data` value's storage address and no Diff section for a class field). Like the full dumps, the diff prints state values, including class fields and `Data` bytes, so keep secrets out of test state; `diffLineLimit: 0` drops the diff but not the dumps. The renderer shows 12 lines by default, ends a cut diff with a line that says so, can be overridden per harness with `TestStore(..., diffLineLimit: 24)`, and also respects `INNOFLOW_TESTSTORE_DIFF_LINE_LIMIT`.
+State mismatch diagnostics now include a `Diff:` section before full expected/actual dumps. It lists only values that differ by `==`: `Data` reports its first differing byte, a class field its stored properties (a difference that several paths reach once; an object both states share is skipped), and `Duration` its description (*Since 6.2.0*; 6.1.0 shows a `Data` value's storage address and no Diff section for a class field). Like the full dumps, the diff prints state values, including class fields and `Data` bytes, so keep secrets out of test state; `diffLineLimit: 0` drops the diff but not the dumps. The renderer shows 12 lines by default, ends a cut diff with a line that says so, can be overridden per harness with `TestStore(..., diffLineLimit: 24)`, and also respects `INNOFLOW_TESTSTORE_DIFF_LINE_LIMIT`.
 
 For deeply composed reducers, project the parent `TestStore` instead of creating an independent child harness:
 
