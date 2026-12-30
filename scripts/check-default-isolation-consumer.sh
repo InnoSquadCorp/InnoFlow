@@ -16,6 +16,16 @@ build() {
     swift build --package-path "$FIXTURE" --scratch-path "$TMP/build" --jobs "$JOBS" \
     -Xswiftc -warnings-as-errors
 }
+# Swift's Apple build driver may color diagnostics even in redirected output.
+# Preserve the raw log and normalize only terminal escapes before matching.
+plain_diagnostics() {
+  python3 - "$1" <<'PY'
+import re
+import sys
+from pathlib import Path
+print(re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', Path(sys.argv[1]).read_text()), end='')
+PY
+}
 build '' '' >"$TMP/default.log" 2>&1 || { cat "$TMP/default.log"; exit 1; }
 echo "Default isolation consumer compiled"
 build 1 '' >"$TMP/approachable.log" 2>&1 || { cat "$TMP/approachable.log"; exit 1; }
@@ -24,12 +34,13 @@ if build '' unmarked >"$TMP/unmarked.log" 2>&1; then
   echo "error: unmarked default-isolation composition unexpectedly compiled" >&2
   exit 1
 fi
+plain_diagnostics "$TMP/unmarked.log" >"$TMP/unmarked.plain.log"
 # Key the documented reason on an error in the negative source that names
 # WritableKeyPath and Sendable, in either order, not on one compiler's wording
 # (Swift 6.3 says "type 'WritableKeyPath<...>' does not conform to the
 # 'Sendable' protocol").
 if ! grep -Eq "UnmarkedComposition\.swift:[0-9]+:[0-9]+: error: .*(WritableKeyPath.*Sendable|Sendable.*WritableKeyPath)" \
-  "$TMP/unmarked.log"; then
+  "$TMP/unmarked.plain.log"; then
   cat "$TMP/unmarked.log" >&2
   echo "error: unmarked default-isolation consumer failed for an unrelated reason" >&2
   exit 1
