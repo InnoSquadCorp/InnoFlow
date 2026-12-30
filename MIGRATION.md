@@ -3,18 +3,20 @@
 This file tracks release-to-release migration guidance when behavior, defaults, or artifact contracts change in a way that users must react to.
 
 The published stable release is **6.1.0**, published on 2026-12-24 from tag
-commit `f887c27768d44be0adb2512899730dd74cf00a59`; changes merged after that
-tag are listed under Unreleased. The entries below describe changes in their
-respective tags; 6.0.0 and 6.0.1 tags do not have published GitHub releases.
+commit `f887c27768d44be0adb2512899730dd74cf00a59`. **6.2.0** is a prepared release
+candidate that is not tagged or published yet. The entries below describe
+changes in their respective tags; 6.0.0 and 6.0.1 tags do not have published
+GitHub releases.
 The current development skill fixture now validates exact 6.0.2. Its
 [fresh consumer evidence](skills/validation.md) is separate from the historical
 6.0.0 receipt retained in the 6.0.1 and 6.0.2 tags.
 
-## Unreleased
+## 6.2.0
 
-These changes were merged after the 6.1.0 tag and are in no tag yet. The
-[changelog](CHANGELOG.md) lists every change under Unreleased; the items below
-can need test or source updates when you upgrade from 6.1.0.
+These notes describe the upgrade from 6.1.0 to the 6.2.0 release candidate;
+until 6.2.0 is tagged and published they describe unreleased development. No
+public API is removed. The [changelog](CHANGELOG.md) lists every change under
+6.2.0; the items below can need test or source updates.
 
 - The package builds with Swift 6.2 (Xcode 26.3) as well as Swift 6.3 and
   later; 6.1.0 requires Swift 6.3. Nothing changes on Swift 6.3 and later. On
@@ -53,6 +55,51 @@ can need test or source updates when you upgrade from 6.1.0.
   opt into, so they appear in captured traces instead of `<private>`. Error
   descriptions stay private, also with `includeErrorPayload`. Check what you
   opt into before you capture traces outside development.
+- `PhaseMap` is `Sendable`, so a feature stores its map in a plain
+  `static let phaseMap`. A computed `static var` still compiles; a
+  phase-managed feature builds such a map again for every action it reduces.
+  Delete the workarounds a stored map needed in 6.1.0, where a plain
+  `static let` is an error: `nonisolated(unsafe) static let phaseMap` now gets
+  the compiler warning that the modifier is unnecessary, and your own
+  `extension PhaseMap: @unchecked Sendable` the warning that the conformance
+  was already stated. Either one stops a build that treats warnings as errors.
+- A state read no longer observes whether its projection is alive. Removing a
+  collection element, or releasing the parent store, no longer notifies a
+  reader of `ScopedStore.state`, of a dynamic member, or of a `SelectedStore`
+  member; it notifies the readers of `isAlive`, `optionalState` and
+  `optionalValue`, as before. Code that waits for that notification, such as
+  `withObservationTracking` around a state read to notice a removed row or a
+  released store, reads one of those three instead. A row that a view read
+  while it was alive answers `state` and dynamic-member reads with its last
+  snapshot once its element is removed, where 6.1.0 stopped a debug build; a
+  row without such a read keeps the stale-read diagnostic.
+- A send through a collection row whose element was removed, from the row's
+  `onDisappear` or a control's binding setter, returns a finished task and
+  reaches no reducer, where 6.1.0 stopped a debug build. It is reported
+  through `StoreInstrumentation.didDropAction` with reason
+  `.missingChildState`, so instrumentation that counts dropped actions sees
+  these.
+- A view body that calls `scope(collection:)` depends on the collection's
+  structure (its ids, their order and their number), not on the whole parent
+  state, so an action that changes neither no longer evaluates that body
+  again. A body that showed other state without reading it, and was kept
+  current only by that evaluation, has to read the state it shows. A body
+  still depends on the parent state while the collection is empty, while the
+  collection is scoped through more than one action path or child type, and
+  for the one evaluation that creates the rows.
+- An effect ID cancellation changes only the throttle windows that carry the
+  ID. In 6.1.0 every ID cancellation also dropped, from every window, the
+  trailing requests that could no longer proceed, so a cancellation of an
+  unrelated ID could change what a window awaited. Work after an awaited
+  trailing throttle request, such as the next step of a `concatenate`, now
+  always waits until the window has ended and the work it fired has returned;
+  in 6.1.0 it could continue earlier once the window had pushed that request
+  past its retained bound. `TestStore` follows both rules, so a test that
+  asserted the earlier order receives those actions later.
+- The `Diff:` section of a `TestStore` state mismatch now prints the stored
+  properties of class fields and the first differing byte of `Data`, which
+  6.1.0 left out. Keep secrets out of test state, or pass `diffLineLimit: 0`;
+  a test or script that matches the failure text sees the new lines.
 
 ## 6.1.0
 

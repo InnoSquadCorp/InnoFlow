@@ -113,7 +113,10 @@ projection without pulling an entire mutable child scope into the view tree. Use
 `select(dependingOn:)` for a single explicit state slice and the variadic
 `select(dependingOnAll:)` for two or more slices; both forms keep selective invalidation regardless
 of arity. Plain `select { ... }` remains the always-refresh fallback because general closures do
-not expose their dependencies.
+not expose their dependencies. Obtaining a closure-based selection (`select { ... }`,
+`select(dependingOn:)` or `select(dependingOnAll:)`) reads the parent's state, so a view body that
+creates one is invalidated by any state change: create it once, hold the handle, and read that
+handle to be invalidated only when the selected value changes.
 
 For lifecycle-aware reads outside SwiftUI view bodies, prefer
 ``/InnoFlowCore/SelectedStore/optionalValue`` and ``/InnoFlowCore/ScopedStore/optionalState``

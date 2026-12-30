@@ -37,7 +37,9 @@ does not model immersive transitions directly.
 - Use `SelectedStore` when a visionOS view needs an expensive read-only projection.
 - Use `select(dependingOn:)` when the view state comes from a single explicit
   slice and the variadic `select(dependingOnAll:)` whenever it depends on two
-  or more slices.
+  or more slices. Create such a selection once and hold it: creating one in a
+  view body reads the parent's state, so any state change invalidates that
+  body.
 - Use `Store.preview(...)` inside `#Preview` so preview setup stays explicit and platform-local.
 
 ## Accessibility and layout

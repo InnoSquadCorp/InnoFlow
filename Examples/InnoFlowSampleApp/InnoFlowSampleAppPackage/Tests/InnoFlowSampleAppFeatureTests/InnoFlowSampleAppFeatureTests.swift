@@ -872,6 +872,116 @@ struct InnoFlowSampleAppFeatureTests {
     await store.finish()
   }
 
+  /// Sends an edit of `second` whose debounce ends while the save of "B" is still running, then
+  /// lets that save answer and drains the store. Every later save answers at once.
+  @MainActor
+  private func overlapOfflineSaves(
+    second: String,
+    repository: MockDraftRepository,
+    clock: ManualTestClock
+  ) async throws -> OfflineFirstFeature.State {
+    let store = TestStore(
+      reducer: OfflineFirstFeature(repository: repository, debounceDuration: .milliseconds(100)),
+      initialState: .init(),
+      clock: clock
+    )
+    store.exhaustivity = .off
+
+    await store.send(.titleChanged("B"))
+    await store.send(.saveNow)
+    await store.receive(._persistPendingSave)
+    try await clock.waitForSleepers(atLeast: 1)
+
+    await store.send(.titleChanged(second))
+    try await clock.waitForSleepers(atLeast: 2)
+    await clock.advance(by: .milliseconds(100))
+    await store.receive(._persistPendingSave)
+
+    await clock.advance(by: .milliseconds(400))
+    await store.finish()
+    return store.state
+  }
+
+  @Test("Offline-first saves a title typed back to the last saved one during a save")
+  @MainActor
+  func offlineFirstRevertDuringSaveIsSaved() async throws {
+    let clock = ManualTestClock()
+    let repository = MockDraftRepository(
+      saveDelay: .milliseconds(500), delayedTitles: ["B"], clock: clock)
+
+    let state = try await overlapOfflineSaves(
+      second: "Offline-first draft", repository: repository, clock: clock)
+
+    #expect(state.draft.title == "Offline-first draft")
+    #expect(!state.draft.isDirty)
+    #expect(await repository.serverTitle == "Offline-first draft")
+  }
+
+  @Test("Offline-first rollback restores the title the server confirmed during the overlap")
+  @MainActor
+  func offlineFirstRollbackAfterOverlapRestoresServerTitle() async throws {
+    let clock = ManualTestClock()
+    let repository = MockDraftRepository(
+      failureMode: .reject(["C"]),
+      saveDelay: .milliseconds(500),
+      delayedTitles: ["B"],
+      clock: clock
+    )
+
+    let state = try await overlapOfflineSaves(second: "C", repository: repository, clock: clock)
+
+    #expect(await repository.serverTitle == "B")
+    #expect(state.draft.title == "B")
+    #expect(!state.draft.isDirty)
+    #expect(state.errorMessage == "mock-rejected")
+  }
+
+  @Test("Offline-first saves the newer edit after the running save is rejected")
+  @MainActor
+  func offlineFirstNewerEditIsSavedAfterRejection() async throws {
+    let clock = ManualTestClock()
+    let repository = MockDraftRepository(
+      failureMode: .reject(["B"]),
+      saveDelay: .milliseconds(500),
+      delayedTitles: ["B"],
+      clock: clock
+    )
+
+    let state = try await overlapOfflineSaves(second: "C", repository: repository, clock: clock)
+
+    #expect(await repository.serverTitle == "C")
+    #expect(state.draft.title == "C")
+    #expect(!state.draft.isDirty)
+    #expect(state.errorMessage == nil)
+    #expect(
+      state.log == [
+        "edit: 'B'",
+        "save attempt: 'B'",
+        "edit: 'C'",
+        "cleared stale in-flight 'B': mock-rejected",
+        "save attempt: 'C'",
+        "confirmed: 'C'",
+      ])
+  }
+
+  @Test("Offline-first rolls back when the repository gives up with a cancellation error")
+  @MainActor
+  func offlineFirstRepositoryCancellationRollsBack() async {
+    let store = TestStore(
+      reducer: OfflineFirstFeature(repository: MockDraftRepository(failureMode: .alwaysCancel)),
+      clock: ManualTestClock()
+    )
+    store.exhaustivity = .off
+
+    await store.send(.titleChanged("B"))
+    await store.send(.saveNow)
+    await store.finish()
+
+    #expect(store.state.draft.title == "Offline-first draft")
+    #expect(!store.state.draft.isDirty)
+    #expect(store.state.errorMessage != nil)
+  }
+
   // MARK: - RealtimeStreamDemo
 
   @Test("Realtime stream emits ticks when the clock advances")
@@ -1065,6 +1175,28 @@ struct InnoFlowSampleAppFeatureTests {
     await store.finish()
   }
 
+  @Test("Form validation submits the normalized values it validated")
+  @MainActor
+  func formValidationSubmitsNormalizedValues() async {
+    let store = TestStore(
+      reducer: FormValidationFeature(),
+      initialState: .init(
+        fullName: "  Ada Lovelace ",
+        email: " ada@innosquad.com",
+        confirmEmail: "ada@innosquad.com ",
+        acceptsTerms: true
+      )
+    )
+
+    await store.send(.submit) {
+      $0.diagnostics = ["submitted form successfully"]
+      $0.submittedSummary = "Ada Lovelace <ada@innosquad.com>"
+      $0.hasAttemptedSubmit = true
+    }
+
+    await store.finish()
+  }
+
   // MARK: - BidirectionalWebSocketDemo
 
   @Test("Bidirectional websocket bounds transcript rows and oversized payloads")
@@ -1119,9 +1251,12 @@ struct InnoFlowSampleAppFeatureTests {
     await store.send(.setDraftMessage("hello")) {
       $0.draftMessage = "hello"
     }
-    await store.send(.sendTapped)
+    await store.send(.sendTapped) {
+      $0.sendingMessage = "hello"
+    }
     await store.receive(._sendSucceeded) {
       $0.draftMessage = ""
+      $0.sendingMessage = nil
     }
     await store.receive(._transportEvent(.sent("hello"))) {
       $0.statusNote = "Sent message"
@@ -1166,8 +1301,11 @@ struct InnoFlowSampleAppFeatureTests {
       )
     )
 
-    await store.send(.sendTapped)
+    await store.send(.sendTapped) {
+      $0.sendingMessage = "retry me"
+    }
     await store.receive(._transportEvent(.transportFailure("mock send failure"))) {
+      $0.sendingMessage = nil
       $0.connectionState = .disconnected
       $0.statusNote = "Transport error"
       $0.draftMessage = "retry me"
@@ -1205,6 +1343,95 @@ struct InnoFlowSampleAppFeatureTests {
     }
 
     #expect(await socketClient.sendCount == 0)
+    await store.finish()
+  }
+
+  /// A connected store whose draft is "one" and whose sends take 100 ms of `clock` time.
+  @MainActor
+  private func slowSendWebSocketStore(
+    socketClient: SlowSendBidirectionalSocketClient,
+    clock: ManualTestClock
+  ) -> TestStore<BidirectionalWebSocketFeature> {
+    let store = TestStore(
+      reducer: BidirectionalWebSocketFeature(
+        socketClient: socketClient,
+        integrationNote: "Test transport"
+      ),
+      initialState: .init(draftMessage: "one", connectionState: .connected),
+      clock: clock
+    )
+    store.exhaustivity = .off
+    return store
+  }
+
+  @Test("Bidirectional websocket keeps text typed while a send is pending")
+  @MainActor
+  func bidirectionalWebSocketKeepsTextTypedDuringSend() async throws {
+    let clock = ManualTestClock()
+    let store = slowSendWebSocketStore(
+      socketClient: SlowSendBidirectionalSocketClient(clock: clock), clock: clock)
+
+    await store.send(.sendTapped)
+    try await clock.waitForSleepers(atLeast: 1)
+    await store.send(.setDraftMessage("two"))
+    await clock.advance(by: .milliseconds(100))
+    await store.finish()
+
+    #expect(store.state.draftMessage == "two")
+    #expect(store.state.canSendMessage)
+    #expect(store.state.transcript == ["outbound: one", "inbound: echo: one"])
+  }
+
+  @Test("Bidirectional websocket sends a message once when Send is tapped twice")
+  @MainActor
+  func bidirectionalWebSocketRepeatedSendTapSendsOnce() async throws {
+    let clock = ManualTestClock()
+    let socketClient = SlowSendBidirectionalSocketClient(clock: clock)
+    let store = slowSendWebSocketStore(socketClient: socketClient, clock: clock)
+
+    await store.send(.sendTapped)
+    try await clock.waitForSleepers(atLeast: 1)
+    #expect(!store.state.canSendMessage)
+    await store.send(.sendTapped)
+    await clock.advance(by: .milliseconds(100))
+    await store.finish()
+
+    #expect(await socketClient.sentTexts == ["one"])
+    #expect(store.state.draftMessage.isEmpty)
+  }
+
+  @Test(
+    "Bidirectional websocket drops a pending send when the connection ends or is replaced",
+    arguments: [
+      BidirectionalWebSocketFeature.Action.disconnectTapped,
+      ._transportEvent(.disconnected("peer closed")),
+      ._transportEvent(.transportFailure("transport failed")),
+      ._transportEvent(.reconnecting("link lost")),
+    ])
+  @MainActor
+  func bidirectionalWebSocketDropsPendingSendAtConnectionEnd(
+    ending: BidirectionalWebSocketFeature.Action
+  ) async throws {
+    let clock = ManualTestClock()
+    let store = slowSendWebSocketStore(
+      socketClient: SlowSendBidirectionalSocketClient(clock: clock), clock: clock)
+
+    await store.send(.sendTapped)
+    try await clock.waitForSleepers(atLeast: 1)
+    await store.send(ending)
+    let ended = store.state
+    await clock.advance(by: .milliseconds(100))
+    await store.finish()
+
+    // The late answer of the old connection changes nothing.
+    #expect(store.state == ended)
+    #expect(store.state.connectionState != .connected)
+    #expect(store.state.sendingMessage == nil)
+    #expect(store.state.draftMessage == "one")
+
+    // The unsent draft can be sent on the next connection.
+    await store.send(._transportEvent(.connected(nil)))
+    #expect(store.state.canSendMessage)
     await store.finish()
   }
 
@@ -1444,37 +1671,57 @@ private struct MockArticlesService: ArticlesServiceProtocol {
 }
 
 private actor MockDraftRepository: DraftRepositoryProtocol {
-  enum FailureMode: Sendable {
+  enum FailureMode: Equatable, Sendable {
     case never
     case alwaysReject
+    case alwaysCancel
+    case reject(Set<String>)
+
+    func rejects(_ title: String) -> Bool {
+      switch self {
+      case .never: false
+      case .alwaysReject, .alwaysCancel: true
+      case .reject(let titles): titles.contains(title)
+      }
+    }
   }
 
   private let failureMode: FailureMode
   private let saveDelay: Duration
+  private let delayedTitles: Set<String>?
   private let clock: ManualTestClock?
   private(set) var saveCount = 0
+  /// Changes when an accepted request arrives, before its delayed answer.
+  private(set) var serverTitle = "Offline-first draft"
 
   init(
     shouldFail: Bool = false,
     failureMode: FailureMode? = nil,
     saveDelay: Duration = .zero,
+    delayedTitles: Set<String>? = nil,
     clock: ManualTestClock? = nil
   ) {
     self.failureMode = failureMode ?? (shouldFail ? .alwaysReject : .never)
     self.saveDelay = saveDelay
+    self.delayedTitles = delayedTitles
     self.clock = clock
   }
 
   func save(id: UUID, title: String) async throws {
     saveCount += 1
-    if saveDelay > .zero {
+    let isRejected = failureMode.rejects(title)
+    if !isRejected { serverTitle = title }
+    if saveDelay > .zero, delayedTitles?.contains(title) ?? true {
       if let clock {
         try await clock.sleep(for: saveDelay)
       } else {
         try await Task.sleep(for: saveDelay)
       }
     }
-    if failureMode == .alwaysReject {
+    if failureMode == .alwaysCancel {
+      throw CancellationError()
+    }
+    if isRejected {
       throw DraftRepositoryError(errorDescription: "mock-rejected")
     }
   }
@@ -1569,6 +1816,34 @@ private actor CountingBidirectionalSocketClient: BidirectionalSocketClient {
   func send(text: String) async throws -> [BidirectionalSocketTransportEvent] {
     sendCount += 1
     return [.sent(text)]
+  }
+}
+
+private actor SlowSendBidirectionalSocketClient: BidirectionalSocketClient {
+  private let clock: ManualTestClock
+  private(set) var sentTexts: [String] = []
+
+  init(clock: ManualTestClock) {
+    self.clock = clock
+  }
+
+  func connect() async -> AsyncStream<BidirectionalSocketTransportEvent> {
+    AsyncStream { continuation in
+      continuation.yield(.connected("slow"))
+      continuation.finish()
+    }
+  }
+
+  func reconnect() async -> AsyncStream<BidirectionalSocketTransportEvent> {
+    await connect()
+  }
+
+  func disconnect() async {}
+
+  func send(text: String) async throws -> [BidirectionalSocketTransportEvent] {
+    sentTexts.append(text)
+    try await clock.sleep(for: .milliseconds(100))
+    return [.sent(text), .received("echo: \(text)")]
   }
 }
 

@@ -10,9 +10,9 @@ published 2026-12-24 from `f887c27768d44be0adb2512899730dd74cf00a59`.
 2026-10-08 from `1176de1e4783b638c03a9334f43cc49378957148`.
 `STABLE_VERSION` records 6.1.0 in development. Its prior-stable value in the
 immutable tag is candidate provenance, not today's release state.
-Changes merged after the 6.1.0 tag are unreleased: the changelog and the
-migration notes list them under Unreleased, and the guides mark them
-*After 6.1.0*. The
+6.2.0 is a prepared release candidate that is not tagged or published yet: the
+changelog and the migration notes list its changes under 6.2.0, and the guides
+mark them *Since 6.2.0*. The
 [public surface cleanup design](PUBLIC_SURFACE_CLEANUP_DESIGN.md) records the
 breaking changes that are proposed but not implemented.
 

@@ -12,21 +12,21 @@ Gestión de estado unidireccional centrada en SwiftUI para transiciones de negoc
 - **Publica solo lo que necesitas.** Cinco productos; `InnoFlowCore` no depende de SwiftUI e `InnoFlowTesting` queda fuera de los targets de la app.
 - **Listo para agentes de código.** Incluye una [skill para Claude Code y Codex](skills/README.md) que enseña a los agentes la API estable 6.0.x y, para versiones posteriores, les indica revisar el código fuente de esa versión.
 
-## InnoFlow 6.1.0
+## InnoFlow 6.2.0
 
-Este README describe **6.1.0**, la versión estable publicada, lanzada el **2026-12-24** desde el commit de la etiqueta `f887c27768d44be0adb2512899730dd74cf00a59`. Los cambios fusionados después de esa etiqueta no están publicados: `CHANGELOG.md` los enumera en Unreleased y las guías indican dónde difieren de 6.1.0. [Código de 6.1.0](https://github.com/InnoSquadCorp/InnoFlow/tree/6.1.0) · [Notas](RELEASE_NOTES.md) · [Migración](MIGRATION.md).
+Este README describe la **versión candidata 6.2.0**, que aún no está etiquetada ni publicada. **6.1.0** sigue siendo la versión estable publicada, lanzada el **2026-12-24** desde `f887c27768d44be0adb2512899730dd74cf00a59`. Hasta que se publique 6.2.0, sustituye la versión del ejemplo de instalación por `6.1.0`. [Código de 6.1.0](https://github.com/InnoSquadCorp/InnoFlow/tree/6.1.0) · [Notas](RELEASE_NOTES.md) · [Migración](MIGRATION.md).
 
-6.1.0 limita las esperas de `ManualTestClock` y cambia cuándo se aplica la cancelación que devuelve un reducer, cuánto viven las selecciones por key path, qué solicitud de throttle se ejecuta y qué case paths sintetiza `@InnoFlow`; lee la guía de migración antes de actualizar. `STABLE_VERSION` es 6.1.0 en desarrollo; la etiqueta inmutable conserva sus metadatos de candidato. DocC alojado sigue la revisión desplegada: consulta el código etiquetado para tu versión instalada. Los siete README ofrecen la misma guía inicial; las guías detalladas están en inglés.
+6.2.0 también compila con Swift 6.2 (Xcode 26.3), añade `IdentifiedArray.modify(id:_:)`, aplica la transacción de un binding al cambio de estado que envía y cambia qué hace una fila de colección eliminada, de qué depende un body que hace scope de una colección, qué ventanas de throttle modifica una cancelación por ID y por dónde informa `TestStore` de los fallos; lee la guía de migración antes de actualizar. `STABLE_VERSION` sigue en 6.1.0 hasta verificar la publicación. DocC alojado sigue la revisión desplegada: consulta el código etiquetado para tu versión instalada. Los siete README ofrecen la misma guía inicial; las guías detalladas están en inglés.
 
 ## Instalación
 
 Swift **6.2+** (6.1.0 y anteriores requieren 6.3+; la CI obligatoria cubre 6.3 y 6.4, y una tarea advisory cubre 6.2), modo de lenguaje Swift **6**; iOS **18+**, macOS **15+**, tvOS **18+**, watchOS **11+**, visionOS **2+**. SwiftSyntax requiere `>=603.0.0, <605.0.0`; los archivos de bloqueo usan 604.0.0. Elige Xcode/SDK para tu destino. Los mínimos declarados no prueban que se hayan ejecutado todos los runtimes antiguos.
 
-Añade el paquete y selecciona los productos explícitamente. `from:` permite versiones futuras compatibles; revisa el `Package.resolved` real. Usa `exact: "6.1.0"` para reproducir esta versión.
+Añade el paquete y selecciona los productos explícitamente. `from:` permite versiones futuras compatibles; revisa el `Package.resolved` real. Usa `exact: "6.2.0"` para reproducir esta versión.
 
 ```swift
 dependencies: [
-  .package(url: "https://github.com/InnoSquadCorp/InnoFlow.git", from: "6.1.0")
+  .package(url: "https://github.com/InnoSquadCorp/InnoFlow.git", from: "6.2.0")
 ]
 ```
 

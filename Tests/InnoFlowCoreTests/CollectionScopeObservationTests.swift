@@ -157,6 +157,25 @@ struct CollectionScopeObservationTests {
     #expect(rows.map { $0.optionalState?.value } == [0, 1, 1, 0])
   }
 
+  @Test("The evaluation that creates the rows is evaluated once more by the next action")
+  func creatingEvaluationDependsOnTheStateOnce() {
+    let store = Store(reducer: ScopeFeature(), initialState: .init())
+    let body = TrackedBody { store.scope(collection: \.rows, action: scopeRowPath).count }
+
+    // Creating a row reads the parent state.
+    body.renderIfNeeded()
+    store.send(.touchOther)
+    body.renderIfNeeded()
+    #expect(body.evaluations == 2)
+
+    // The rows exist now: the body depends on the structure alone.
+    store.send(.touchOther)
+    store.send(.bump(1))
+    body.renderIfNeeded()
+    #expect(body.evaluations == 2)
+    #expect(body.shown == 4)
+  }
+
   @Test("A structural change invalidates the scoping body", arguments: StructuralChange.allCases)
   func structuralChangeInvalidates(change: StructuralChange) {
     let store = Store(reducer: ScopeFeature(), initialState: .init())

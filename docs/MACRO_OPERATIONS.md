@@ -168,7 +168,7 @@ verification, as it did with 6.0.x.
 
 ### Swift 6.2 differences
 
-*After 6.1.0* the package builds with Swift 6.2. With Swift 6.3 and later the
+*Since 6.2.0* the package builds with Swift 6.2. With Swift 6.3 and later the
 macro behaves as described in this document; with Swift 6.2:
 
 - Generated code names runtime types as `InnoFlowCore.CasePath` instead of

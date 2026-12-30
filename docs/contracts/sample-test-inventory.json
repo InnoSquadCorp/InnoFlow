@@ -7,7 +7,7 @@
   "sourceFiles": {
     "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Package.swift": "af7025bbc8de339015567c9c9703a06d2abb5fd36593d41a7beb3b8e1aaa91e8",
     "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/AdvancedTestingTests.swift": "aa833b10958eb419c5ad3dcaa47f36d007da1eebe43190f294eafdd7383453b1",
-    "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift": "09ca3759f3f77db1d7291a62bec451fa1b12519c8bea0044dba60a4792215909",
+    "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift": "e15d4f19772242a5ca6910a5dfb625dba4e8456ab2176db150a8b61b6358a1c4",
     "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/OptionalChildLifetimeExampleTests.swift": "6bdbe060dca150229a2e7d6c5d0b5c664fa4b31656e24c0ce564e131ec318aac",
     "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/UIScrollGeometry.swift": "21faa87f62a5179516f5215d68b11487b9c499bcc0154d67f242ba08027efe3d",
     "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/UIScrollGeometryTests.swift": "d676bd80bff65d3fc2d2bfbc87cd12e2fcf49291ce117546e0e4e6c7c3e6e684",
@@ -92,7 +92,7 @@
       "displayName": "Bidirectional websocket adapter mapper keeps auto-reconnect disabled peer closes disconnected",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/bidirectionalWebSocketAdapterMapperKeepsAutoReconnectDisabledPeerCloseDisconnected()",
-      "line": 1388,
+      "line": 1615,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -101,7 +101,7 @@
       "displayName": "Bidirectional websocket adapter mapper keeps exhausted retry budgets disconnected",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/bidirectionalWebSocketAdapterMapperKeepsExhaustedRetryBudgetDisconnected()",
-      "line": 1377,
+      "line": 1604,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -110,7 +110,7 @@
       "displayName": "Bidirectional websocket adapter mapper surfaces reconnecting for retryable peer closes",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/bidirectionalWebSocketAdapterMapperMapsRetryablePeerClose()",
-      "line": 1344,
+      "line": 1571,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -119,7 +119,7 @@
       "displayName": "Bidirectional websocket adapter mapper surfaces reconnecting for retryable errors",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/bidirectionalWebSocketAdapterMapperMapsRetryableTransportError()",
-      "line": 1322,
+      "line": 1549,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -128,7 +128,7 @@
       "displayName": "Bidirectional websocket adapter mapper surfaces terminal failures while reconnecting",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/bidirectionalWebSocketAdapterMapperMapsTerminalFailureWhileReconnecting()",
-      "line": 1333,
+      "line": 1560,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -137,7 +137,7 @@
       "displayName": "Bidirectional websocket adapter mapper keeps terminal peer closes disconnected",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/bidirectionalWebSocketAdapterMapperMapsTerminalPeerClose()",
-      "line": 1355,
+      "line": 1582,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -146,7 +146,7 @@
       "displayName": "Bidirectional websocket adapter mapper requires retry metadata for reconnecting",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/bidirectionalWebSocketAdapterMapperRequiresRetryMetadata()",
-      "line": 1366,
+      "line": 1593,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -155,7 +155,7 @@
       "displayName": "Bidirectional websocket reconnecting event keeps manual reconnect disabled",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/bidirectionalWebSocketAutoRetrySurfacesReconnectingState()",
-      "line": 1278,
+      "line": 1505,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -164,7 +164,7 @@
       "displayName": "Bidirectional websocket bounds transcript rows and oversized payloads",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/bidirectionalWebSocketBoundsTranscript()",
-      "line": 1070,
+      "line": 1202,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -173,7 +173,16 @@
       "displayName": "Bidirectional websocket demo connects, sends, and disconnects through the adapter",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/bidirectionalWebSocketConnectSendDisconnect()",
-      "line": 1097,
+      "line": 1229,
+      "target": "InnoFlowSampleAppFeatureTests"
+    },
+    {
+      "attribute": "@Test(\n    \"Bidirectional websocket drops a pending send when the connection ends or is replaced\",\n    arguments: [\n      BidirectionalWebSocketFeature.Action.disconnectTapped,\n      ._transportEvent(.disconnected(\"peer closed\")),\n      ._transportEvent(.transportFailure(\"transport failed\")),\n      ._transportEvent(.reconnecting(\"link lost\")),\n    ])",
+      "conditionalContexts": [],
+      "displayName": "Bidirectional websocket drops a pending send when the connection ends or is replaced",
+      "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
+      "identifier": "InnoFlowSampleAppFeatureTests/bidirectionalWebSocketDropsPendingSendAtConnectionEnd(ending:)",
+      "line": 1403,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -182,7 +191,16 @@
       "displayName": "Bidirectional websocket failure resets connection state and surfaces reconnect",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/bidirectionalWebSocketFailureResetsConnectionState()",
-      "line": 1252,
+      "line": 1479,
+      "target": "InnoFlowSampleAppFeatureTests"
+    },
+    {
+      "attribute": "@Test(\"Bidirectional websocket keeps text typed while a send is pending\")",
+      "conditionalContexts": [],
+      "displayName": "Bidirectional websocket keeps text typed while a send is pending",
+      "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
+      "identifier": "InnoFlowSampleAppFeatureTests/bidirectionalWebSocketKeepsTextTypedDuringSend()",
+      "line": 1367,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -191,7 +209,7 @@
       "displayName": "Bidirectional websocket preserves the draft when send fails",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/bidirectionalWebSocketPreservesDraftOnSendFailure()",
-      "line": 1151,
+      "line": 1286,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -200,7 +218,16 @@
       "displayName": "Bidirectional websocket demo reconnects through the adapter boundary",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/bidirectionalWebSocketReconnects()",
-      "line": 1211,
+      "line": 1438,
+      "target": "InnoFlowSampleAppFeatureTests"
+    },
+    {
+      "attribute": "@Test(\"Bidirectional websocket sends a message once when Send is tapped twice\")",
+      "conditionalContexts": [],
+      "displayName": "Bidirectional websocket sends a message once when Send is tapped twice",
+      "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
+      "identifier": "InnoFlowSampleAppFeatureTests/bidirectionalWebSocketRepeatedSendTapSendsOnce()",
+      "line": 1385,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -209,7 +236,7 @@
       "displayName": "Bidirectional websocket ignores send while disconnected",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/bidirectionalWebSocketSendWhileDisconnectedIsNoOp()",
-      "line": 1182,
+      "line": 1320,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -218,7 +245,7 @@
       "displayName": "Form validation blocks submit until cross-field rules pass",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/formValidationBlocksInvalidSubmit()",
-      "line": 1001,
+      "line": 1111,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -227,7 +254,16 @@
       "displayName": "Form validation submits cleanly and reset clears bindable fields",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/formValidationSubmitsAndResets()",
-      "line": 1028,
+      "line": 1138,
+      "target": "InnoFlowSampleAppFeatureTests"
+    },
+    {
+      "attribute": "@Test(\"Form validation submits the normalized values it validated\")",
+      "conditionalContexts": [],
+      "displayName": "Form validation submits the normalized values it validated",
+      "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
+      "identifier": "InnoFlowSampleAppFeatureTests/formValidationSubmitsNormalizedValues()",
+      "line": 1178,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -264,6 +300,42 @@
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/listDetailPaginationRowScope()",
       "line": 622,
+      "target": "InnoFlowSampleAppFeatureTests"
+    },
+    {
+      "attribute": "@Test(\"Offline-first saves the newer edit after the running save is rejected\")",
+      "conditionalContexts": [],
+      "displayName": "Offline-first saves the newer edit after the running save is rejected",
+      "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
+      "identifier": "InnoFlowSampleAppFeatureTests/offlineFirstNewerEditIsSavedAfterRejection()",
+      "line": 939,
+      "target": "InnoFlowSampleAppFeatureTests"
+    },
+    {
+      "attribute": "@Test(\"Offline-first rolls back when the repository gives up with a cancellation error\")",
+      "conditionalContexts": [],
+      "displayName": "Offline-first rolls back when the repository gives up with a cancellation error",
+      "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
+      "identifier": "InnoFlowSampleAppFeatureTests/offlineFirstRepositoryCancellationRollsBack()",
+      "line": 967,
+      "target": "InnoFlowSampleAppFeatureTests"
+    },
+    {
+      "attribute": "@Test(\"Offline-first saves a title typed back to the last saved one during a save\")",
+      "conditionalContexts": [],
+      "displayName": "Offline-first saves a title typed back to the last saved one during a save",
+      "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
+      "identifier": "InnoFlowSampleAppFeatureTests/offlineFirstRevertDuringSaveIsSaved()",
+      "line": 905,
+      "target": "InnoFlowSampleAppFeatureTests"
+    },
+    {
+      "attribute": "@Test(\"Offline-first rollback restores the title the server confirmed during the overlap\")",
+      "conditionalContexts": [],
+      "displayName": "Offline-first rollback restores the title the server confirmed during the overlap",
+      "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
+      "identifier": "InnoFlowSampleAppFeatureTests/offlineFirstRollbackAfterOverlapRestoresServerTitle()",
+      "line": 920,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -380,7 +452,7 @@
       "displayName": "Realtime stream emits ticks when the clock advances",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/realtimeStreamAdvancesClock()",
-      "line": 877,
+      "line": 987,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -389,7 +461,7 @@
       "displayName": "Realtime stream retains only the displayed tick window and preserves totals",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/realtimeStreamBoundsRetainedTicks()",
-      "line": 982,
+      "line": 1092,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -398,7 +470,7 @@
       "displayName": "Realtime stream subscribe restarts the loop without duplicating tick emitters",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/realtimeStreamSubscribeRestartsLoop()",
-      "line": 933,
+      "line": 1043,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
@@ -407,7 +479,7 @@
       "displayName": "Realtime stream unsubscribe stops delivering ticks",
       "file": "Examples/InnoFlowSampleApp/InnoFlowSampleAppPackage/Tests/InnoFlowSampleAppFeatureTests/InnoFlowSampleAppFeatureTests.swift",
       "identifier": "InnoFlowSampleAppFeatureTests/realtimeStreamUnsubscribeStopsTicks()",
-      "line": 912,
+      "line": 1022,
       "target": "InnoFlowSampleAppFeatureTests"
     },
     {
