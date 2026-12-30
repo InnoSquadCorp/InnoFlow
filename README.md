@@ -14,7 +14,7 @@ SwiftUI-first unidirectional state management for business and domain transition
 
 ## InnoFlow 6.2.0
 
-This README describes the **6.2.0 release candidate**, which is not tagged or published yet. **6.1.0** remains the published stable release, released on **2026-12-24** at `f887c27768d44be0adb2512899730dd74cf00a59`. [6.1.0 source](https://github.com/InnoSquadCorp/InnoFlow/tree/6.1.0) · [Release notes](RELEASE_NOTES.md) · [Migration](MIGRATION.md).
+This README describes the **6.2.0 release candidate**, which is not tagged or published yet. **6.1.0** remains the published stable release, released on **2026-12-24** at `f887c27768d44be0adb2512899730dd74cf00a59`. Until 6.2.0 is published, replace the version in the installation example with `6.1.0`. [6.1.0 source](https://github.com/InnoSquadCorp/InnoFlow/tree/6.1.0) · [Release notes](RELEASE_NOTES.md) · [Migration](MIGRATION.md).
 
 6.2.0 also builds with Swift 6.2 (Xcode 26.3), adds `IdentifiedArray.modify(id:_:)`, applies a binding's transaction to the state change it sends, and changes what a removed collection row does, what a body that scopes a collection depends on, which throttle windows an ID cancellation changes and where `TestStore` reports failures; read the migration notes before upgrading. `STABLE_VERSION` stays 6.1.0 until publication is verified. Hosted DocC follows its deployment revision; use tagged source for installed-version accuracy. All seven READMEs cover the same entry-level guidance; detailed guides are in English.
 

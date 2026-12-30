@@ -14,7 +14,7 @@ Gestión de estado unidireccional centrada en SwiftUI para transiciones de negoc
 
 ## InnoFlow 6.2.0
 
-Este README describe la **versión candidata 6.2.0**, que aún no está etiquetada ni publicada. **6.1.0** sigue siendo la versión estable publicada, lanzada el **2026-12-24** desde `f887c27768d44be0adb2512899730dd74cf00a59`. [Código de 6.1.0](https://github.com/InnoSquadCorp/InnoFlow/tree/6.1.0) · [Notas](RELEASE_NOTES.md) · [Migración](MIGRATION.md).
+Este README describe la **versión candidata 6.2.0**, que aún no está etiquetada ni publicada. **6.1.0** sigue siendo la versión estable publicada, lanzada el **2026-12-24** desde `f887c27768d44be0adb2512899730dd74cf00a59`. Hasta que se publique 6.2.0, sustituye la versión del ejemplo de instalación por `6.1.0`. [Código de 6.1.0](https://github.com/InnoSquadCorp/InnoFlow/tree/6.1.0) · [Notas](RELEASE_NOTES.md) · [Migración](MIGRATION.md).
 
 6.2.0 también compila con Swift 6.2 (Xcode 26.3), añade `IdentifiedArray.modify(id:_:)`, aplica la transacción de un binding al cambio de estado que envía y cambia qué hace una fila de colección eliminada, de qué depende un body que hace scope de una colección, qué ventanas de throttle modifica una cancelación por ID y por dónde informa `TestStore` de los fallos; lee la guía de migración antes de actualizar. `STABLE_VERSION` sigue en 6.1.0 hasta verificar la publicación. DocC alojado sigue la revisión desplegada: consulta el código etiquetado para tu versión instalada. Los siete README ofrecen la misma guía inicial; las guías detalladas están en inglés.
 

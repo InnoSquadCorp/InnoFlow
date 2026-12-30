@@ -14,7 +14,7 @@ SwiftUI-orientierte unidirektionale Zustandsverwaltung für Geschäfts- und Dom�
 
 ## InnoFlow 6.2.0
 
-Diese README beschreibt den **Release-Kandidaten 6.2.0**, der noch nicht getaggt oder veröffentlicht ist. **6.1.0** bleibt das veröffentlichte stabile Release, erschienen am **2026-12-24** aus `f887c27768d44be0adb2512899730dd74cf00a59`. [Quellcode von 6.1.0](https://github.com/InnoSquadCorp/InnoFlow/tree/6.1.0) · [Release Notes](RELEASE_NOTES.md) · [Migration](MIGRATION.md).
+Diese README beschreibt den **Release-Kandidaten 6.2.0**, der noch nicht getaggt oder veröffentlicht ist. **6.1.0** bleibt das veröffentlichte stabile Release, erschienen am **2026-12-24** aus `f887c27768d44be0adb2512899730dd74cf00a59`. Ersetze bis zur Veröffentlichung von 6.2.0 die Version im Installationsbeispiel durch `6.1.0`. [Quellcode von 6.1.0](https://github.com/InnoSquadCorp/InnoFlow/tree/6.1.0) · [Release Notes](RELEASE_NOTES.md) · [Migration](MIGRATION.md).
 
 6.2.0 lässt sich auch mit Swift 6.2 (Xcode 26.3) bauen, ergänzt `IdentifiedArray.modify(id:_:)`, wendet die Transaktion eines Bindings auf die Zustandsänderung an, die es sendet, und ändert, wie sich eine entfernte Collection-Zeile verhält, wovon ein Body abhängt, der eine Collection scoped, welche Throttle-Fenster ein ID-Abbruch verändert und worüber `TestStore` Fehler meldet; lies vor dem Upgrade die Migrationshinweise. `STABLE_VERSION` bleibt 6.1.0, bis die Veröffentlichung bestätigt ist. Gehostetes DocC folgt der bereitgestellten Revision; prüfe installierte Versionen anhand des Tags. Alle sieben READMEs behandeln denselben Einstieg; ausführliche Leitfäden sind auf Englisch.
 

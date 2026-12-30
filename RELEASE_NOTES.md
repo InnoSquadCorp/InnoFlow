@@ -25,12 +25,14 @@ package-access diagnostics are listed one by one in
 - A binding InnoFlow hands to SwiftUI sends its action inside the binding's
   transaction, so `binding.animation(_:)` and `binding.transaction(_:)` apply
   to the state change when the store reduces the action at once.
-- A removed collection row no longer stops a debug build. A row that a view
-  read answers state reads with its last snapshot, and a send through the row
-  returns a finished task and is reported through
-  `StoreInstrumentation.didDropAction` with reason `.missingChildState`. A
-  state read no longer observes whether its projection is alive; `isAlive`,
-  `optionalState` and `optionalValue` do.
+- A removed collection row that a view read before the removal answers `state`
+  and dynamic-member reads with its last snapshot instead of stopping a debug
+  build; reading a row that no view had read still stops one, and
+  `requireAlive()` still traps on every removed row. A send through a removed
+  row no longer stops a debug build: it returns a finished task and is reported
+  through `StoreInstrumentation.didDropAction` with reason
+  `.missingChildState`. A state read no longer observes whether its projection
+  is alive; `isAlive`, `optionalState` and `optionalValue` do.
 - A view body that calls `scope(collection:)` depends on the collection's
   structure, not on the whole parent state. A key-path selection that was
   read and whose value then stops changing is released after a bounded number

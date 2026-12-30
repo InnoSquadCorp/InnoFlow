@@ -14,7 +14,7 @@
 
 ## InnoFlow 6.2.0
 
-本 README 描述尚未打标签或发布的 **6.2.0 候选版本**。已发布的稳定版本仍是 **6.1.0**，发布于 **2026-12-24**，提交为 `f887c27768d44be0adb2512899730dd74cf00a59`。[6.1.0 源码](https://github.com/InnoSquadCorp/InnoFlow/tree/6.1.0) · [发布说明](RELEASE_NOTES.md) · [迁移](MIGRATION.md)。
+本 README 描述尚未打标签或发布的 **6.2.0 候选版本**。已发布的稳定版本仍是 **6.1.0**，发布于 **2026-12-24**，提交为 `f887c27768d44be0adb2512899730dd74cf00a59`。在 6.2.0 发布之前，请将安装示例中的版本替换为 `6.1.0`。[6.1.0 源码](https://github.com/InnoSquadCorp/InnoFlow/tree/6.1.0) · [发布说明](RELEASE_NOTES.md) · [迁移](MIGRATION.md)。
 
 6.2.0 还可用 Swift 6.2（Xcode 26.3）构建，新增 `IdentifiedArray.modify(id:_:)`，把 binding 的事务应用到它发送的状态变更上，并改变已移除集合行的行为、对集合做 scope 的 body 所依赖的范围、ID 取消会改变哪些节流窗口以及 `TestStore` 报告失败的途径；升级前请阅读迁移说明。在确认发布之前，`STABLE_VERSION` 仍为 6.1.0。托管 DocC 跟随部署版本；确认已安装版本时请查看标签源码。七份 README 提供相同的入门内容，详细指南使用英语。
 

@@ -36,6 +36,9 @@ differs there.
 
 ### Swift Package Manager
 
+6.2.0 is not published yet; until it is, replace the version in this example with
+`6.1.0`.
+
 ```swift
 dependencies: [
   .package(url: "https://github.com/InnoSquadCorp/InnoFlow.git", from: "6.2.0")
