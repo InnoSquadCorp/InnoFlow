@@ -52,7 +52,7 @@ This document defines the minimum release quality bar for InnoFlow.
 
 Current stable public release: `6.1.0` (published on GitHub Releases, 2026-12-24)
 
-Release target: `6.1.0` (published; tag commit `f887c27768d44be0adb2512899730dd74cf00a59`)
+Release target: `6.2.0` (candidate prepared 2026-12-30; not tagged or published)
 
 For 6.1.0, [Release Preflight run 49736358034](https://github.com/InnoSquadCorp/InnoFlow/actions/runs/49736358034)
 (step 19), [Release Evidence Producer run 50054239424](https://github.com/InnoSquadCorp/InnoFlow/actions/runs/50054239424)
@@ -74,9 +74,9 @@ and release metadata with that target. Retain the currently published stable
 marker until publication. Tag creation and GitHub Release publication remain
 separate gates.
 
-No next target is recorded yet. A prepared target's changelog section,
-migration section, release notes, the seven README installation snippets, the
-user guide and this file name it, while `STABLE_VERSION` stays 6.1.0.
+The next target is 6.2.0. Its changelog section, migration section, release
+notes, the seven README installation snippets, the user guide and this file
+name 6.2.0, while `STABLE_VERSION` stays 6.1.0.
 `scripts/check-readme-parity.py` takes the target from the newest
 `RELEASE_NOTES.md` section, as `scripts/check-release-sync.sh` does, requires
 every `from:` and `exact:` pin in the seven READMEs to name that target, and
@@ -107,7 +107,7 @@ checks candidate metadata only; it neither proves publication nor creates a tag.
 
 ## Stable release readiness
 
-The 6.1.0 release tag must be exactly `6.1.0`; do not create or document a `v6.1.0`
+The 6.2.0 release tag must be exactly `6.2.0`; do not create or document a `v6.2.0`
 tag. A release is publish-ready only after its exact tag triggers a successful
 GitHub Actions `Release Gate`.
 
@@ -198,7 +198,7 @@ publications have since completed; development metadata now records 6.1.0. Do
 not rewrite a release tag or interpret its prior-stable marker as the current
 release state.
 
-The following exact commands were the tag gate for the 6.1.0 candidate. For a
+The following exact commands are the tag gate for the 6.2.0 candidate. For a
 later release, substitute its reviewed numeric version; never use them to
 recreate the published 6.0.2 or 6.1.0 tags.
 
@@ -206,14 +206,14 @@ After separate authorization to create the exact candidate tag,
 release-tag enforcement must also pass:
 
 ```bash
-INNOFLOW_REQUIRE_RELEASE_TAG=1 INNOFLOW_RELEASE_VERSION=6.1.0 scripts/check-release-sync.sh
+INNOFLOW_REQUIRE_RELEASE_TAG=1 INNOFLOW_RELEASE_VERSION=6.2.0 scripts/check-release-sync.sh
 ```
 
-That command intentionally requires the exact local tag `6.1.0` to point at
+That command intentionally requires the exact local tag `6.2.0` to point at
 the checked-out commit and `STABLE_VERSION` to remain earlier than the target
 in the tagged candidate. In GitHub Actions, the triggering `GITHUB_REF_NAME` is authoritative
 and must match the staged version. The gate must not normalize or accept
-`v6.1.0`. The command is expected to fail while the candidate is deliberately
+`v6.2.0`. The command is expected to fail while the candidate is deliberately
 untagged.
 
 ## Release Checklist

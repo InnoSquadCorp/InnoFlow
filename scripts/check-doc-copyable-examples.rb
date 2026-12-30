@@ -33,13 +33,13 @@ examples = {
     ["docs/USER_GUIDE.md", "370136f1aefef6b5e0b64b3b299b4321f71203bd251f56c39999d1b8713486f2"],
   ],
   "ContributorPhaseGuide" => [
-    ["CLAUDE.md", "58f2e554319fa7393e3b198acdaf683eceec867e63e1459a8ae4e7c96c7465e8"],
-    ["CLAUDE.md", "9315b1cb43c7f36784ddd64912cebcbc544e9258e91f1c2ac391a705886b522f"],
-    ["CLAUDE.md", "e5431019b2aa30bf6184538f029c704aceae04fc79a1ca030b5bdfdc05b20e9a"],
+    ["docs/CONTRIBUTOR_RECIPES.md", "58f2e554319fa7393e3b198acdaf683eceec867e63e1459a8ae4e7c96c7465e8"],
+    ["docs/CONTRIBUTOR_RECIPES.md", "9315b1cb43c7f36784ddd64912cebcbc544e9258e91f1c2ac391a705886b522f"],
+    ["docs/CONTRIBUTOR_RECIPES.md", "e5431019b2aa30bf6184538f029c704aceae04fc79a1ca030b5bdfdc05b20e9a"],
   ],
   "ContributorChildGuide" => [
-    ["CLAUDE.md", "d7e82607cc8c67a3a69b56ae2b0beb22dd10fe905453cb113a72a63b7a92770a"],
-    ["CLAUDE.md", "5178b34e63e5e8611103968258bc740110e15c68dd74c723b21b917ee1bb812d"],
+    ["docs/CONTRIBUTOR_RECIPES.md", "d7e82607cc8c67a3a69b56ae2b0beb22dd10fe905453cb113a72a63b7a92770a"],
+    ["docs/CONTRIBUTOR_RECIPES.md", "5178b34e63e5e8611103968258bc740110e15c68dd74c723b21b917ee1bb812d"],
     ["docs/USER_GUIDE.md", "5178b34e63e5e8611103968258bc740110e15c68dd74c723b21b917ee1bb812d"],
   ],
   "PhaseGuideFeature" => [
@@ -443,7 +443,7 @@ begin
   install_files = %w[docs/USER_GUIDE.md README.md README.ko.md README.es.md README.de.md README.zh-Hans.md README.ja.md README.ru.md]
   install_files.each do |relative|
     fragments = {
-      dependency: "1dd242d1cbe348ec31f6e3217a71dcb1daf18d461c133a320c7ab35817d80527",
+      dependency: "4852dbbeee492110ba58ecdf92005dc213153644bb0eb56e6da52c6655e688dc",
       targets: "59e63b72f151296d6324852f77d759567b8dbabeefd73d738a577fe0518ff204",
     }.transform_values do |digest|
       matches = selected.fetch(relative).select { |sha, _source| sha == digest }

@@ -3,18 +3,20 @@
 This file tracks release-to-release migration guidance when behavior, defaults, or artifact contracts change in a way that users must react to.
 
 The published stable release is **6.1.0**, published on 2026-12-24 from tag
-commit `f887c27768d44be0adb2512899730dd74cf00a59`; changes merged after that
-tag are listed under Unreleased. The entries below describe changes in their
-respective tags; 6.0.0 and 6.0.1 tags do not have published GitHub releases.
+commit `f887c27768d44be0adb2512899730dd74cf00a59`. **6.2.0** is a prepared release
+candidate that is not tagged or published yet. The entries below describe
+changes in their respective tags; 6.0.0 and 6.0.1 tags do not have published
+GitHub releases.
 The current development skill fixture now validates exact 6.0.2. Its
 [fresh consumer evidence](skills/validation.md) is separate from the historical
 6.0.0 receipt retained in the 6.0.1 and 6.0.2 tags.
 
-## Unreleased
+## 6.2.0
 
-These changes were merged after the 6.1.0 tag and are in no tag yet. The
-[changelog](CHANGELOG.md) lists every change under Unreleased; the items below
-can need test or source updates when you upgrade from 6.1.0.
+These notes describe the upgrade from 6.1.0 to the 6.2.0 release candidate;
+until 6.2.0 is tagged and published they describe unreleased development. No
+public API is removed. The [changelog](CHANGELOG.md) lists every change under
+6.2.0; the items below can need test or source updates.
 
 - The package builds with Swift 6.2 (Xcode 26.3) as well as Swift 6.3 and
   later; 6.1.0 requires Swift 6.3. Nothing changes on Swift 6.3 and later. On

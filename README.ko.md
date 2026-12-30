@@ -12,21 +12,21 @@ SwiftUI를 중심으로 비즈니스·도메인 상태 전이를 다루는 단�
 - **필요한 것만 배포합니다.** 5개 제품으로 나뉘며 `InnoFlowCore`는 SwiftUI에 의존하지 않고, `InnoFlowTesting`은 앱 타깃에 들어가지 않습니다.
 - **코딩 에이전트 지원.** 함께 제공하는 [Claude Code·Codex 스킬](skills/README.md)이 에이전트에게 안정 버전 6.0.x API를 알려 주고, 그 뒤 버전에서는 해당 버전의 소스를 확인하게 합니다.
 
-## InnoFlow 6.1.0
+## InnoFlow 6.2.0
 
-이 README는 배포된 안정 버전 **6.1.0**을 설명합니다. 6.1.0은 **2026-12-24**에 태그 커밋 `f887c27768d44be0adb2512899730dd74cf00a59`에서 배포됐습니다. 그 태그 뒤에 병합된 변경은 배포 전이며, `CHANGELOG.md`의 Unreleased에 정리돼 있고 가이드는 6.1.0과 다른 곳을 표시합니다. [6.1.0 소스](https://github.com/InnoSquadCorp/InnoFlow/tree/6.1.0) · [릴리스 노트](RELEASE_NOTES.md) · [마이그레이션](MIGRATION.md).
+이 README는 아직 태그·배포 전인 **6.2.0 릴리스 후보**를 설명합니다. 배포된 안정 버전은 계속 **2026-12-24**에 `f887c27768d44be0adb2512899730dd74cf00a59`에서 배포된 **6.1.0**입니다. 6.2.0이 배포되기 전에는 설치 예시의 버전을 `6.1.0`으로 바꿔 사용하세요. [6.1.0 소스](https://github.com/InnoSquadCorp/InnoFlow/tree/6.1.0) · [릴리스 노트](RELEASE_NOTES.md) · [마이그레이션](MIGRATION.md).
 
-6.1.0은 `ManualTestClock` 대기에 기한을 두고, 리듀서가 반환한 취소가 적용되는 시점, 키패스 selection의 수명, 실행되는 스로틀 요청, `@InnoFlow`가 합성하는 케이스 경로를 바꿉니다. 업그레이드 전에 마이그레이션 문서를 읽으세요. 개발 브랜치의 `STABLE_VERSION`은 6.1.0이고 불변 태그는 당시 후보 메타데이터를 보존합니다. 호스팅 DocC는 배포된 리비전을 따르므로 설치 버전 확인에는 태그 소스를 쓰세요. 일곱 README는 같은 입문 내용을 다루며 상세 가이드는 영어입니다.
+6.2.0은 Swift 6.2(Xcode 26.3)로도 빌드되고, `IdentifiedArray.modify(id:_:)`를 추가하며, 바인딩의 트랜잭션을 그 바인딩이 보내는 상태 변경에 적용합니다. 또한 제거된 컬렉션 행의 동작, 컬렉션을 scope하는 body가 의존하는 범위, ID 취소가 바꾸는 스로틀 윈도, `TestStore`가 실패를 보고하는 경로를 바꿉니다. 업그레이드 전에 마이그레이션 문서를 읽으세요. `STABLE_VERSION`은 배포가 확인될 때까지 6.1.0입니다. 호스팅 DocC는 배포된 리비전을 따르므로 설치 버전 확인에는 태그 소스를 쓰세요. 일곱 README는 같은 입문 내용을 다루며 상세 가이드는 영어입니다.
 
 ## 설치
 
 Swift **6.2+**(6.1.0 이하는 6.3+, 필수 CI는 6.3과 6.4를, advisory 레인은 6.2를 검증), Swift **6 언어 모드**가 필요합니다. 지원 하한은 iOS **18+**, macOS **15+**, tvOS **18+**, watchOS **11+**, visionOS **2+**입니다. SwiftSyntax 범위는 `>=603.0.0, <605.0.0`이며 저장소 잠금 파일은 604.0.0을 사용합니다. 대상에 맞는 Xcode/SDK를 선택하세요. 선언된 배포 하한이 모든 구형 런타임의 실행 검증을 뜻하지는 않습니다.
 
-패키지를 추가한 뒤 제품을 명시적으로 선택하세요. `from:`은 이후 호환 버전을 허용하므로 실제 `Package.resolved`를 확인해야 합니다. 이 릴리스를 재현할 때는 `exact: "6.1.0"`을 사용하세요.
+패키지를 추가한 뒤 제품을 명시적으로 선택하세요. `from:`은 이후 호환 버전을 허용하므로 실제 `Package.resolved`를 확인해야 합니다. 이 릴리스를 재현할 때는 `exact: "6.2.0"`을 사용하세요.
 
 ```swift
 dependencies: [
-  .package(url: "https://github.com/InnoSquadCorp/InnoFlow.git", from: "6.1.0")
+  .package(url: "https://github.com/InnoSquadCorp/InnoFlow.git", from: "6.2.0")
 ]
 ```
 

@@ -12,21 +12,21 @@
 - **只发布需要的部分。** 共五个产品；`InnoFlowCore` 不依赖 SwiftUI，`InnoFlowTesting` 不进入应用 target。
 - **面向编码代理。** 附带的 [Claude Code 与 Codex 技能](skills/README.md) 向代理说明稳定版 6.0.x 的 API；对于更新的版本，则让代理查看该版本的源码。
 
-## InnoFlow 6.1.0
+## InnoFlow 6.2.0
 
-本 README 描述已发布的稳定版本 **6.1.0**：它于 **2026-12-24** 发布，标签提交为 `f887c27768d44be0adb2512899730dd74cf00a59`。该标签之后合并的变更尚未发布：`CHANGELOG.md` 在 Unreleased 下列出这些变更，指南会标明它们与 6.1.0 的不同之处。[6.1.0 源码](https://github.com/InnoSquadCorp/InnoFlow/tree/6.1.0) · [发布说明](RELEASE_NOTES.md) · [迁移](MIGRATION.md)。
+本 README 描述尚未打标签或发布的 **6.2.0 候选版本**。已发布的稳定版本仍是 **6.1.0**，发布于 **2026-12-24**，提交为 `f887c27768d44be0adb2512899730dd74cf00a59`。在 6.2.0 发布之前，请将安装示例中的版本替换为 `6.1.0`。[6.1.0 源码](https://github.com/InnoSquadCorp/InnoFlow/tree/6.1.0) · [发布说明](RELEASE_NOTES.md) · [迁移](MIGRATION.md)。
 
-6.1.0 为 `ManualTestClock` 的等待设置期限，并改变 reducer 返回的取消何时生效、键路径 selection 的存活时间、执行哪个节流请求以及 `@InnoFlow` 合成哪些 case path；升级前请阅读迁移说明。开发分支的 `STABLE_VERSION` 为 6.1.0，不可变标签保留当时的候选元数据。托管 DocC 跟随部署版本；确认已安装版本时请查看标签源码。七份 README 提供相同的入门内容，详细指南使用英语。
+6.2.0 还可用 Swift 6.2（Xcode 26.3）构建，新增 `IdentifiedArray.modify(id:_:)`，把 binding 的事务应用到它发送的状态变更上，并改变已移除集合行的行为、对集合做 scope 的 body 所依赖的范围、ID 取消会改变哪些节流窗口以及 `TestStore` 报告失败的途径；升级前请阅读迁移说明。在确认发布之前，`STABLE_VERSION` 仍为 6.1.0。托管 DocC 跟随部署版本；确认已安装版本时请查看标签源码。七份 README 提供相同的入门内容，详细指南使用英语。
 
 ## 安装
 
 要求 Swift **6.2+**（6.1.0 及更早版本需要 6.3+；必需 CI 覆盖 6.3 和 6.4，advisory 任务覆盖 6.2）、Swift **6 语言模式**；最低平台为 iOS **18+**、macOS **15+**、tvOS **18+**、watchOS **11+**、visionOS **2+**。SwiftSyntax 范围为 `>=603.0.0, <605.0.0`，仓库锁文件使用 604.0.0。请选用匹配目标的 Xcode/SDK。声明的部署下限不代表所有旧运行时均已执行验证。
 
-添加包后明确选择产品。`from:` 允许后续兼容版本，请检查实际 `Package.resolved`。复现本次发布时使用 `exact: "6.1.0"`。
+添加包后明确选择产品。`from:` 允许后续兼容版本，请检查实际 `Package.resolved`。复现本次发布时使用 `exact: "6.2.0"`。
 
 ```swift
 dependencies: [
-  .package(url: "https://github.com/InnoSquadCorp/InnoFlow.git", from: "6.1.0")
+  .package(url: "https://github.com/InnoSquadCorp/InnoFlow.git", from: "6.2.0")
 ]
 ```
 

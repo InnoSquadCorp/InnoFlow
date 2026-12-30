@@ -30,8 +30,8 @@ Dir.mktmpdir("innoflow-doc-review-selftest-") do |fixture|
     status.success? && output.include?("pending=0")
 
   controls = {
-    "missing-row" => ->(source) { source.lines.reject { |line| line.start_with?("CLAUDE.md\t") }.join },
-    "duplicate-row" => ->(source) { source + source.lines.find { |line| line.start_with?("CLAUDE.md\t") } },
+    "missing-row" => ->(source) { source.lines.reject { |line| line.start_with?("docs/CONTRIBUTOR_RECIPES.md\t") }.join },
+    "duplicate-row" => ->(source) { source + source.lines.find { |line| line.start_with?("docs/CONTRIBUTOR_RECIPES.md\t") } },
     "stale-digest" => ->(source) { source.sub(/(?<=\t)[0-9a-f]{64}(?=\t)/, "0" * 64) },
     "pending-context" => ->(source) { source.sub("\trunnable\tdoc-copyable-examples", "\tpartial\tcontextual-harness-pending") },
     "unknown-classification" => ->(source) { source.sub("\trunnable\t", "\tapproved\t") },
