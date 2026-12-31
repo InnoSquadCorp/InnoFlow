@@ -106,6 +106,17 @@ package import InnoFlowCore
 //
 // No other cancellation removes a delivered value; a `Store` has already
 // reduced or published it.
+//
+// A cancellation that a step of a followed walk requests is applied when the
+// walk reaches the step, and the test store follows a walk past the actions
+// it buffers. A `Store` reduces a delivered action before the walk goes on:
+// when that reduction cancels an ID the step is under, a `Store` skips the
+// step and still delivers what the step would have cancelled, while the test
+// store runs the step and does not deliver it, a known limitation since
+// 6.0.x. In
+// `.concatenate(.send(.stop), .cancel(b).cancellable(a), .send(.next).cancellable(b))`
+// with `.stop` returning `.cancel(a)`, a `Store` reduces `.next` and a test
+// never receives it.
 
 /// Where a `Store` handles a delivered value in the schedule a test store
 /// models: at a MainActor event, and, among the values handled where one

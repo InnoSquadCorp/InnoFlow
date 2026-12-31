@@ -499,18 +499,32 @@ extension ReducerEffect {
   /// Whether interpreting this tree can do anything a cancellation would
   /// stop: deliver an action or output, start or schedule work, or request
   /// cancellation. A drop report is delivered regardless of cancellation.
+  ///
+  /// The search keeps the subtrees it still has to look at in an array on the
+  /// heap. An effect folded in one child at a time nests a level per child,
+  /// and a search that called itself once per level overflowed the stack for
+  /// a fold of some thousand levels whose cancellation ID was cancelled before
+  /// the interpreter reached it. Children are looked at from left to right, as
+  /// that search did, so work in an earlier child ends it before a later one
+  /// is entered.
   fileprivate var performsWork: Bool {
-    switch operation {
-    case .none, .diagnosticDrop:
-      return false
-    case .cancellable(let effect, _, let cancelInFlight):
-      return cancelInFlight || effect.performsWork
-    case .animation(let effect, _), .owned(_, let effect), .lifetimeScope(_, let effect):
-      return effect.performsWork
-    case .merge(let effects), .concatenate(let effects):
-      return effects.contains { $0.performsWork }
-    case .send, .output, .run, .scheduledRun, .cancel, .debounce, .throttle, .optionalChild:
-      return true
+    var pending = [self]
+    while let effect = pending.popLast() {
+      switch effect.operation {
+      case .none, .diagnosticDrop:
+        continue
+      case .cancellable(let nested, _, let cancelInFlight):
+        if cancelInFlight { return true }
+        pending.append(nested)
+      case .animation(let nested, _), .owned(_, let nested), .lifetimeScope(_, let nested):
+        pending.append(nested)
+      case .merge(let effects), .concatenate(let effects):
+        // The last one appended is the next one taken.
+        pending.append(contentsOf: effects.reversed())
+      case .send, .output, .run, .scheduledRun, .cancel, .debounce, .throttle, .optionalChild:
+        return true
+      }
     }
+    return false
   }
 }

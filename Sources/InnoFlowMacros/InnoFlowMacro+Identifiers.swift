@@ -75,8 +75,12 @@ extension InnoFlowMacro {
   static func identifierSource(_ token: TokenSyntax, asArgumentLabel: Bool = false) -> String {
     // Argument labels admit keywords unescaped. Retaining redundant keyword
     // backticks there introduces compiler warnings into otherwise valid input.
+    // `inout` is the exception: unescaped, the parser reads it as the
+    // parameter specifier, in a call and in a tuple type alike, so a label
+    // named `inout` keeps its backticks.
     if asArgumentLabel {
-      return generatedIdentifierSource(logicalIdentifier(token))
+      let name = logicalIdentifier(token)
+      return name == "inout" ? "`inout`" : generatedIdentifierSource(name)
     }
     return token.text
   }

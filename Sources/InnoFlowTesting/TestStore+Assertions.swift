@@ -186,6 +186,12 @@ package enum TestStoreReportingContext {
   }
 }
 
+/// Records a test failure through the framework that owns the caller.
+///
+/// A `TestStore` binds its owner around this call (``TestStoreReportingContext``).
+/// The assertion helpers that take no store have no owner to bind, so from a
+/// task that does not inherit a Swift Testing test's task-local values their
+/// failure goes to XCTest, which a Swift Testing run does not count as one.
 func testStoreAssertionFailure(_ message: String, location: TestStoreSourceLocation) {
   #if DEBUG
     print(

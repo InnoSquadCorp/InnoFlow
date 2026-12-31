@@ -32,6 +32,11 @@ func casePathExtractionFailureMessage<Root>(
 ///   - column: The source column reported when extraction fails.
 /// - Returns: The extracted value when the case path matches, otherwise `nil`
 ///   after recording a test failure.
+///
+/// Under Swift Testing, call it from a task that inherits the test's
+/// task-local values: the failure is recorded through Swift Testing when a
+/// Swift Testing test is running in the calling task, and through XCTest
+/// otherwise.
 @discardableResult
 public func assertCasePathExtracts<Root, Value>(
   _ root: Root,

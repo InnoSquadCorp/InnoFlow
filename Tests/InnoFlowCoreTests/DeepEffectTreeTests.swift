@@ -36,6 +36,13 @@ private let liftedDepth = 4_000
 private let transformedDepth = 600
 private let releasedDepth = 4_000
 
+// A fold that the interpreter skips, because its cancellation ID was cancelled
+// before the walk reached it, is searched for work a cancellation would stop.
+// A search that called itself once per level overflowed the main thread at
+// 8,000 levels in a debug build (and passed at 6,000) and at 20,000 in a
+// release build (and passed at 16,000), so this depth is twice the deeper one.
+private let skippedDepth = 40_000
+
 /// The stack of the thread the transforms run on: a quarter of the main
 /// thread's.
 private let transformStackSize = 2 * 1_024 * 1_024
@@ -362,5 +369,143 @@ struct DeepEffectTreeTests {
     tree = nil
 
     #expect(shape(of: shared) == sharedShape)
+  }
+
+  @Test(
+    "A deep fold whose cancellation ID is cancelled before its walk is skipped",
+    arguments: DeepSkippedFold.allCases
+  )
+  func skippingDeepFold(_ kind: DeepSkippedFold) async {
+    let store = Store(reducer: DeepSkippedFeature(), initialState: .init())
+
+    let task = store.send(.start(kind))
+    switch kind {
+    case .cancellable, .concatenation, .debounced, .throttled:
+      // Reduced in this turn, before the interpreter walks the first effect.
+      store.send(.stop)
+      await task.finish()
+      #expect(store.state.received == 0)
+    case .cancelsItselfFirst:
+      await task.finish()
+      #expect(store.state.received == 0)
+    case .replaced:
+      // The second request cancels the first before its walk and runs itself.
+      let replacement = store.send(.start(kind))
+      await task.finish()
+      await replacement.finish()
+      #expect(store.state.received == skippedDepth)
+    }
+  }
+
+  // The later child is a tree of empty effects that shares its subtrees, so
+  // entering it costs two visits per level of doubling: the search has to
+  // stop at the work in front of it.
+  @Test(
+    "Work in an earlier child ends the search of a skipped effect before a later child is entered",
+    .timeLimit(.minutes(1))
+  )
+  func skippedSearchStopsAtEarlierWork() async {
+    let store = Store(reducer: SkippedSearchOrderFeature(), initialState: .init())
+
+    let task = store.send(.start)
+    // Reduced in this turn, before the interpreter walks the first effect.
+    store.send(.stop)
+    await task.finish()
+    #expect(store.state.received == 0)
+  }
+}
+
+/// A cancellable merge of one action and a tree that does nothing, which a
+/// later action of the same turn cancels before the interpreter walks it.
+private struct SkippedSearchOrderFeature: Reducer {
+  struct State: Equatable, Sendable {
+    var received = 0
+  }
+
+  enum Action: Equatable, Sendable {
+    case start
+    case stop
+    case leaf
+  }
+
+  private static let job = EffectID("skipped-search-order")
+  /// Each level merges the tree below it with itself: 2^32 leaves.
+  private static let doublings = 32
+
+  func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+    switch action {
+    case .start:
+      // An animation around `.none` is kept, so the merges are not folded
+      // away while the tree is built.
+      var empty = EffectTask<Action>.none.applyingAnimation(
+        EffectAnimation(description: "empty", perform: { $0() }))
+      for _ in 0..<Self.doublings {
+        empty = .merge(empty, empty)
+      }
+      return .merge(.send(.leaf), empty).cancellable(Self.job)
+    case .stop:
+      return .cancel(Self.job)
+    case .leaf:
+      state.received += 1
+      return .none
+    }
+  }
+}
+
+/// How a deep fold comes to be skipped before the interpreter walks it.
+enum DeepSkippedFold: String, CaseIterable, Sendable, CustomTestStringConvertible {
+  /// `fold.cancellable(id)`, cancelled by a later action of the same turn.
+  case cancellable
+  /// The same with a fold of concatenations.
+  case concatenation
+  /// `fold.cancellable(id, cancelInFlight: true)`, requested twice in one turn.
+  case replaced
+  /// `.concatenate(.cancel(id), fold.cancellable(id))`.
+  case cancelsItselfFirst
+  /// `fold.debounce(id, for:)`, cancelled by a later action of the same turn.
+  case debounced
+  /// `fold.throttle(id, for:)`, cancelled by a later action of the same turn.
+  case throttled
+
+  var testDescription: String { rawValue }
+}
+
+private struct DeepSkippedFeature: Reducer {
+  struct State: Equatable, Sendable {
+    var received = 0
+  }
+
+  enum Action: Equatable, Sendable {
+    case start(DeepSkippedFold)
+    case stop
+    case leaf
+  }
+
+  private static let job = EffectID("deep-skipped-fold")
+
+  func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+    switch action {
+    case .start(let kind):
+      // The deep child comes first, which is the shape the search descended.
+      let side: DeepEffectFold = kind == .concatenation ? .leftConcatenate : .leftMerge
+      let fold: EffectTask<Action> = side.fold((0..<skippedDepth).map { _ in .send(.leaf) })
+      switch kind {
+      case .cancellable, .concatenation:
+        return fold.cancellable(Self.job)
+      case .replaced:
+        return fold.cancellable(Self.job, cancelInFlight: true)
+      case .cancelsItselfFirst:
+        return .concatenate(.cancel(Self.job), fold.cancellable(Self.job))
+      case .debounced:
+        return fold.debounce(Self.job, for: .seconds(60))
+      case .throttled:
+        return fold.throttle(Self.job, for: .seconds(60), leading: true, trailing: false)
+      }
+    case .stop:
+      return .cancel(Self.job)
+    case .leaf:
+      state.received += 1
+      return .none
+    }
   }
 }
