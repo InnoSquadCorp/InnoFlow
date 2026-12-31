@@ -44,7 +44,64 @@ WORKFLOW_IMPACT = {
     "dependabot-ready.yml": set(),
     "dependabot-rebase.yml": set(),
     "ci-capacity-rerun.yml": set(),
+    # No job of this graph calls or reads the workflows below. The policy job,
+    # which every plan runs, holds all workflows to the linter, the action pins,
+    # the job timeouts, the shell checks, the efficiency contract and the
+    # macro-operations flags. scripts/tests/test_ci_policy.py rejects an entry
+    # here for a workflow that ci.yml or one of its reusable workflows names.
+    "merged-pr-cleanup.yml": set(),
+    "swift-6-2.yml": set(),
+    "benchmark-trend.yml": set(),
+    "contract-fixture-measurement.yml": set(),
+    "runtime-provisioning-probe.yml": set(),
+    "ci-multiplatform.yml": set(),
+    "release-kotlin.yml": set(),
+    "release-typescript.yml": set(),
 }
+# Multiplatform CI (ci-multiplatform.yml) builds and tests the Kotlin and
+# TypeScript packages for every pull request, and no job of this graph reads
+# them or the tools below. Their Markdown stays with the other documentation.
+# scripts/tests/test_ci_policy.py rejects a reader outside these tools.
+MULTIPLATFORM_ROOTS = ("kotlin/", "typescript/")
+MULTIPLATFORM_TOOLS = {
+    "scripts/check-android-api-selftest.py", "scripts/check-android-restoration.py",
+    "scripts/check-android-restoration-selftest.py", "scripts/check-ksp-fixtures.py",
+    "scripts/check-multiplatform-ci.py", "scripts/check-multiplatform-contract.sh",
+    "scripts/test-multiplatform.sh",
+}
+# CI automation that no selectable job of this graph runs: the coordinators main
+# starts for workflow_run, schedule and pull_request_target events, and the
+# checks that only the policy job, CI Plan and the two aggregates run. The
+# policy job, which every plan selects, runs each of these checks and every
+# test in scripts/tests. The planner itself (this file, ci_prose_impact.py,
+# main-ci-reuse-policy.py, ci-metadata-policy.py) is not listed and keeps the
+# full graph. scripts/tests/test_ci_policy.py pins the files that name a tool.
+AUTOMATION_TOOLS = {
+    "scripts/check-public-operations.py", "scripts/tests/test_public_operations.py",
+    "scripts/check-ci-workflows.py", "scripts/tests/test_ci_workflow_lint.py",
+    "scripts/dependabot-merge-policy.py", "scripts/tests/test_dependabot_merge_policy.py",
+    "scripts/dependabot-ready-policy.py", "scripts/tests/test_dependabot_ready_policy.py",
+    "scripts/dependabot-arm-policy.py", "scripts/tests/test_dependabot_arm_policy.py",
+    "scripts/dependabot-rebase.py", "scripts/tests/test_dependabot_rebase.py",
+    "scripts/tests/test_dependabot_policy_alignment.py", "scripts/tests/fixtures/dependabot-full-ci.json",
+    "scripts/ci-capacity-rerun.py", "scripts/tests/test_ci_capacity_rerun.py",
+    "scripts/tests/fixtures/rerun-failed-jobs-api.json",
+    "scripts/publish-docs.py", "scripts/tests/test_publish_docs.py",
+    "scripts/ci-metadata-rerun.py", "scripts/tests/test_ci_metadata_rerun.py",
+    "scripts/verify-ci-metadata.py", "scripts/tests/test_verify_ci_metadata.py",
+    "scripts/metadata_wait.py", "scripts/tests/test_metadata_wait.py",
+    "scripts/merged_pr_cleanup.py", "scripts/merged_pr_cleanup_plan.py", "scripts/ci-cleanup-workflows.json",
+    "scripts/tests/test_merged_pr_cleanup_executor.py", "scripts/tests/test_merged_pr_cleanup_plan.py",
+}
+# The policy job runs the efficiency contract, and so do the static principles.
+PRINCIPLE_TOOLS = {"scripts/check-ci-efficiency.rb", "scripts/check-ci-efficiency-selftest.sh"}
+# Markdown outside the source trees is read by the policy job (links, parity,
+# policy text), by lint (fence syntax, the fence ledger, copyable examples) and
+# by the static principles (contract text, release sync). DocC stays with it as
+# for proven prose. No build, test, sanitizer, simulator or API job reads it:
+# scripts/tests/test_ci_policy.py pins the scripts and the Swift files that
+# name a Markdown file, and that no other job reaches one of those scripts.
+MARKDOWN_READERS = {"lint", "documentation", "principle-gates"}
 DOC_TOOLS = {
     "Tools/generate-docc.sh", "scripts/check-doc-contract.sh",
     "scripts/check-doc-copyable-examples.rb", "scripts/check-doc-parity.sh",
@@ -91,6 +148,13 @@ def path_impact(path):
         if name in WORKFLOW_IMPACT:
             return set(WORKFLOW_IMPACT[name]), "workflow:" + name
         return set(JOBS), "unknown workflow (full fallback)"
+    if path in MULTIPLATFORM_TOOLS or (
+            path.startswith(MULTIPLATFORM_ROOTS) and not path.endswith((".md", ".mdx"))):
+        return set(), "multiplatform package/tooling (Multiplatform CI)"
+    if path in AUTOMATION_TOOLS:
+        return set(), "CI automation (policy job and coordinators)"
+    if path in PRINCIPLE_TOOLS:
+        return {"principle-gates"}, "CI efficiency contract (policy job and static principles)"
     if path == ".spi.yml" or path in DOC_TOOLS or path in DOC_CONTRACTS:
         return {"lint", "documentation"}, "documentation tooling/contract"
     # Other contracts include coverage floors, runtime inventory and release
@@ -98,10 +162,11 @@ def path_impact(path):
     if path.startswith("docs/contracts/"):
         return set(JOBS), "shared verification contract"
     if path.startswith(".github/ISSUE_TEMPLATE/") or path in (
-            ".github/dependabot.yml", ".github/PULL_REQUEST_TEMPLATE.md", ".github/FUNDING.yml", "LICENSE"):
+            ".github/dependabot.yml", ".github/PULL_REQUEST_TEMPLATE.md", ".github/FUNDING.yml", "LICENSE",
+            ".coderabbit.yaml"):
         return set(), "public operations"
     if path.endswith(".md"):
-        return set(JOBS), "documentation (exact prose proof required)"
+        return set(MARKDOWN_READERS), "documentation (consumer contracts and static principles)"
     if path.startswith("docs/") and path.endswith((".png", ".jpg", ".svg")):
         return {"lint", "documentation"}, "documentation asset"
     return set(JOBS), "unknown/shared path (full fallback)"

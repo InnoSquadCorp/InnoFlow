@@ -51,6 +51,11 @@ jobs:
       address-sanitizer: ${{ steps.plan.outputs.address-sanitizer }}
       package-builds: ${{ steps.plan.outputs.package-builds }}
       swift-syntax-compatibility: ${{ steps.plan.outputs.swift-syntax-compatibility }}
+      sample-tests: ${{ steps.plan.outputs.sample-tests }}
+      sample-package-builds: ${{ steps.plan.outputs.sample-package-builds }}
+      sample-build: ${{ steps.plan.outputs.sample-build }}
+      sample-ui-tests: ${{ steps.plan.outputs.sample-ui-tests }}
+      focused-runtime-tests: ${{ steps.plan.outputs.focused-runtime-tests }}
       plan: ${{ steps.plan.outputs.plan }}
       post_merge: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.dependabot_merge_pr != '')) }}
     steps:
@@ -438,7 +443,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     needs: ci-plan
-    if: fromJSON(needs.ci-plan.outputs.plan).jobs.sample-tests
+    if: needs.ci-plan.outputs.sample-tests == 'true'
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -522,7 +527,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     needs: ci-plan
-    if: fromJSON(needs.ci-plan.outputs.plan).jobs.focused-runtime-tests
+    if: needs.ci-plan.outputs.focused-runtime-tests == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -613,7 +618,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     needs: ci-plan
-    if: fromJSON(needs.ci-plan.outputs.plan).jobs.sample-package-builds
+    if: needs.ci-plan.outputs.sample-package-builds == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -665,7 +670,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     needs: ci-plan
-    if: fromJSON(needs.ci-plan.outputs.plan).jobs.sample-build
+    if: needs.ci-plan.outputs.sample-build == 'true'
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -757,7 +762,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     needs: ci-plan
-    if: fromJSON(needs.ci-plan.outputs.plan).jobs.sample-ui-tests
+    if: needs.ci-plan.outputs.sample-ui-tests == 'true'
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

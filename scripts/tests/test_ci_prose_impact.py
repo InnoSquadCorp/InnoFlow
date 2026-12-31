@@ -161,7 +161,9 @@ class ProseTests(unittest.TestCase):
         plan = json.loads(output.read_text())
         self.assertNotIn('prose',plan)
         self.assertEqual([c['path'] for c in plan['changes']],['docs/z.md','docs/a.md'])
-        self.assertTrue(all(plan['jobs'].values()))
+        # Without the proof the static principles read the documents as well.
+        self.assertEqual({job for job,active in plan['jobs'].items() if active},
+            {'policy','docs-required','lint','documentation','principle-gates','coverage'})
 
     def test_cli_missing_git_diff_rejects_plan_and_aggregate_rejects_forgery(self):
         head=self.pure_head(); event=self.event(head)

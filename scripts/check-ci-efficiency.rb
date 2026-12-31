@@ -41,11 +41,17 @@ prior_dependencies = %w[
   sample-tests package-builds focused-runtime-tests principle-gates sample-package-builds
   sample-build address-sanitizer sample-ui-tests swift-syntax-compatibility
 ].to_h { |name| [name, []] }
+# The jobs main may skip with a verified exact-tree proof
+# (REUSED_JOBS in scripts/main-ci-reuse-policy.py). Every other job reads the
+# logical plan, which a proof never changes.
+reusable = %w[
+  tests release-tests thread-sanitizer address-sanitizer package-builds swift-syntax-compatibility
+  sample-tests sample-package-builds sample-build sample-ui-tests focused-runtime-tests
+]
 prior_dependencies.each do |name, prior|
   job = jobs.fetch(name)
   check(Array(job["needs"]).sort == (["ci-plan"] + prior).sort,
     "#{name}: independent job must depend only on CI Plan")
-  reusable = %w[tests release-tests thread-sanitizer address-sanitizer package-builds swift-syntax-compatibility]
   expected_condition = reusable.include?(name) ? "needs.ci-plan.outputs.#{name} == 'true'" : "fromJSON(needs.ci-plan.outputs.plan).jobs.#{name}"
   check(job["if"] == expected_condition,
     "#{name}: selection must use exactly its fail-closed planned boolean")
@@ -75,7 +81,7 @@ check(plan.dig("outputs", "reuse-proof") == '${{ steps.reuse.outputs.proof }}' &
 reuse_step = plan.fetch("steps").find { |step| step["id"] == "reuse" }
 check(reuse_step && !reuse_step.key?("if") && reuse_step["run"] == 'python3 -B scripts/main-ci-reuse-policy.py --event "$GITHUB_EVENT_PATH"',
   "Reuse admission must be unconditional and metadata-only")
-%w[tests release-tests thread-sanitizer address-sanitizer package-builds swift-syntax-compatibility].each do |name|
+reusable.each do |name|
   check(plan.dig("outputs", name) == "${{ steps.plan.outputs.#{name} }}", "#{name}: exact physical planner output missing")
 end
 check(jobs.dig("ci-required", "permissions") == {"contents" => "read", "actions" => "read", "checks" => "read", "pull-requests" => "read"},

@@ -24,10 +24,44 @@ duplicate, unknown, failed, cancelled, or unexpectedly skipped job results.
   verified Dependabot PRs select the full graph. `run-asan` selects ASAN in the
   main CI plan, including later revisions. The separate ASAN entry point remains a
   manual diagnostic, avoiding a second skipped PR check with the same name
-- Markdown and DocC-only changes select policy, lint/documentation consumer
-  contracts and DocC. Declared individual workflow changes select their affected
-  groups. Shared orchestration, manifests/locks and unclassified tooling select
-  the full graph. See the executable map in `scripts/ci-policy.py`
+- Markdown outside the source trees selects the jobs that read it: lint (fence
+  syntax, the fence ledger and the copyable examples), DocC and the static
+  principles, which keep coverage as their original execution dependency. A
+  diff the planner proves to be prose selects lint and DocC alone. No build,
+  test, sanitizer, simulator or API job reads Markdown; Markdown in a source
+  tree and `docs/contracts/` keep the full graph. Declared individual workflow
+  changes select their affected groups. Shared orchestration (the planner and
+  its proofs), manifests/locks and unclassified tooling select the full graph.
+  See the executable map in `scripts/ci-policy.py`
+- A change limited to paths that no selectable job of this graph reads selects
+  the policy job alone:
+  - the Kotlin and TypeScript packages (`kotlin/`, `typescript/`, apart from
+    their Markdown) and the multiplatform tools. Multiplatform CI builds and
+    tests both packages for every pull request
+  - the workflows the graph neither calls nor reads: Multiplatform CI and its
+    two release workflows, the Swift 6.2 lane, the benchmark, measurement and
+    runtime probe workflows, and the coordinators. The policy job holds every
+    workflow to the linter, the pins, the timeouts and the shell, efficiency
+    and macro-operations checks
+  - the CI automation that only the policy job, CI Plan, the two aggregates and
+    the coordinators run (`AUTOMATION_TOOLS`): the Dependabot, capacity rerun,
+    metadata, documentation publisher and merged-PR coordinators, the public
+    operations and workflow lint checks, and their tests. The policy job runs
+    each check and every test in `scripts/tests` for every plan
+  - `.coderabbit.yaml`, which no job reads
+
+  The efficiency contract (`check-ci-efficiency.rb` and its selftest) selects
+  the static principles as well, which run it again.
+  `scripts/tests/test_ci_policy.py` rejects these declarations once a selectable
+  job, a reusable workflow, Swift code or a file outside the reviewed readers
+  names such a path, and pins the files that name Markdown and where they run:
+  a job that a Markdown change does not select reaches none of them, directly
+  or through the scripts it names. Until 2026-12-31
+  these paths and unproven Markdown selected the full graph, so a lockfile
+  update of the TypeScript package or a coordinator fix with its documentation
+  ran all 26 macOS jobs. A verified Dependabot PR still selects the full graph
+  by identity, and so does `main` after such a merge: `main` reuses a pull
+  request's verification only for a full plan
 - Selected jobs must succeed. Unselected jobs must be skipped. **Build
   Documentation** is an always-running validation aggregate for the existing
   protected context; it verifies the plan and the selected reusable DocC result
@@ -278,6 +312,12 @@ job inventory and native check provenance. Titles alone are never proof. Pending
 or unverifiable newer metadata blocks bot readiness and makes main reuse fall
 back to full validation. Verified completion wakes reconciliation of the latest
 real CI and native Ready, including when Ready was already green.
+CodeRabbit writes no summary into the PR description (`high_level_summary: false`
+in `.coderabbit.yaml`): it rewrote the description after every review, and those
+edits started 21 of the 41 metadata-only runs among the last 100 CI runs on
+2026-12-31. It applies no label either (`auto_apply_labels: false`).
+`scripts/tests/test_ci_policy.py` holds both settings as the booleans the file
+parses to under `reviews`, each set exactly once.
 
 The coordinator skips non-PR CI notifications before allocating an inspector and
 skips the Ready planner when its authoritative target list is empty. It starts a
@@ -324,7 +364,7 @@ but broken identity/observation is never silently called a successful validation
 Cache timings and hit/miss metadata are observations, not a measured speedup claim.
 
 On a normal single-commit, same-repository squash merge to current `main`, CI may
-reuse exactly six logical groups from a successful PR run:
+reuse exactly eleven logical groups from a successful PR run:
 
 - Package Tests (Core), including macro source fallback, all Debug contracts and
   the release evidence parser check of the suite's output
@@ -332,6 +372,10 @@ reuse exactly six logical groups from a successful PR run:
 - Package Tests (ThreadSanitizer) and Package Tests (AddressSanitizer)
 - Package Build on macOS, iOS, tvOS, watchOS and visionOS
 - SwiftSyntax Compatibility on Swift 6.3/603.0.0 and Swift 6.4/604.0.0
+- Package Tests (Sample), Sample Package Build on tvOS, watchOS and visionOS, and
+  Canonical Sample Build
+- Canonical Sample UI Smoke Tests
+- Focused Runtime Tests on iOS, tvOS, watchOS and visionOS
 
 The source must be the latest run and latest successful attempt of this exact CI
 workflow and PR head, with the complete 30-job Flow inventory. Immutable tested
@@ -345,7 +389,7 @@ old both at admission and final revalidation. Metadata reads are bracketed by a
 fresh latest-run/attempt and current-main check.
 
 All logical plan requirements stay true. A separate, schema-checked proof changes
-only those six physical execution outputs. **CI Required** repeats the complete
+only those eleven physical execution outputs. **CI Required** repeats the complete
 read-only proof after the fresh jobs finish; evidence that changes or disappears
 then fails the aggregate. Before jobs skip, missing/ambiguous/stale proof, API
 errors, forks, changed trees, direct/multiple/forced pushes and unsupported merge
@@ -354,9 +398,14 @@ and manual/recovery runs never obtain reuse permission.
 
 Fresh main work always includes policy, lint and documentation consumer contracts,
 coverage and its exact-SHA artifacts, API baseline/previous-stable migration,
-focused runtime matrices, all sample build/test/UI work, static principles and
-negative controls, both aggregates, DocC upload and current-main publication checks.
-Dynamic simulator selection is deliberately not reusable. No PR artifacts are
+static principles and negative controls, both aggregates, DocC upload and
+current-main publication checks. Until 2026-12-31 the focused runtime matrices and
+all sample build, test and UI work ran again on `main` as well, because each run
+selects its simulator. The source run selected its simulators on the same runner
+images at most 24 hours before the merge, and the host test groups, which were
+already reused, depend on the image in the same way. The owner approved their
+reuse on 2026-12-31: a `main` run after such a merge starts 5 macOS jobs instead
+of 15. No PR artifacts are
 consumed and no check conclusion is synthesized by this optimization. The 28-check required
 Release Preflight, tag-bound evidence producer and explicit
 `publish_release=false`/publication approval contract are unchanged. Successful
