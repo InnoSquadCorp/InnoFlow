@@ -1,5 +1,9 @@
 # CodeRabbit Configuration for InnoFlow
 # See https://docs.coderabbit.ai for more options
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit ignores a key its schema does not have and reviews without it.
+# scripts/tests/test_ci_policy.py holds the keys of this file to the reviewed ones.
 
 # Language settings
 language: ko-KR  # 한국어로 리뷰 및 응답
@@ -19,43 +23,23 @@ reviews:
   high_level_summary: false
   auto_apply_labels: false
 
-  # Review comment style
-  comment_mode: concise  # 'concise' or 'verbose'
-  
   # Report results as the `CodeRabbit` commit status instead of a check run.
   # Bot PRs without a review seat are skipped: the status still ends as success,
   # but a skipped check run blocks the Dependabot auto-merge proof.
   commit_status: true
   review_progress: false
   
-  # Paths to ignore
-  ignore:
-    - "**/*.xcodeproj/**"
-    - "**/*.xcworkspace/**"
-    - "**/xcuserdata/**"
+  # Paths left out of the review. Every entry starts with `!`: a pattern
+  # without it limits the review to the files it matches, without a warning.
+  path_filters:
+    - "!**/*.xcodeproj/**"
+    - "!**/*.xcworkspace/**"
+    - "!**/xcuserdata/**"
     # Examples directory는 리뷰에서 제외 (선택사항)
-    # - "Examples/**"
-  
-  # Paths to focus on
-  focus:
-    - "Sources/**"
-    - "Tests/**"
-    - "Package.swift"
-  
-  # Review categories to enable
-  review_categories:
-    - security
-    - performance
-    - best_practices
-    - code_quality
-    - documentation
-    - testing
+    # - "!Examples/**"
 
 # Chat settings (for PR comments)
 chat:
-  # Enable chat in PR comments
-  enabled: true
-  
   # Auto-reply to comments
   auto_reply: true
 

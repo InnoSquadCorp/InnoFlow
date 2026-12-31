@@ -647,6 +647,15 @@ def gate_functions(root=ROOT):
 
 
 REVIEW_BOT_EDITS = ("high_level_summary", "auto_apply_labels")
+# The settings read against CodeRabbit's schema v2 on 2026-12-31. CodeRabbit
+# ignores a key that schema does not have and reviews without it, so a new key
+# is read against the schema before it is added here.
+REVIEW_BOT_SETTINGS = {
+    "language": None,
+    "reviews": {"profile", "high_level_summary", "auto_apply_labels", "commit_status", "review_progress",
+                "path_filters"},
+    "chat": {"auto_reply"},
+}
 
 
 def parsed_yaml(*texts):
@@ -675,6 +684,25 @@ def review_bot_edits(text, config):
         # Psych keeps the last of a repeated key; another reader may reject the file or keep the first.
         if len(re.findall(rf"\b{key}\b[\"']?\s*:", settings)) != 1:
             problems.append(f"{key} is not set exactly once")
+    return problems
+
+
+def review_bot_unreviewed(config):
+    """The settings of a CodeRabbit configuration outside the reviewed ones, and its include patterns."""
+    if not isinstance(config, dict):
+        return ["the file is not a mapping"]
+    problems = []
+    for section, value in config.items():
+        reviewed = REVIEW_BOT_SETTINGS.get(section, ())
+        if section not in REVIEW_BOT_SETTINGS or isinstance(value, dict) != isinstance(reviewed, set):
+            problems.append(section)
+        elif isinstance(value, dict):
+            problems += [f"{section}.{key}" for key in value if key not in reviewed]
+    reviews = config.get("reviews")
+    filters = reviews.get("path_filters", []) if isinstance(reviews, dict) else []
+    # A pattern without `!` limits the review to the files it matches, and CodeRabbit does not warn.
+    problems += [f"reviews.path_filters: {entry!r}" for entry in (filters if isinstance(filters, list) else [filters])
+                 if not (isinstance(entry, str) and entry.startswith("!"))]
     return problems
 
 
@@ -751,6 +779,27 @@ class JobInputTests(unittest.TestCase):
         self.assertEqual(review_bot_edits(text, *parsed_yaml(text)), [])
         events = (ROOT / WORKFLOWS / "ci.yml").read_text()
         self.assertIn("    types: [opened, synchronize, reopened, labeled, unlabeled, edited]\n", events)
+
+    def test_the_review_bot_configuration_holds_reviewed_settings_and_exclusions_only(self):
+        config, = parsed_yaml((ROOT / ".coderabbit.yaml").read_text())
+        self.assertEqual(review_bot_unreviewed(config), [])
+        self.assertTrue(config["reviews"]["path_filters"])
+        # The five keys CodeRabbit ignored in this file until 2026-12-31, and what
+        # `focus` would have become as a path filter.
+        ignored, included, scalar, bare = parsed_yaml(
+            "language: ko-KR\nreviews:\n  profile: chill\n  comment_mode: concise\n  ignore: ['**/x/**']\n"
+            "  focus: ['Sources/**']\n  review_categories: [security]\nchat:\n  enabled: true\n  auto_reply: true\n",
+            "reviews:\n  path_filters: ['!**/x/**', 'Sources/**', 7]\n",
+            "reviews: chill\nlanguage: {name: ko-KR}\ntone: brief\n",
+            "- reviews\n")
+        self.assertEqual(review_bot_unreviewed(ignored), [
+            "reviews.comment_mode", "reviews.ignore", "reviews.focus", "reviews.review_categories", "chat.enabled"])
+        self.assertEqual(review_bot_unreviewed(included), [
+            "reviews.path_filters: 'Sources/**'", "reviews.path_filters: 7"])
+        self.assertEqual(review_bot_unreviewed(scalar), ["reviews", "language", "tone"])
+        self.assertEqual(review_bot_unreviewed(bare), ["the file is not a mapping"])
+        self.assertEqual(review_bot_unreviewed({"reviews": {"path_filters": "Sources/**"}}),
+                         ["reviews.path_filters: 'Sources/**'"])
 
     def test_only_the_parsed_review_settings_hold_the_review_bot(self):
         quiet = "reviews:\n  high_level_summary: false\n  auto_apply_labels: false\n"
