@@ -24,10 +24,42 @@ duplicate, unknown, failed, cancelled, or unexpectedly skipped job results.
   verified Dependabot PRs select the full graph. `run-asan` selects ASAN in the
   main CI plan, including later revisions. The separate ASAN entry point remains a
   manual diagnostic, avoiding a second skipped PR check with the same name
-- Markdown and DocC-only changes select policy, lint/documentation consumer
-  contracts and DocC. Declared individual workflow changes select their affected
-  groups. Shared orchestration, manifests/locks and unclassified tooling select
-  the full graph. See the executable map in `scripts/ci-policy.py`
+- Markdown outside the source trees selects the jobs that read it: lint (fence
+  syntax, the fence ledger and the copyable examples), DocC and the static
+  principles, which keep coverage as their original execution dependency. A
+  diff the planner proves to be prose selects lint and DocC alone. No build,
+  test, sanitizer, simulator or API job reads Markdown; Markdown in a source
+  tree and `docs/contracts/` keep the full graph. Declared individual workflow
+  changes select their affected groups. Shared orchestration (the planner and
+  its proofs), manifests/locks and unclassified tooling select the full graph.
+  See the executable map in `scripts/ci-policy.py`
+- A change limited to paths that no selectable job of this graph reads selects
+  the policy job alone:
+  - the Kotlin and TypeScript packages (`kotlin/`, `typescript/`, apart from
+    their Markdown) and the multiplatform tools. Multiplatform CI builds and
+    tests both packages for every pull request
+  - the workflows the graph neither calls nor reads: Multiplatform CI and its
+    two release workflows, the Swift 6.2 lane, the benchmark, measurement and
+    runtime probe workflows, and the coordinators. The policy job holds every
+    workflow to the linter, the pins, the timeouts and the shell, efficiency
+    and macro-operations checks
+  - the CI automation that only the policy job, CI Plan, the two aggregates and
+    the coordinators run (`AUTOMATION_TOOLS`): the Dependabot, capacity rerun,
+    metadata, documentation publisher and merged-PR coordinators, the public
+    operations and workflow lint checks, and their tests. The policy job runs
+    each check and every test in `scripts/tests` for every plan
+  - `.coderabbit.yaml`, which no job reads
+
+  The efficiency contract (`check-ci-efficiency.rb` and its selftest) selects
+  the static principles as well, which run it again.
+  `scripts/tests/test_ci_policy.py` rejects these declarations once a selectable
+  job, a reusable workflow, Swift code or a file outside the reviewed readers
+  names such a path, and pins the files that name Markdown. Until 2026-12-31
+  these paths and unproven Markdown selected the full graph, so a lockfile
+  update of the TypeScript package or a coordinator fix with its documentation
+  ran all 26 macOS jobs. A verified Dependabot PR still selects the full graph
+  by identity, and so does `main` after such a merge: `main` reuses a pull
+  request's verification only for a full plan
 - Selected jobs must succeed. Unselected jobs must be skipped. **Build
   Documentation** is an always-running validation aggregate for the existing
   protected context; it verifies the plan and the selected reusable DocC result

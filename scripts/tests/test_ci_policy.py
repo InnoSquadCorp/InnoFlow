@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -85,8 +86,35 @@ class SelectionTests(unittest.TestCase):
 
     def test_impact_matrix(self):
         docs = {"policy", "docs-required", "lint", "documentation"}
+        # Markdown without a prose proof: every job that reads it. The static
+        # principles keep their original execution dependencies.
+        markdown = docs | {"principle-gates", "coverage"}
+        automation = {"policy", "docs-required"}
         cases = [
-            (["README.md"], set(policy.JOBS)), ([".spi.yml"], docs), (["docs/MACRO_OPERATIONS.md"], set(policy.JOBS)),
+            (["README.md"], markdown), ([".spi.yml"], docs), (["docs/MACRO_OPERATIONS.md"], markdown),
+            (["CHANGELOG.md"], markdown), (["RELEASING.md"], markdown), (["CLAUDE.md"], markdown),
+            (["skills/innoflow/SKILL.md"], markdown), (["Tools/innoflow-migrate/README.md"], markdown),
+            (["docs/contracts/future.md"], set(policy.JOBS)),
+            (["docs/guide.mdx"], set(policy.JOBS)),
+            (["README.md", "Sources/InnoFlowCore/Store.swift"], set(policy.JOBS)),
+            (["README.md", "scripts/run-coverage.sh"], set(policy.JOBS)),
+            # CI automation that only the policy job and the coordinators run.
+            *[([path], automation) for path in sorted(policy.AUTOMATION_TOOLS)],
+            (["scripts/check-ci-efficiency.rb"], {"policy", "docs-required", "lint", "coverage", "principle-gates"}),
+            (["scripts/check-ci-efficiency-selftest.sh"], {"policy", "docs-required", "lint", "coverage", "principle-gates"}),
+            (["scripts/ci-capacity-rerun.py", "scripts/tests/test_ci_capacity_rerun.py",
+              ".github/workflows/ci-capacity-rerun.yml", "docs/CI_GATES.md", "CHANGELOG.md"], markdown),
+            (["scripts/dependabot-merge-policy.py", "scripts/check-public-operations.py"], automation),
+            # The planner and what the selected jobs run keep the full graph.
+            (["scripts/main-ci-reuse-policy.py"], set(policy.JOBS)),
+            (["scripts/ci-metadata-policy.py"], set(policy.JOBS)),
+            (["scripts/ci_prose_impact.py"], set(policy.JOBS)),
+            (["scripts/tests/test_main_ci_reuse_policy.py"], set(policy.JOBS)),
+            (["scripts/tests/test_focused_runtime_result.py"], set(policy.JOBS)),
+            (["scripts/tests/fixtures/xcodebuild-showsdks-26.6.txt"], set(policy.JOBS)),
+            (["scripts/principle-gates-lib.sh"], set(policy.JOBS)),
+            (["scripts/compare-effect-timings.sh"], set(policy.JOBS)),
+            (["scripts/dependabot-merge-policy.py", "scripts/ci-cache.py"], set(policy.JOBS)),
             (["Tools/generate-docc.sh"], docs),
             (["docs/contracts/doc-swift-fence-review.tsv"], docs),
             (["scripts/check-doc-copyable-examples.rb"], docs),
@@ -95,11 +123,35 @@ class SelectionTests(unittest.TestCase):
             ([".github/workflows/coverage.yml"], {"policy", "docs-required", "coverage"}),
             ([".github/workflows/asan.yml"], {"policy", "docs-required", "lint", "address-sanitizer"}),
             ([".github/dependabot.yml"], {"policy", "docs-required"}),
+            ([".coderabbit.yaml"], {"policy", "docs-required"}),
             ([".github/ISSUE_TEMPLATE/bug_report.md"], {"policy", "docs-required"}),
             ([".github/workflows/dependabot-auto-merge.yml"], {"policy", "docs-required"}),
             ([".github/workflows/dependabot-review-notice.yml"], {"policy", "docs-required"}),
             ([".github/workflows/dependabot-ready.yml"], {"policy", "docs-required"}),
             ([".github/workflows/dependabot-rebase.yml"], {"policy", "docs-required"}),
+            ([".github/workflows/ci-capacity-rerun.yml"], {"policy", "docs-required"}),
+            ([".github/workflows/merged-pr-cleanup.yml"], {"policy", "docs-required"}),
+            ([".github/workflows/swift-6-2.yml"], {"policy", "docs-required"}),
+            ([".github/workflows/benchmark-trend.yml"], {"policy", "docs-required"}),
+            ([".github/workflows/contract-fixture-measurement.yml"], {"policy", "docs-required"}),
+            ([".github/workflows/runtime-provisioning-probe.yml"], {"policy", "docs-required"}),
+            ([".github/workflows/ci-multiplatform.yml"], {"policy", "docs-required"}),
+            ([".github/workflows/release-kotlin.yml"], {"policy", "docs-required"}),
+            ([".github/workflows/release-typescript.yml"], {"policy", "docs-required"}),
+            (["kotlin/inno-flow-core/build.gradle.kts"], {"policy", "docs-required"}),
+            (["typescript/package-lock.json"], {"policy", "docs-required"}),
+            (["scripts/check-multiplatform-contract.sh"], {"policy", "docs-required"}),
+            (["typescript/package-lock.json", ".github/workflows/ci-multiplatform.yml"], {"policy", "docs-required"}),
+            # Their Markdown stays with the other documentation, and a neighbouring
+            # path or a Swift change beside the package keeps its own requirement.
+            (["kotlin/README.md"], markdown),
+            (["typescript/packages/core/README.md"], markdown),
+            (["typescript/docs/guide.mdx"], set(policy.JOBS)),
+            (["kotlinx/build.gradle.kts"], set(policy.JOBS)),
+            (["scripts/kotlin/tool.py"], set(policy.JOBS)),
+            (["scripts/check-multiplatform-contract.rb"], set(policy.JOBS)),
+            (["typescript/package-lock.json", "Sources/InnoFlowCore/Store.swift"], set(policy.JOBS)),
+            (["typescript/package-lock.json", "contracts/conformance/counter-v1.json"], set(policy.JOBS)),
             (["docs/contracts/coverage-policy.json"], set(policy.JOBS)),
             (["docs/contracts/runtime-test-inventory.json"], set(policy.JOBS)),
             (["docs/contracts/release-evidence-policy.json"], set(policy.JOBS)),
@@ -158,7 +210,8 @@ class SelectionTests(unittest.TestCase):
                         policy.evaluate(plan, results(plan))
         # Removing the opt-in label recomputes the current exact change selection.
         removed = policy.make_plan("pull_request", pr(action="unlabeled"), ["README.md"])
-        self.assertTrue(all(removed["jobs"].values()))  # No content proof: full fallback.
+        # No content proof: every job that reads Markdown, and no other.
+        self.assertEqual(selected(removed), {"policy", "docs-required", "lint", "documentation", "principle-gates", "coverage"})
 
     def test_full_branches_queue_dispatch_and_empty_diff(self):
         for name, event in [
@@ -394,6 +447,337 @@ class RequiredTests(unittest.TestCase):
                 with self.subTest(command=command, result=result):
                     self.assertEqual(proc.returncode, 1)
                     self.assertEqual(proc.stdout, f"::error title=CI policy rejected::ci-plan: expected success, got '{result}'\n")
+
+
+WORKFLOWS = ".github/workflows/"
+
+
+def candidates(root=ROOT):
+    """Workflows, scripts and tools, tracked or new, apart from the planner and its tests."""
+    listed = subprocess.check_output([
+        "git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard",
+        "--", "scripts", "Tools", ".github/workflows"], text=True).split("\0")
+    return sorted(name for name in listed
+                  if name and name != "scripts/ci-policy.py" and not name.startswith("scripts/tests/"))
+
+
+def named_by(pattern, names, root=ROOT):
+    found = set()
+    for name in names:
+        path = root / name
+        if not path.is_file():
+            continue  # Deleted in the working tree but still in the index.
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        if re.search(pattern, text):
+            found.add(name)
+    return found
+
+
+def package_root_pattern():
+    roots = "|".join(re.escape(root.rstrip("/")) for root in policy.MULTIPLATFORM_ROOTS)
+    return rf"(?<![\w.-])(?:{roots})/"
+
+
+class OutsideGraphTests(unittest.TestCase):
+    """A path the planner gives no job must stay unread by the jobs of the CI graph."""
+
+    GRAPH = {"ci.yml", "coverage.yml", "docs.yml"}
+    MULTIPLATFORM_WORKFLOWS = {"ci-multiplatform.yml", "release-kotlin.yml", "release-typescript.yml"}
+    # Reviewed readers of each workflow without impact. Every one runs in the
+    # policy job, which each plan selects, in Multiplatform CI, or in a
+    # coordinator that runs from main outside this graph. A reader that only a
+    # selected job runs gives the workflow that job as its impact instead.
+    READERS = {
+        "dependabot-auto-merge.yml": {
+            "scripts/check-ci-workflows.py", "scripts/check-public-operations.py",
+            "scripts/ci-cleanup-workflows.json", "scripts/dependabot-arm-policy.py",
+            "scripts/dependabot-merge-policy.py", "scripts/dependabot-ready-policy.py"},
+        "dependabot-review-notice.yml": {
+            WORKFLOWS + "dependabot-auto-merge.yml", "scripts/check-public-operations.py",
+            "scripts/dependabot-merge-policy.py"},
+        "dependabot-ready.yml": {
+            WORKFLOWS + "dependabot-auto-merge.yml", "scripts/check-ci-workflows.py",
+            "scripts/check-public-operations.py", "scripts/ci-cleanup-workflows.json",
+            "scripts/dependabot-merge-policy.py", "scripts/dependabot-ready-policy.py"},
+        "dependabot-rebase.yml": {"scripts/check-public-operations.py", "scripts/dependabot-rebase.py"},
+        "ci-capacity-rerun.yml": {
+            WORKFLOWS + "dependabot-auto-merge.yml", "scripts/check-ci-efficiency-selftest.sh",
+            "scripts/check-ci-efficiency.rb", "scripts/check-ci-workflows.py",
+            "scripts/check-public-operations.py", "scripts/ci-capacity-rerun.py"},
+        "merged-pr-cleanup.yml": {"scripts/merged_pr_cleanup.py"},
+        "swift-6-2.yml": {
+            WORKFLOWS + "ci-capacity-rerun.yml", "scripts/check-ci-efficiency-selftest.sh",
+            "scripts/check-ci-efficiency.rb", "scripts/check-public-operations.py",
+            "scripts/ci-capacity-rerun.py"},
+        "benchmark-trend.yml": {"scripts/check-ci-efficiency-selftest.sh", "scripts/check-ci-efficiency.rb"},
+        "contract-fixture-measurement.yml": {"scripts/check-ci-efficiency.rb"},
+        "runtime-provisioning-probe.yml": {"scripts/check-ci-efficiency.rb"},
+        "ci-multiplatform.yml": {
+            "scripts/check-ci-efficiency-selftest.sh", "scripts/check-multiplatform-ci.py",
+            "scripts/check-multiplatform-contract.sh"},
+        "release-kotlin.yml": {"scripts/check-multiplatform-contract.sh"},
+        "release-typescript.yml": {"scripts/check-multiplatform-contract.sh"},
+    }
+
+    def test_the_graph_calls_no_workflow_without_impact(self):
+        def called(name):
+            text = (ROOT / WORKFLOWS / name).read_text()
+            return set(re.findall(r"uses:\s*['\"]?(?:\./|[\w.-]+/[\w.-]+/)\.github/workflows/([\w.-]+)", text))
+        graph, pending = set(), {"ci.yml"}
+        while pending:
+            name = pending.pop()
+            graph.add(name)
+            pending |= called(name) - graph
+        self.assertEqual(graph, self.GRAPH)
+        for name, impact in policy.WORKFLOW_IMPACT.items():
+            with self.subTest(name):
+                self.assertTrue((ROOT / WORKFLOWS / name).is_file())
+                if name in graph:
+                    self.assertTrue(impact)
+        self.assertEqual({name for name, impact in policy.WORKFLOW_IMPACT.items() if not impact},
+                         set(self.READERS))
+
+    def test_only_reviewed_files_name_a_workflow_without_impact(self):
+        names = candidates()
+        for workflow, reviewed in self.READERS.items():
+            with self.subTest(workflow):
+                unreviewed = named_by(re.escape(workflow), names) - {WORKFLOWS + workflow} - reviewed
+                self.assertFalse(unreviewed, "a job of the CI graph that runs one of these needs "
+                                 f"{workflow} in its impact: {sorted(unreviewed)}")
+
+    def test_only_multiplatform_tooling_reads_the_multiplatform_packages(self):
+        names = candidates()
+        tools = set(policy.MULTIPLATFORM_TOOLS)
+        workflows = {WORKFLOWS + name for name in self.MULTIPLATFORM_WORKFLOWS}
+        self.assertEqual(policy.MULTIPLATFORM_ROOTS, ("kotlin/", "typescript/"))
+        for tool in tools:
+            with self.subTest(tool):
+                self.assertTrue((ROOT / tool).is_file())
+                callers = named_by(re.escape(Path(tool).name), names) - {tool} - tools - workflows
+                self.assertFalse(callers, f"{tool} also runs outside Multiplatform CI: {sorted(callers)}")
+        readers = named_by(package_root_pattern(), names) - tools - workflows
+        self.assertFalse(readers, f"read the Kotlin or TypeScript package outside Multiplatform CI: {sorted(readers)}")
+
+    def test_multiplatform_ci_validates_every_pull_request(self):
+        # The planner leaves the packages to this workflow, so no path or
+        # branch filter may keep it from a pull request into main or develop.
+        text = (ROOT / WORKFLOWS / "ci-multiplatform.yml").read_text()
+        triggers = text[text.index("\non:\n"):text.index("\nconcurrency:\n")]
+        self.assertIn("\n  pull_request:\n    branches: [main, develop]\n", triggers)
+        self.assertIn("\n  merge_group:\n", triggers)
+        self.assertIsNone(re.search(r"paths|branches-ignore|types:\s*\[(?!checks_requested\])", triggers))
+        for job in ("contracts", "kotlin-tests", "typescript-tests", "android-runtime"):
+            self.assertIn(f"\n  {job}:\n", text)
+
+    def test_reader_scan_finds_a_reader_outside_the_tooling(self):
+        with tempfile.TemporaryDirectory(prefix="innoflow-ci-readers-") as directory:
+            root = Path(directory)
+            (root / "scripts/tests").mkdir(parents=True)
+            (root / ".github/workflows").mkdir(parents=True)
+            files = {
+                "scripts/gate.sh": 'grep -F version "$ROOT/typescript/package.json"\n',
+                "scripts/build.sh": "./kotlin/gradlew -p kotlin test\n",
+                "scripts/unrelated.sh": "echo org.jetbrains.kotlin/plugin javascript/ my-typescript/ kotlin\n",
+                "scripts/ci-policy.py": 'MULTIPLATFORM_ROOTS = ("kotlin/", "typescript/")\n',
+                "scripts/tests/test_gate.py": '"kotlin/"\n',
+                ".github/workflows/ci.yml": "run: scripts/gate.sh\n",
+                ".github/workflows/swift-6-2.yml": "name: Swift 6.2\n",
+                ".github/workflows/reader.yml": "paths: ['.github/workflows/swift-6-2.yml']\n",
+            }
+            for name, text in files.items():
+                (root / name).write_text(text)
+            subprocess.check_call(["git", "-C", directory, "init", "-q"])
+            names = candidates(root)
+            self.assertEqual(names, sorted(set(files) - {"scripts/ci-policy.py", "scripts/tests/test_gate.py"}))
+            self.assertEqual(named_by(package_root_pattern(), names, root), {"scripts/gate.sh", "scripts/build.sh"})
+            self.assertEqual(named_by(re.escape("swift-6-2.yml"), names, root) - {WORKFLOWS + "swift-6-2.yml"},
+                             {WORKFLOWS + "reader.yml"})
+            self.assertEqual(named_by(re.escape("gate.sh"), names, root), {WORKFLOWS + "ci.yml"})
+
+
+def job_blocks(workflow, root=ROOT):
+    """The text of each job of a workflow, by job id."""
+    text = (root / WORKFLOWS / workflow).read_text()
+    blocks, current = {}, None
+    for line in text[text.index("\njobs:\n") + len("\njobs:\n"):].splitlines(keepends=True):
+        match = re.fullmatch(r"  ([\w-]+):\s*\n", line)
+        if match:
+            current = match[1]
+            blocks[current] = ""
+        elif current:
+            blocks[current] += line
+    return blocks
+
+
+def tool_pattern(tool):
+    """A file name, or for a Python module also the name another module imports."""
+    name = Path(tool).name
+    names = [re.escape(name)]
+    if name.endswith(".py") and name[:-3].isidentifier():
+        names.append(re.escape(name[:-3]) + r"(?!\.)")
+    return r"(?<![\w.-])(?:" + "|".join(names) + r")(?![\w-])"
+
+
+def swift_files(root=ROOT):
+    listed = subprocess.check_output(["git", "-C", str(root), "ls-files", "-z", "--cached", "--others",
+                                      "--exclude-standard", "--", "*.swift"], text=True).split("\0")
+    return sorted(name for name in listed if name and not name.startswith(("kotlin/", "typescript/")))
+
+
+def gate_functions(root=ROOT):
+    """Each shell function of the principle gate library with the functions it names."""
+    bodies, current = {}, None
+    for line in (root / "scripts/principle-gates-lib.sh").read_text().splitlines():
+        match = re.match(r"([A-Za-z_]\w*)\(\) \{", line)
+        if match:
+            current = match[1]
+            bodies[current] = []
+        elif line == "}":
+            current = None
+        elif current:
+            bodies[current].append(line)
+    bodies = {name: "\n".join(lines) for name, lines in bodies.items()}
+    calls = {name: {other for other in bodies if other != name and
+                    re.search(r"(?<![\w-])" + re.escape(other) + r"(?![\w-])", body)}
+             for name, body in bodies.items()}
+    return bodies, calls
+
+
+class JobInputTests(unittest.TestCase):
+    """The jobs a tool or a Markdown file selects are the selectable jobs that read it."""
+
+    # CI Plan, the policy job and the two aggregates run for every plan.
+    ALWAYS = {"ci-plan", "policy", "docs-required", "ci-required"}
+    GRAPH = {"ci.yml", "coverage.yml", "docs.yml"}
+    MARKDOWN = r"[\w*/-]\.mdx?\b"
+    # Reviewed files that name a Markdown file, with where each one runs.
+    MARKDOWN_READERS = {
+        # The policy job, the planner and the aggregates: every plan.
+        "scripts/check-doc-links.py", "scripts/check-readme-parity.py",
+        "scripts/check-validation-prerequisites-selftest.sh", "scripts/ci_prose_impact.py",
+        "scripts/check-package-index.py",
+        # Lint: fence syntax, the fence ledger and the copyable examples.
+        "scripts/doc-example-contexts.rb", "scripts/check-doc-copyable-examples.rb",
+        "scripts/report-doc-fence-review.rb", "scripts/report-doc-fence-review-selftest.rb",
+        "scripts/inventory-doc-swift-blocks.rb", "scripts/inventory-doc-swift-blocks-selftest.rb",
+        "scripts/check-release-evidence-workflow.rb",
+        # The static principles: contract text and release sync.
+        "scripts/principle-gates-lib.sh", "scripts/principle-gates-selftest.sh", "scripts/check-release-sync.sh",
+        # Outside the graph: coordinators, release and multiplatform workflows.
+        "scripts/ci-capacity-rerun.py", "scripts/check-multiplatform-contract.sh",
+        "Tools/extract-release-notes.sh", WORKFLOWS + "benchmark-trend.yml", WORKFLOWS + "cd.yml",
+        WORKFLOWS + "ci-capacity-rerun.yml", WORKFLOWS + "swift-6-2.yml",
+    }
+    # Fixture manifests exclude their README from a target; nothing opens it.
+    SWIFT_MARKDOWN = {
+        "Tests/Fixtures/CollectionLifetimeConsumer/Package.swift",
+        "Tests/Fixtures/DefaultIsolationConsumer/Package.swift",
+        "Tests/Fixtures/EffectExecutionConsumer/Package.swift",
+        "Tests/Fixtures/TestFlowTaskConsumer/Package.swift",
+    }
+
+    def test_only_the_policy_job_and_coordinators_name_ci_automation(self):
+        names = candidates()
+        blocks = job_blocks("ci.yml")
+        self.assertTrue(self.ALWAYS < set(blocks))
+        reusable = "".join((ROOT / WORKFLOWS / name).read_text() for name in sorted(self.GRAPH - {"ci.yml"}))
+        outside = {name for name in names if name.startswith(WORKFLOWS) and Path(name).name not in self.GRAPH}
+        tools = policy.AUTOMATION_TOOLS | policy.PRINCIPLE_TOOLS
+        self.assertFalse(policy.AUTOMATION_TOOLS & policy.PRINCIPLE_TOOLS)
+        swift = "".join((ROOT / name).read_text(encoding="utf-8") for name in swift_files())
+        for tool in sorted(tools):
+            with self.subTest(tool):
+                self.assertTrue((ROOT / tool).is_file())
+                pattern = tool_pattern(tool)
+                allowed = tools | outside | {WORKFLOWS + "ci.yml"}
+                runs_in = set(self.ALWAYS)
+                if tool in policy.PRINCIPLE_TOOLS:
+                    allowed |= {"scripts/principle-gates-lib.sh", "scripts/principle-gates-selftest.sh"}
+                    runs_in |= {"principle-gates"}
+                unreviewed = named_by(pattern, names) - {tool} - allowed
+                self.assertFalse(unreviewed, f"a selectable job that runs one of these needs {tool} "
+                                 f"in its impact: {sorted(unreviewed)}")
+                selectable = sorted(job for job, text in blocks.items()
+                                    if job not in runs_in and re.search(pattern, text))
+                self.assertFalse(selectable, f"{tool} is named by jobs outside its impact")
+                self.assertIsNone(re.search(pattern, reusable), f"{tool} is named by a reusable workflow")
+                # Some Swift tests execute repository scripts; none may be a tool.
+                self.assertIsNone(re.search(pattern, swift), f"{tool} is named by Swift code")
+
+    def test_no_job_reads_the_review_bot_configuration(self):
+        self.assertEqual(policy.path_impact(".coderabbit.yaml")[0], set())
+        self.assertTrue((ROOT / ".coderabbit.yaml").is_file())
+        self.assertFalse(named_by(r"coderabbit\.ya?ml", candidates()))
+
+    def test_tools_are_scripts_and_their_tests_outside_the_planner(self):
+        planner = {"scripts/ci-policy.py", "scripts/ci_prose_impact.py", "scripts/main-ci-reuse-policy.py",
+                   "scripts/ci-metadata-policy.py", "scripts/tests/test_ci_policy.py",
+                   "scripts/tests/test_ci_prose_impact.py", "scripts/tests/test_main_ci_reuse_policy.py",
+                   "scripts/tests/test_ci_metadata_policy.py", "scripts/tests/test_ci_event_routing.py"}
+        tools = policy.AUTOMATION_TOOLS | policy.PRINCIPLE_TOOLS | policy.MULTIPLATFORM_TOOLS
+        self.assertFalse(tools & planner)
+        self.assertFalse(tools & (policy.DOC_TOOLS | policy.DOC_CONTRACTS))
+        for path in sorted(tools | planner):
+            with self.subTest(path):
+                self.assertTrue(path.startswith("scripts/"))
+                self.assertTrue((ROOT / path).is_file())
+        for path in sorted(planner):
+            self.assertEqual(policy.path_impact(path)[0], set(policy.JOBS), path)
+
+    def test_only_reviewed_files_name_markdown(self):
+        self.assertEqual(policy.MARKDOWN_READERS, {"lint", "documentation", "principle-gates"})
+        unreviewed = named_by(self.MARKDOWN, candidates()) - self.MARKDOWN_READERS
+        self.assertFalse(unreviewed, "a job that runs one of these reads Markdown and belongs in "
+                         f"MARKDOWN_READERS unless every plan selects it: {sorted(unreviewed)}")
+        quoted = {name for name in swift_files()
+                  if re.search(r'"[^"\n]*\.mdx?"', (ROOT / name).read_text(encoding="utf-8"))}
+        self.assertFalse(quoted - self.SWIFT_MARKDOWN, f"Swift code opens Markdown: {sorted(quoted - self.SWIFT_MARKDOWN)}")
+
+    def test_release_and_consumer_entry_points_read_no_markdown(self):
+        # These entry points source the gate library, whose other functions read
+        # documentation. The release configuration runs in a job that Markdown
+        # does not select, so its functions may name Markdown only as paths.
+        bodies, calls = gate_functions()
+        for entry in ("run_release_configuration_checks", "run_independent_consumer_checks"):
+            reached, pending = set(), {entry}
+            while pending:
+                name = pending.pop()
+                reached.add(name)
+                pending |= calls[name] - reached
+            readers = {name for name in reached if re.search(self.MARKDOWN, bodies[name])}
+            with self.subTest(entry):
+                self.assertEqual(readers, {"configure_principle_gate_paths"})
+        paths = bodies["configure_principle_gate_paths"]
+        self.assertIsNone(re.search(r"\b(?:cat|grep|rg|sed|awk|head|tail|ruby|python3?|source)\b|\$\(|<", paths))
+        self.assertIn('source "$SCRIPT_DIR/principle-gates-lib.sh"', (ROOT / "scripts/check-release-configuration.sh").read_text())
+        self.assertIn("run_release_configuration_checks", (ROOT / "scripts/check-release-configuration.sh").read_text())
+
+    def test_scans_find_a_new_reader(self):
+        with tempfile.TemporaryDirectory(prefix="innoflow-ci-inputs-") as directory:
+            root = Path(directory)
+            (root / "scripts").mkdir()
+            (root / WORKFLOWS).mkdir(parents=True)
+            files = {
+                "scripts/gate.sh": 'grep -F contract "$ROOT/docs/GUIDE.md"\npython3 scripts/publish-docs.py\n',
+                "scripts/wait.py": "import metadata_wait\n",
+                "scripts/unrelated.sh": "echo publish-docs.pyc metadata_wait.other checksum.md5\n",
+                WORKFLOWS + "ci.yml": "name: CI\njobs:\n  policy:\n    run: scripts/check.sh\n"
+                                      "  tests:\n    run: |\n      swift test\n      scripts/gate.sh\n",
+            }
+            for name, text in files.items():
+                (root / name).write_text(text)
+            subprocess.check_call(["git", "-C", directory, "init", "-q"])
+            names = candidates(root)
+            self.assertEqual(named_by(self.MARKDOWN, names, root), {"scripts/gate.sh"})
+            self.assertEqual(named_by(tool_pattern("scripts/publish-docs.py"), names, root), {"scripts/gate.sh"})
+            self.assertEqual(named_by(tool_pattern("scripts/metadata_wait.py"), names, root), {"scripts/wait.py"})
+            blocks = job_blocks("ci.yml", root)
+            self.assertEqual(set(blocks), {"policy", "tests"})
+            self.assertIn("scripts/gate.sh", blocks["tests"])
+            self.assertNotIn("scripts/gate.sh", blocks["policy"])
 
 
 if __name__ == "__main__":
