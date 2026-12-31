@@ -646,6 +646,38 @@ def gate_functions(root=ROOT):
     return bodies, calls
 
 
+REVIEW_BOT_EDITS = ("high_level_summary", "auto_apply_labels")
+
+
+def parsed_yaml(*texts):
+    """Each YAML text as the value it parses to."""
+    # Ruby/Psych is already required by CI policy; do not add a Python YAML dependency.
+    with tempfile.TemporaryDirectory(prefix="innoflow-yaml-") as directory:
+        paths = [Path(directory) / f"{index}.yaml" for index in range(len(texts))]
+        for path, text in zip(paths, texts):
+            path.write_text(text)
+        return json.loads(subprocess.check_output([
+            "ruby", "-rjson", "-ryaml", "-e",
+            "puts JSON.generate(ARGV.map { |p| YAML.safe_load(File.read(p), aliases: false) })",
+            *map(str, paths)], text=True))
+
+
+def review_bot_edits(text, config):
+    """Why a CodeRabbit configuration may still edit a pull request's description or labels."""
+    reviews = config.get("reviews") if isinstance(config, dict) else None
+    reviews = reviews if isinstance(reviews, dict) else {}
+    settings = re.sub(r"(?m)#.*$", "", text)
+    problems = []
+    for key in REVIEW_BOT_EDITS:
+        # The value CodeRabbit reads is the one under `reviews`, and only a boolean turns it off.
+        if reviews.get(key) is not False:
+            problems.append(f"reviews.{key} is not false")
+        # Psych keeps the last of a repeated key; another reader may reject the file or keep the first.
+        if len(re.findall(rf"\b{key}\b[\"']?\s*:", settings)) != 1:
+            problems.append(f"{key} is not set exactly once")
+    return problems
+
+
 class JobInputTests(unittest.TestCase):
     """The jobs a tool or a Markdown file selects are the selectable jobs that read it."""
 
@@ -715,16 +747,48 @@ class JobInputTests(unittest.TestCase):
     def test_the_review_bot_edits_no_pull_request_description_or_label(self):
         # Each edit of the description and each label is an `edited` or
         # `labeled` event, which starts a metadata-only CI run.
-        settings = {}
-        for line in (ROOT / ".coderabbit.yaml").read_text().splitlines():
-            match = re.fullmatch(r"\s+([a-z_]+):\s*(true|false)\s*(?:#.*)?", line)
-            if match:
-                self.assertNotIn(match[1], settings)
-                settings[match[1]] = match[2]
-        self.assertEqual(settings.get("high_level_summary"), "false")
-        self.assertNotEqual(settings.get("auto_apply_labels"), "true")
+        text = (ROOT / ".coderabbit.yaml").read_text()
+        self.assertEqual(review_bot_edits(text, *parsed_yaml(text)), [])
         events = (ROOT / WORKFLOWS / "ci.yml").read_text()
         self.assertIn("    types: [opened, synchronize, reopened, labeled, unlabeled, edited]\n", events)
+
+    def test_only_the_parsed_review_settings_hold_the_review_bot(self):
+        quiet = "reviews:\n  high_level_summary: false\n  auto_apply_labels: false\n"
+        edits = {
+            # The same key in another section, or in none, is not the setting.
+            "reviews: {high_level_summary: true}\nchat:\n  high_level_summary: false\n"
+            "  auto_apply_labels: false\n": {"reviews.high_level_summary is not false",
+                                             "high_level_summary is not set exactly once",
+                                             "reviews.auto_apply_labels is not false"},
+            "chat:\n  high_level_summary: false\n  auto_apply_labels: false\n": {
+                "reviews.high_level_summary is not false", "reviews.auto_apply_labels is not false"},
+            "high_level_summary: false\nauto_apply_labels: false\n": {
+                "reviews.high_level_summary is not false", "reviews.auto_apply_labels is not false"},
+            "reviews: [high_level_summary, auto_apply_labels]\n": {
+                "reviews.high_level_summary is not false", "high_level_summary is not set exactly once",
+                "reviews.auto_apply_labels is not false", "auto_apply_labels is not set exactly once"},
+            # A default is not a setting, and a string is not a boolean.
+            "reviews:\n  high_level_summary: false\n": {
+                "reviews.auto_apply_labels is not false", "auto_apply_labels is not set exactly once"},
+            quiet.replace("summary: false", "summary: 'false'"): {"reviews.high_level_summary is not false"},
+            quiet.replace("labels: false", "labels: true"): {"reviews.auto_apply_labels is not false"},
+            # A comment sets nothing.
+            "reviews:\n  # high_level_summary: false\n  auto_apply_labels: false\n": {
+                "reviews.high_level_summary is not false", "high_level_summary is not set exactly once"},
+        }
+        commented = quiet + "  # high_level_summary: true\n"
+        configs = parsed_yaml(quiet, commented, *edits)
+        self.assertEqual(configs[0], {"reviews": {"high_level_summary": False, "auto_apply_labels": False}})
+        self.assertEqual(review_bot_edits(quiet, configs[0]), [])
+        self.assertEqual(review_bot_edits(commented, configs[1]), [])
+        for (text, expected), config in zip(edits.items(), configs[2:]):
+            with self.subTest(text=text):
+                self.assertEqual(set(review_bot_edits(text, config)), expected)
+        # A repeated key is rejected whichever of its values a reader keeps, so no reader parses these.
+        for text in (quiet + "  high_level_summary: true\n",
+                     "reviews: {'high_level_summary': true, high_level_summary: false, auto_apply_labels: false}\n"):
+            with self.subTest(text=text):
+                self.assertEqual(review_bot_edits(text, configs[0]), ["high_level_summary is not set exactly once"])
 
     def test_tools_are_scripts_and_their_tests_outside_the_planner(self):
         planner = {"scripts/ci-policy.py", "scripts/ci_prose_impact.py", "scripts/main-ci-reuse-policy.py",

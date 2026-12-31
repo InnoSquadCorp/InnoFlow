@@ -13,10 +13,12 @@ reviews:
   # and each of those edits is a pull request `edited` event: it started a
   # `CI metadata-only` run, three coordinator wake-ups and a capacity check
   # (21 of the 41 metadata-only runs among the last 100 CI runs on 2026-12-31).
-  # The walkthrough comment still lists the changes.
-  # scripts/tests/test_ci_policy.py holds this setting.
+  # The walkthrough comment still lists the changes. Applying a suggested label
+  # would be a `labeled` event with the same cost, so that default is spelled out.
+  # scripts/tests/test_ci_policy.py holds both settings as parsed under `reviews`.
   high_level_summary: false
-  
+  auto_apply_labels: false
+
   # Review comment style
   comment_mode: concise  # 'concise' or 'verbose'
   
