@@ -66,6 +66,56 @@ struct FixItContentMacroTests {
     #endif
   }
 
+  // The repair turns the property, and the value its observers are handed,
+  // from a `BindableProperty` into the value it holds. It does not rewrite
+  // the code that reads them, which would stop compiling or change meaning.
+  @Test(
+    "the BindableField repair is not offered where an observer reads the rewritten value",
+    arguments: [
+      "didSet { print(oldValue.value) }",
+      "willSet { print(newValue.value) }",
+      "didSet(previous) { print(previous.value) }",
+      "willSet(next) { print(next) }",
+      "didSet { print(step.value) }",
+      "didSet { print(self.step.value) }",
+      "willSet { changes += 1 }\n  didSet { print(`step`) }",
+    ])
+  func bindableFieldRepairWithObserverReadingValueIsWithheld(observers: String) throws {
+    #if canImport(InnoFlowMacros)
+      let field = """
+        var changes = 0
+        var step: BindableProperty<Int> = BindableProperty(1) {
+          \(observers)
+        }
+        """
+      // The warning stays; only its Fix-It is withheld.
+      #expect(try repairs(state: field) == [nil])
+    #endif
+  }
+
+  @Test(
+    "the BindableField repair keeps observers that name the handed value without reading it",
+    arguments: [
+      "didSet(previous) { changes += 1 }",
+      // The implicit name is not the handed value once the observer renames it.
+      "willSet(next) { let newValue = 1; changes += newValue }",
+    ])
+  func bindableFieldRepairKeepsObserverThatDoesNotReadValue(observer: String) throws {
+    #if canImport(InnoFlowMacros)
+      let repair = try #require(
+        try repairs(
+          state: """
+            var changes = 0
+            var step: BindableProperty<Int> = BindableProperty(1) {
+              \(observer)
+            }
+            """
+        ).first ?? nil)
+      #expect(repair.contains("@BindableField var step: Int = 1 {"))
+      #expect(repair.contains(observer))
+    #endif
+  }
+
   @Test("the BindableField repair keeps a comment inside the value it keeps")
   func bindableFieldRepairKeepsCommentInsideValue() throws {
     #if canImport(InnoFlowMacros)

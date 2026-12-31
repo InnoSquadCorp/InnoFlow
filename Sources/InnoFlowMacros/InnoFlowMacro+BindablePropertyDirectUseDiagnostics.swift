@@ -135,7 +135,9 @@ extension InnoFlowMacro {
   /// The rewrite drops nothing the declaration says. Its property observers
   /// move over as they are; a computed property cannot take the wrapper, and
   /// a declaration whose rewrite would lose a comment keeps its warning
-  /// without a Fix-It.
+  /// without a Fix-It. So does one whose observers read the property or the
+  /// value they are handed: the rewrite turns both from a `BindableProperty`
+  /// into the value it holds, and leaves the code that reads them alone.
   private static func bindableFieldReplacement(
     variable: VariableDeclSyntax,
     binding: PatternBindingSyntax,
@@ -166,7 +168,8 @@ extension InnoFlowMacro {
         accessors.allSatisfy({
           $0.accessorSpecifier.tokenKind == .keyword(.willSet)
             || $0.accessorSpecifier.tokenKind == .keyword(.didSet)
-        })
+        }),
+        !accessors.contains(where: { observerReadsRewrittenValue($0, of: fieldName) })
       else {
         return nil
       }
@@ -188,6 +191,31 @@ extension InnoFlowMacro {
       replacement
       .with(\.leadingTrivia, variable.leadingTrivia)
       .with(\.trailingTrivia, variable.trailingTrivia)
+  }
+
+  /// Whether a property observer's body names the property it observes or
+  /// the value it is handed (`oldValue`, `newValue`, or the name the observer
+  /// gives it). After the rewrite each of them is the wrapped value rather
+  /// than a `BindableProperty`, so `oldValue.value` no longer compiles and
+  /// `print(oldValue)` prints something else.
+  ///
+  /// Names are compared as tokens: a local or another type's member of the
+  /// same name counts too, which only withholds a Fix-It.
+  private static func observerReadsRewrittenValue(
+    _ observer: AccessorDeclSyntax,
+    of fieldName: String
+  ) -> Bool {
+    guard let body = observer.body else { return false }
+    let implicitName =
+      observer.accessorSpecifier.tokenKind == .keyword(.willSet) ? "newValue" : "oldValue"
+    let rewritten: Set<String> = [
+      logicalIdentifier(fieldName),
+      observer.parameters.map { logicalIdentifier($0.name) } ?? implicitName,
+    ]
+    return body.tokens(viewMode: .sourceAccurate).contains { token in
+      guard case .identifier = token.tokenKind else { return false }
+      return rewritten.contains(logicalIdentifier(token))
+    }
   }
 
   /// Recovers the wrapped value spelling from an initializer that explicitly

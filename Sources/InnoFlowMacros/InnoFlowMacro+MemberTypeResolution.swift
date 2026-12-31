@@ -102,6 +102,11 @@ extension InnoFlowMacro {
 
   /// The member of the feature `type` spells, if it spells one: `Name`,
   /// `Self.Name` or `Feature.Name`.
+  ///
+  /// What stands in front of the feature's name is not looked at
+  /// (`App.Feature.Name`): it is the module or a type around the feature, and
+  /// the macro cannot tell either from another type that also nests a
+  /// `Feature`.
   static func spelledFeatureMember(
     _ type: TypeSyntax,
     of feature: StructDeclSyntax

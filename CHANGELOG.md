@@ -204,9 +204,11 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   writes a type in parentheses (`inout (State)`), or, where the feature
   declares `State` or `Action` itself as a typealias, as a feature over
   shared types does (`typealias State = Model`), as the type the typealias
-  stands for (`inout Model`). A typealias declared outside the feature is
-  invisible to the macro, so the compiler reports the redeclaration of the
-  synthesized witness instead.
+  stands for (`inout Model`). A method whose state or action is a generic
+  parameter of its own (`func reduce<Model>(into state: inout Model, …)`) is a
+  helper whatever the parameter is called. A typealias declared outside the
+  feature is invisible to the macro, so the compiler reports the redeclaration
+  of the synthesized witness instead.
 - The optional-payload warning of `@InnoFlow` is decided from the
   syntax tree. It matched the end of the payload's spelling, so it also warned
   for a closure that returns an optional, a container of `.Optional<…>` and
@@ -226,7 +228,10 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   method body or in front of its closing one.
   Where the `BindableProperty` rewrite would still lose a comment, inside the
   `BindableProperty(…)` call it unwraps or in the type annotation, and for a
-  computed property, the warning stays without a Fix-It.
+  computed property, the warning stays without a Fix-It. It also stays without
+  one where an observer reads the property or the value it is handed
+  (`oldValue.value`): the rewrite turns both into the wrapped value and leaves
+  the observer's code as it is.
 - A synthesized `Output` case path compiles when a payload label is
   `self`, `` `inout` `` or a declaration keyword such as `init`, `class` or
   `func`, and when `Output` declares its own `Void` type. A `self` label read

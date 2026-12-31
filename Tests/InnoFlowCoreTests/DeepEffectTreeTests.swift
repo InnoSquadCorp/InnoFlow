@@ -396,6 +396,60 @@ struct DeepEffectTreeTests {
       #expect(store.state.received == skippedDepth)
     }
   }
+
+  // The later child is a tree of empty effects that shares its subtrees, so
+  // entering it costs two visits per level of doubling: the search has to
+  // stop at the work in front of it.
+  @Test(
+    "Work in an earlier child ends the search of a skipped effect before a later child is entered",
+    .timeLimit(.minutes(1))
+  )
+  func skippedSearchStopsAtEarlierWork() async {
+    let store = Store(reducer: SkippedSearchOrderFeature(), initialState: .init())
+
+    let task = store.send(.start)
+    // Reduced in this turn, before the interpreter walks the first effect.
+    store.send(.stop)
+    await task.finish()
+    #expect(store.state.received == 0)
+  }
+}
+
+/// A cancellable merge of one action and a tree that does nothing, which a
+/// later action of the same turn cancels before the interpreter walks it.
+private struct SkippedSearchOrderFeature: Reducer {
+  struct State: Equatable, Sendable {
+    var received = 0
+  }
+
+  enum Action: Equatable, Sendable {
+    case start
+    case stop
+    case leaf
+  }
+
+  private static let job = EffectID("skipped-search-order")
+  /// Each level merges the tree below it with itself: 2^32 leaves.
+  private static let doublings = 32
+
+  func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+    switch action {
+    case .start:
+      // An animation around `.none` is kept, so the merges are not folded
+      // away while the tree is built.
+      var empty = EffectTask<Action>.none.applyingAnimation(
+        EffectAnimation(description: "empty", perform: { $0() }))
+      for _ in 0..<Self.doublings {
+        empty = .merge(empty, empty)
+      }
+      return .merge(.send(.leaf), empty).cancellable(Self.job)
+    case .stop:
+      return .cancel(Self.job)
+    case .leaf:
+      state.received += 1
+      return .none
+    }
+  }
 }
 
 /// How a deep fold comes to be skipped before the interpreter walks it.

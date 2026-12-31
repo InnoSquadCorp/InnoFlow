@@ -31,6 +31,7 @@ METHODS = {
         "staleSelectedStoreParentReleaseContract", "staleSelectedStoreDynamicMemberDebugContract",
         "inactiveSelectedStoreDynamicMemberDebugContract", "viewedRowSelectionDynamicMemberContract",
         "staleRowSelectionDynamicMemberAfterOptionalReadContract", "viewedRowSelectionRequireAliveContract",
+        "viewedRowDroppedSelectionDynamicMemberContract", "unviewedRowDroppedSelectionDynamicMemberContract",
         "viewedRowReleasedSelectionDynamicMemberContract", "viewedRowStoreReleasedSelectionDynamicMemberContract",
         "staleScopedStoreRequireAliveReleaseContract", "inactiveScopedStoreRequireAliveReleaseContract",
     ],
@@ -64,6 +65,8 @@ SCENARIOS = {
         "selected-dynamic-member-source-removed-after-view-read": True,
         "selected-dynamic-member-source-removed-after-optional-read": False,
         "selected-require-alive-source-removed-after-view-read": False,
+        "selected-dynamic-member-viewed-row-dropped": True,
+        "selected-dynamic-member-unviewed-row-dropped": False,
         "selected-dynamic-member-viewed-row-released": False,
         "selected-dynamic-member-viewed-row-store-released": False,
     },
@@ -174,8 +177,8 @@ def inventory(root):
             if suite != "CompileContractTests":
                 require(len(matches) == len(METHODS[suite]), f"unexpected test in suite: {suite}")
             result.update({f"{suite}/{name}()": title for name, title in selected.items()})
-    require(sorted(result) == EXPECTED_IDS, "source inventory must contain exactly 28 functions")
-    require(len(set(result.values())) == 28, "test display names must be unique")
+    require(sorted(result) == EXPECTED_IDS, "source inventory must contain exactly 30 functions")
+    require(len(set(result.values())) == 30, "test display names must be unique")
     return result
 
 
@@ -269,7 +272,7 @@ def validate_events(events, revision):
         require(scenario in expected_scenarios, f"unexpected scenario: {scenario}")
         require((event["status"] == 0) == expected_scenarios[scenario], f"wrong scenario outcome: {scenario}")
         actual_scenarios.append(scenario)
-    require(Counter(actual_scenarios) == Counter(expected_scenarios.keys()), "all 27 subprocess scenarios must run once")
+    require(Counter(actual_scenarios) == Counter(expected_scenarios.keys()), "all 29 subprocess scenarios must run once")
     macro_runtime = [event for event in events if Path(event["executable"]).name == "PublicMacroClient"]
     require(len(macro_runtime) == 1 and macro_runtime[0]["status"] == 0, "macro runtime control must pass")
     require(len(events) == len(compilers) + len(builds) + len(scenarios) + 1, "unexpected captured subprocess")

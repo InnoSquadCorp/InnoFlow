@@ -72,6 +72,41 @@ struct ReduceHelperFeature {
   }
 }
 
+/// The model the feature below shares: its `State` is a typealias of it.
+struct SharedTallyModel: Equatable, Sendable, DefaultInitializable {
+  var entries: [Int] = []
+}
+
+/// A generic method named `reduce(into:action:)` is a helper even when its
+/// parameter is called like the type behind the feature's `State` typealias:
+/// the parameter hides that type, and the synthesized witness sits next to
+/// the method.
+@InnoFlow
+struct GenericReduceHelperFeature {
+  typealias Model = SharedTallyModel
+  typealias State = Model
+
+  enum Action: Equatable, Sendable {
+    case add(Int)
+  }
+
+  var body: some Reducer<State, Action, Never> {
+    Reduce { state, action in
+      reduce(into: &state.entries, action: action)
+      return .none
+    }
+  }
+
+  private func reduce<Model: RangeReplaceableCollection<Int>>(
+    into collection: inout Model, action: Action
+  ) {
+    switch action {
+    case .add(let amount):
+      collection.append(amount)
+    }
+  }
+}
+
 /// Output paths compile whatever a payload label or a nested type is called.
 @InnoFlow
 struct KeywordLabelOutputFeature {
@@ -119,6 +154,14 @@ struct MacroAcceptedShapeTests {
     _ = ReduceHelperFeature().reduce(into: &state, action: .add(3))
     _ = ReduceHelperFeature().reduce(into: &state, action: .add(4))
     #expect(state.total == 7)
+  }
+
+  @Test("a generic reduce helper is called from the synthesized reducer")
+  func genericReduceHelperRuns() {
+    var state = GenericReduceHelperFeature.State()
+    _ = GenericReduceHelperFeature().reduce(into: &state, action: .add(3))
+    _ = GenericReduceHelperFeature().reduce(into: &state, action: .add(4))
+    #expect(state.entries == [3, 4])
   }
 
   @Test("keyword payload labels and a nested Void round-trip through their paths")

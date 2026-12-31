@@ -162,7 +162,9 @@ private final class Identified: Equatable, CustomStringConvertible {
     self.serial = serial
   }
   var description: String { "Identified#\(serial)" }
-  var customMirror: Mirror { Mirror(self, children: ["label": label]) }
+  // A class style, so the diff compares the children, finds them equal, and
+  // falls back to the descriptions.
+  var customMirror: Mirror { Mirror(self, children: ["label": label], displayStyle: .class) }
   static func == (lhs: Identified, rhs: Identified) -> Bool { lhs === rhs }
 }
 

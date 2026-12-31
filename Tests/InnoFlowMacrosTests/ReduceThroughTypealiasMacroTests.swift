@@ -14,6 +14,15 @@ import Testing
   import InnoFlowMacros
 #endif
 
+/// A `reduce(into:action:)` with generic parameters of its own, and whether
+/// the feature around it declares `State` and `Action` as typealiases.
+struct GenericReduce: Sendable, CustomTestStringConvertible {
+  var member: String
+  var aliased = true
+
+  var testDescription: String { member }
+}
+
 /// A typealias the feature declares names the same type as its `State` or
 /// `Action`, so an instance `reduce(into:action:)` written through one is the
 /// feature's own reducer (contract 2): it is rejected with the explicit-reduce
@@ -180,6 +189,53 @@ struct ReduceThroughTypealiasMacroTests {
             "func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action>"
           )
         ))
+    #endif
+  }
+
+  // A generic parameter hides a member of the feature with the same name
+  // inside the method, so the state or action is any type the caller picks:
+  // a helper next to the synthesized witness, whatever the parameter is
+  // called.
+  @Test(
+    "a reduce over a generic parameter of its own is left alone",
+    arguments: [
+      GenericReduce(member: "func reduce<T>(into state: inout T, action: ExternalAction) {}"),
+      // Named like the type the feature's `State` typealias stands for.
+      GenericReduce(
+        member: "func reduce<Model>(into state: inout Model, action: ExternalAction) {}"),
+      GenericReduce(member: "func reduce<M>(into state: inout (M), action: ExternalAction) {}"),
+      // Named like the feature's own `State`, `Action` or typealias.
+      GenericReduce(
+        member: "func reduce<State>(into state: inout State, action: Action) {}", aliased: false),
+      GenericReduce(
+        member: "func reduce<Action>(into state: inout State, action: Action) {}", aliased: false),
+      GenericReduce(member: "func reduce<S>(into state: inout S, action: A) {}", aliased: false),
+    ])
+  func genericParameterReduceIsLeftAlone(reduce: GenericReduce) throws {
+    #if canImport(InnoFlowMacros)
+      let feature = try expand(member: reduce.member, withBody: true, aliasedDomain: reduce.aliased)
+      // A typealiased `State` or `Action` has notes of its own; the helper
+      // adds no diagnostic.
+      #expect(feature.diagnostics.allSatisfy { $0.diagMessage.severity == .note })
+      #expect(
+        feature.members.contains(
+          generatedSource(
+            "func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action>"
+          )
+        ))
+    #endif
+  }
+
+  @Test("a reduce that qualifies the member its generic parameter hides is still rejected")
+  func qualifiedMemberBehindGenericParameterIsRejected() throws {
+    #if canImport(InnoFlowMacros)
+      let feature = try expand(
+        member:
+          "func reduce<State>(into state: inout Self.State, action: Action) -> EffectTask<Action> { .none }",
+        withBody: false
+      )
+      #expect(feature.diagnostics.map(\.message) == [explicitReduceMessage])
+      #expect(feature.members.isEmpty)
     #endif
   }
 
