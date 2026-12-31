@@ -54,7 +54,9 @@ duplicate, unknown, failed, cancelled, or unexpectedly skipped job results.
   the static principles as well, which run it again.
   `scripts/tests/test_ci_policy.py` rejects these declarations once a selectable
   job, a reusable workflow, Swift code or a file outside the reviewed readers
-  names such a path, and pins the files that name Markdown. Until 2026-12-31
+  names such a path, and pins the files that name Markdown and where they run:
+  a job that a Markdown change does not select reaches none of them, directly
+  or through the scripts it names. Until 2026-12-31
   these paths and unproven Markdown selected the full graph, so a lockfile
   update of the TypeScript package or a coordinator fix with its documentation
   ran all 26 macOS jobs. A verified Dependabot PR still selects the full graph

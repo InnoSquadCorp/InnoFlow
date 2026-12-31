@@ -100,7 +100,7 @@ PRINCIPLE_TOOLS = {"scripts/check-ci-efficiency.rb", "scripts/check-ci-efficienc
 # by the static principles (contract text, release sync). DocC stays with it as
 # for proven prose. No build, test, sanitizer, simulator or API job reads it:
 # scripts/tests/test_ci_policy.py pins the scripts and the Swift files that
-# name a Markdown file.
+# name a Markdown file, and that no other job reaches one of those scripts.
 MARKDOWN_READERS = {"lint", "documentation", "principle-gates"}
 DOC_TOOLS = {
     "Tools/generate-docc.sh", "scripts/check-doc-contract.sh",

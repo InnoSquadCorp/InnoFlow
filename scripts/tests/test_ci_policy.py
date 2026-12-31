@@ -621,29 +621,110 @@ def tool_pattern(tool):
     return r"(?<![\w.-])(?:" + "|".join(names) + r")(?![\w-])"
 
 
+def tool_stem(tool):
+    """Text that every match of tool_pattern holds, so a plain search can rule a text out first."""
+    name = Path(tool).name
+    return name[:-3] if name.endswith(".py") and name[:-3].isidentifier() else name
+
+
 def swift_files(root=ROOT):
+    """Swift files outside the Kotlin and TypeScript packages, tracked or new, that the working tree has."""
     listed = subprocess.check_output(["git", "-C", str(root), "ls-files", "-z", "--cached", "--others",
                                       "--exclude-standard", "--", "*.swift"], text=True).split("\0")
-    return sorted(name for name in listed if name and not name.startswith(("kotlin/", "typescript/")))
+    # The index still lists a file that was deleted from the working tree and not yet staged.
+    return sorted(name for name in listed if name and not name.startswith(("kotlin/", "typescript/")) and
+                  (root / name).is_file())
+
+
+GATE_LIBRARY = "scripts/principle-gates-lib.sh"
+# The gate function that names Markdown without reading it: it assigns the paths the other functions read.
+GATE_PATHS = "configure_principle_gate_paths"
+
+
+def shell_word(name):
+    return r"(?<![\w-])" + re.escape(name) + r"(?![\w-])"
 
 
 def gate_functions(root=ROOT):
-    """Each shell function of the principle gate library with the functions it names."""
-    bodies, current = {}, None
-    for line in (root / "scripts/principle-gates-lib.sh").read_text().splitlines():
-        match = re.match(r"([A-Za-z_]\w*)\(\) \{", line)
-        if match:
-            current = match[1]
+    """Each shell function of the principle gate library, the functions it names, and the library's top level."""
+    bodies, top, current, close = {}, [], None, None
+    for line in (root / GATE_LIBRARY).read_text().splitlines():
+        match = re.match(r"([A-Za-z_]\w*)\(\) ([{(])", line)
+        if match and current is None:
+            # The body is a brace group or, for a function that runs in a subshell, a parenthesized list.
+            current, close = match[1], {"{": "}", "(": ")"}[match[2]]
             bodies[current] = []
-        elif line == "}":
+        elif current and line == close:
             current = None
         elif current:
             bodies[current].append(line)
+        elif not line.lstrip().startswith("#"):
+            top.append(line)
     bodies = {name: "\n".join(lines) for name, lines in bodies.items()}
-    calls = {name: {other for other in bodies if other != name and
-                    re.search(r"(?<![\w-])" + re.escape(other) + r"(?![\w-])", body)}
+    calls = {name: {other for other in bodies if other != name and re.search(shell_word(other), body)}
              for name, body in bodies.items()}
-    return bodies, calls
+    return bodies, calls, "\n".join(top)
+
+
+def run_graph(names, root=ROOT):
+    """For each readable file, the files it names and the text it runs.
+
+    A script that names the gate library runs the library functions it names
+    and the functions those call, not the whole library. The path table is not
+    text it runs, but a file the table names is a file the script names.
+    """
+    own = {}
+    for name in names:
+        path = root / name
+        if not path.is_file():
+            continue  # Deleted in the working tree but still in the index.
+        try:
+            own[name] = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+    patterns = {name: (tool_stem(name), re.compile(tool_pattern(name))) for name in own}
+    library = patterns.get(GATE_LIBRARY, (None, None))[1]
+    bodies, calls, _ = gate_functions(root) if library else ({}, {}, "")
+    named, texts = {}, {}
+    for name, text in own.items():
+        functions, skipped = set(), {name}
+        if library and name != GATE_LIBRARY and library.search(text):
+            skipped.add(GATE_LIBRARY)
+            pending = {function for function in bodies if re.search(shell_word(function), text)}
+            while pending:
+                function = pending.pop()
+                functions.add(function)
+                pending |= calls[function] - functions
+        texts[name] = "\n".join([text] + [bodies[function] for function in sorted(functions - {GATE_PATHS})])
+        everything = "\n".join([text] + [bodies[function] for function in sorted(functions)])
+        named[name] = {other for other, (stem, pattern) in patterns.items()
+                       if other not in skipped and stem in everything and pattern.search(everything)}
+    return named, texts
+
+
+def reach(text, named, runs=lambda name: True):
+    """The files a text names and the files those name in turn, each with the file that named it.
+
+    A name is not a call, so this holds at least the files that running the text runs.
+    """
+    via = {name: None for name in named if tool_stem(name) in text and re.search(tool_pattern(name), text)}
+    pending = list(via)
+    while pending:
+        name = pending.pop()
+        if not runs(name):
+            continue
+        for other in sorted(named[name] - set(via)):
+            via[other] = name
+            pending.append(other)
+    return via
+
+
+def chain(name, via):
+    """How a reach came to a file: the file, the file that named it, and so on."""
+    names = [name]
+    while via[names[-1]]:
+        names.append(via[names[-1]])
+    return " <- ".join(names)
 
 
 REVIEW_BOT_EDITS = ("high_level_summary", "auto_apply_labels")
@@ -737,6 +818,13 @@ class JobInputTests(unittest.TestCase):
         "Tests/Fixtures/DefaultIsolationConsumer/Package.swift",
         "Tests/Fixtures/EffectExecutionConsumer/Package.swift",
         "Tests/Fixtures/TestFlowTaskConsumer/Package.swift",
+    }
+
+    # Scripts that Swift tests execute, each with its one line that names the
+    # principle gates: a comment and a usage text, which run nothing.
+    GATE_MENTIONS = {
+        "scripts/compare-effect-timings.sh": "# mirrors the rest of the shell math used by `principle-gates.sh`.",
+        "scripts/compare-reducer-composition-perf.sh": "`scripts/principle-gates.sh`.'",
     }
 
     def test_only_the_policy_job_and_coordinators_name_ci_automation(self):
@@ -867,7 +955,7 @@ class JobInputTests(unittest.TestCase):
         # These entry points source the gate library, whose other functions read
         # documentation. The release configuration runs in a job that Markdown
         # does not select, so its functions may name Markdown only as paths.
-        bodies, calls = gate_functions()
+        bodies, calls, top = gate_functions()
         for entry in ("run_release_configuration_checks", "run_independent_consumer_checks"):
             reached, pending = set(), {entry}
             while pending:
@@ -876,11 +964,54 @@ class JobInputTests(unittest.TestCase):
                 pending |= calls[name] - reached
             readers = {name for name in reached if re.search(self.MARKDOWN, bodies[name])}
             with self.subTest(entry):
-                self.assertEqual(readers, {"configure_principle_gate_paths"})
-        paths = bodies["configure_principle_gate_paths"]
+                self.assertEqual(readers, {GATE_PATHS})
+        paths = bodies[GATE_PATHS]
         self.assertIsNone(re.search(r"\b(?:cat|grep|rg|sed|awk|head|tail|ruby|python3?|source)\b|\$\(|<", paths))
+        # Sourcing the library runs its top level, which reads nothing and runs the gates only when executed itself.
+        self.assertIsNone(re.search(self.MARKDOWN, top))
+        self.assertEqual({name for name in bodies if re.search(shell_word(name), top)}, {"run_principle_gates"})
+        self.assertIn('if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then\n  run_principle_gates "$@"\nfi', top)
+        # A function that runs in a subshell is a function too: the selftests it runs read Markdown.
+        self.assertIn("principle-gates-selftest.sh", bodies["run_gate_negative_controls"])
         self.assertIn('source "$SCRIPT_DIR/principle-gates-lib.sh"', (ROOT / "scripts/check-release-configuration.sh").read_text())
         self.assertIn("run_release_configuration_checks", (ROOT / "scripts/check-release-configuration.sh").read_text())
+
+    def test_only_the_jobs_markdown_selects_run_a_file_that_names_markdown(self):
+        # test_only_reviewed_files_name_markdown pins which files name Markdown.
+        # This pins where they run: a job that a Markdown change does not select
+        # reaches none of them, directly or through the scripts it names.
+        named, texts = run_graph(candidates())
+        for name, mention in self.GATE_MENTIONS.items():
+            lines = [line.strip() for line in (ROOT / name).read_text().splitlines() if "principle-gates" in line]
+            self.assertEqual(lines, [mention], name)
+            self.assertIn("scripts/principle-gates.sh", named[name])
+            named[name] = named[name] - {"scripts/principle-gates.sh"}
+        blocks = job_blocks("ci.yml")
+        selected = self.ALWAYS | policy.MARKDOWN_READERS
+        self.assertTrue(selected < set(blocks))
+        # A job runs the scripts it names and the reusable workflows of this graph; any other workflow it names is data.
+        runs = lambda name: not name.startswith(WORKFLOWS) or Path(name).name in self.GRAPH - {"ci.yml"}
+        # Some Swift tests execute repository scripts, and no Markdown change selects them. A comment only mentions one.
+        blocks["Swift code"] = "".join(re.sub(r"(?m)^\s*//.*$", "", (ROOT / name).read_text(encoding="utf-8"))
+                                       for name in swift_files())
+        reached = {job: reach(text, named, runs) for job, text in blocks.items()}
+        readers = {job: {name for name in via if runs(name) and re.search(self.MARKDOWN, texts[name])}
+                   for job, via in reached.items()}
+        for job in sorted(set(blocks) - selected):
+            with self.subTest(job):
+                if job != "Swift code":  # test_only_reviewed_files_name_markdown holds the Markdown Swift code quotes.
+                    self.assertIsNone(re.search(self.MARKDOWN, blocks[job]), f"{job} names Markdown itself")
+                self.assertFalse(readers[job], f"{job} runs a file that names Markdown, and a Markdown change does "
+                                 f"not select it: {sorted(chain(name, reached[job]) for name in readers[job])}")
+        # The scan sees the readers of the jobs that every plan or a Markdown change selects, ...
+        for job in ("policy", "lint", "principle-gates"):
+            self.assertTrue(readers[job], job)
+        # ... and enters the gate library by function: the release configuration sources it and reads no Markdown.
+        self.assertIn("scripts/check-release-configuration.sh", reached["release-tests"])
+        self.assertNotIn(GATE_LIBRARY, reached["release-tests"])
+        # The documentation contract names no Markdown itself; the gate function it calls does.
+        self.assertIsNone(re.search(self.MARKDOWN, (ROOT / "scripts/check-doc-contract.sh").read_text()))
+        self.assertTrue(re.search(self.MARKDOWN, texts["scripts/check-doc-contract.sh"]))
 
     def test_scans_find_a_new_reader(self):
         with tempfile.TemporaryDirectory(prefix="innoflow-ci-inputs-") as directory:
@@ -905,6 +1036,79 @@ class JobInputTests(unittest.TestCase):
             self.assertEqual(set(blocks), {"policy", "tests"})
             self.assertIn("scripts/gate.sh", blocks["tests"])
             self.assertNotIn("scripts/gate.sh", blocks["policy"])
+
+    def test_reach_follows_scripts_and_enters_the_gate_library_by_function(self):
+        with tempfile.TemporaryDirectory(prefix="innoflow-ci-reach-") as directory:
+            root = Path(directory)
+            (root / "scripts").mkdir()
+            (root / WORKFLOWS).mkdir(parents=True)
+            files = {
+                GATE_LIBRARY: 'ROOT="$(pwd)"\n'
+                              'configure_principle_gate_paths() {\n  GUIDE="$ROOT/docs/GUIDE.md"\n}\n'
+                              'run_docs() {\n  configure_principle_gate_paths\n'
+                              '  grep -F contract "$GUIDE" "$ROOT/README.md"\n}\n'
+                              'run_release() (\n  configure_principle_gate_paths\n  "$SCRIPT_DIR/build.sh"\n)\n'
+                              "# run_docs reads docs/GUIDE.md\n"
+                              'if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then\n  run_docs\nfi\n',
+                "scripts/release.sh": 'source "$SCRIPT_DIR/principle-gates-lib.sh"\nrun_release\n',
+                "scripts/docs.sh": 'source "$SCRIPT_DIR/principle-gates-lib.sh"\nrun_docs\n',
+                "scripts/wrapper.sh": '"$SCRIPT_DIR/gate.sh"\n',
+                "scripts/gate.sh": 'grep -F contract "$ROOT/docs/GUIDE.md"\n',
+                "scripts/build.sh": "swift build\n",
+                WORKFLOWS + "docs.yml": "jobs:\n  build:\n    run: scripts/docs.sh\n",
+                WORKFLOWS + "cd.yml": "jobs:\n  notes:\n    run: scripts/gate.sh\n",
+                WORKFLOWS + "ci.yml": "name: CI\njobs:\n"
+                                      "  tests:\n    run: |\n      swift test\n      scripts/wrapper.sh\n"
+                                      "  release-tests:\n    run: scripts/release.sh\n"
+                                      "  documentation:\n    uses: ./.github/workflows/docs.yml\n"
+                                      "  policy:\n    run: grep -c jobs .github/workflows/cd.yml\n",
+            }
+            for name, text in files.items():
+                (root / name).write_text(text)
+            subprocess.check_call(["git", "-C", directory, "init", "-q"])
+            bodies, calls, top = gate_functions(root)
+            self.assertEqual(calls, {GATE_PATHS: set(), "run_docs": {GATE_PATHS}, "run_release": {GATE_PATHS}})
+            self.assertEqual(bodies["run_release"], '  configure_principle_gate_paths\n  "$SCRIPT_DIR/build.sh"')
+            self.assertEqual(top, 'ROOT="$(pwd)"\nif [[ "${BASH_SOURCE[0]}" == "$0" ]]; then\n  run_docs\nfi')
+            named, texts = run_graph(candidates(root), root)
+            runs = lambda name: not name.startswith(WORKFLOWS) or Path(name).name == "docs.yml"
+            reached = {job: reach(text, named, runs) for job, text in job_blocks("ci.yml", root).items()}
+            readers = {job: {name for name in via if runs(name) and re.search(self.MARKDOWN, texts[name])}
+                       for job, via in reached.items()}
+            # A wrapper hides the reader from a search of the job itself.
+            self.assertEqual(reached["tests"], {"scripts/wrapper.sh": None, "scripts/gate.sh": "scripts/wrapper.sh"})
+            self.assertEqual(readers["tests"], {"scripts/gate.sh"})
+            self.assertEqual(chain("scripts/gate.sh", reached["tests"]), "scripts/gate.sh <- scripts/wrapper.sh")
+            # This entry point sources the library for a function that names Markdown only in the path table.
+            self.assertEqual(set(reached["release-tests"]), {"scripts/release.sh", "scripts/build.sh"})
+            self.assertEqual(readers["release-tests"], set())
+            # That one reads Markdown through its function, in a reusable workflow of the graph.
+            self.assertEqual(set(reached["documentation"]), {WORKFLOWS + "docs.yml", "scripts/docs.sh"})
+            self.assertEqual(readers["documentation"], {"scripts/docs.sh"})
+            # A workflow outside the graph is data to the job that names it.
+            self.assertEqual(reached["policy"], {WORKFLOWS + "cd.yml": None})
+            self.assertEqual(readers["policy"], set())
+
+    def test_scans_skip_a_file_deleted_from_the_working_tree(self):
+        with tempfile.TemporaryDirectory(prefix="innoflow-ci-deleted-") as directory:
+            root = Path(directory)
+            for folder in ("kotlin", "scripts"):
+                (root / folder).mkdir()
+            for name in ("Kept.swift", "Gone.swift", "kotlin/Bridge.swift", "scripts/kept.sh", "scripts/gone.sh"):
+                (root / name).write_text("// docs/GUIDE.md\n")
+            subprocess.check_call(["git", "-C", directory, "init", "-q"])
+            subprocess.check_call(["git", "-C", directory, "add", "--", "."])
+            for name in ("Gone.swift", "scripts/gone.sh"):
+                (root / name).unlink()
+            (root / "New.swift").write_text("// docs/GUIDE.md\n")
+            # The index still lists both, as it does until the deletion is staged.
+            listed = subprocess.check_output(["git", "-C", directory, "ls-files", "--cached"], text=True).split()
+            self.assertTrue({"Gone.swift", "scripts/gone.sh"} < set(listed))
+            self.assertEqual(swift_files(root), ["Kept.swift", "New.swift"])
+            self.assertEqual(candidates(root), ["scripts/gone.sh", "scripts/kept.sh"])
+            self.assertEqual(named_by(self.MARKDOWN, candidates(root), root), {"scripts/kept.sh"})
+            named, texts = run_graph(candidates(root), root)
+            self.assertEqual((set(named), set(texts)), ({"scripts/kept.sh"}, {"scripts/kept.sh"}))
 
 
 if __name__ == "__main__":
