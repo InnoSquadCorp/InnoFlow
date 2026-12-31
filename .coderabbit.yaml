@@ -9,8 +9,13 @@ reviews:
   # Review style: 'chill' (friendly) or 'assertive' (strict)
   profile: chill
   
-  # Add high-level summary to PR description
-  high_level_summary: true
+  # No summary in the PR description. CodeRabbit wrote it after every review,
+  # and each of those edits is a pull request `edited` event: it started a
+  # `CI metadata-only` run, three coordinator wake-ups and a capacity check
+  # (21 of the 41 metadata-only runs among the last 100 CI runs on 2026-12-31).
+  # The walkthrough comment still lists the changes.
+  # scripts/tests/test_ci_policy.py holds this setting.
+  high_level_summary: false
   
   # Review comment style
   comment_mode: concise  # 'concise' or 'verbose'

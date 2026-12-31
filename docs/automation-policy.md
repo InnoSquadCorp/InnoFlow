@@ -310,6 +310,10 @@ job inventory and native check provenance. Titles alone are never proof. Pending
 or unverifiable newer metadata blocks bot readiness and makes main reuse fall
 back to full validation. Verified completion wakes reconciliation of the latest
 real CI and native Ready, including when Ready was already green.
+CodeRabbit writes no summary into the PR description (`high_level_summary: false`
+in `.coderabbit.yaml`): it rewrote the description after every review, and those
+edits started 21 of the 41 metadata-only runs among the last 100 CI runs on
+2026-12-31. `scripts/tests/test_ci_policy.py` holds the setting.
 
 The coordinator skips non-PR CI notifications before allocating an inspector and
 skips the Ready planner when its authoritative target list is empty. It starts a

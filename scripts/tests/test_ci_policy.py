@@ -712,6 +712,20 @@ class JobInputTests(unittest.TestCase):
         self.assertTrue((ROOT / ".coderabbit.yaml").is_file())
         self.assertFalse(named_by(r"coderabbit\.ya?ml", candidates()))
 
+    def test_the_review_bot_edits_no_pull_request_description_or_label(self):
+        # Each edit of the description and each label is an `edited` or
+        # `labeled` event, which starts a metadata-only CI run.
+        settings = {}
+        for line in (ROOT / ".coderabbit.yaml").read_text().splitlines():
+            match = re.fullmatch(r"\s+([a-z_]+):\s*(true|false)\s*(?:#.*)?", line)
+            if match:
+                self.assertNotIn(match[1], settings)
+                settings[match[1]] = match[2]
+        self.assertEqual(settings.get("high_level_summary"), "false")
+        self.assertNotEqual(settings.get("auto_apply_labels"), "true")
+        events = (ROOT / WORKFLOWS / "ci.yml").read_text()
+        self.assertIn("    types: [opened, synchronize, reopened, labeled, unlabeled, edited]\n", events)
+
     def test_tools_are_scripts_and_their_tests_outside_the_planner(self):
         planner = {"scripts/ci-policy.py", "scripts/ci_prose_impact.py", "scripts/main-ci-reuse-policy.py",
                    "scripts/ci-metadata-policy.py", "scripts/tests/test_ci_policy.py",
