@@ -87,6 +87,9 @@ struct KeywordLabelOutputFeature {
     case owner(self: Int, other: Int)
     case made(init: Int, other: Int)
     case kind(class: Int, func: Int)
+    case moved(`inout`: Int, other: Int)
+    case kept(first: Int, `inout`: Int)
+    case lent(`inout`: Int)
     case wrapped(Void)
   }
 
@@ -129,6 +132,13 @@ struct MacroAcceptedShapeTests {
     #expect(Output.madeCasePath.extract(.made(init: 3, other: 4))?.other == 4)
     #expect(Output.kindCasePath.embed((class: 5, func: 6)) == .kind(class: 5, func: 6))
     #expect(Output.kindCasePath.extract(.owner(self: 1, other: 2)) == nil)
+    // `inout` is the one keyword a label must keep its backticks for.
+    #expect(Output.movedCasePath.embed((`inout`: 7, other: 8)) == .moved(`inout`: 7, other: 8))
+    #expect(Output.movedCasePath.extract(.moved(`inout`: 7, other: 8))?.0 == 7)
+    #expect(Output.keptCasePath.embed((first: 9, `inout`: 10)) == .kept(first: 9, `inout`: 10))
+    #expect(Output.keptCasePath.extract(.kept(first: 9, `inout`: 10))?.1 == 10)
+    #expect(Output.lentCasePath.embed(11) == .lent(`inout`: 11))
+    #expect(Output.lentCasePath.extract(.lent(`inout`: 11)) == 11)
     #expect(Output.doneCasePath.embed(()) == .done)
     #expect(Output.doneCasePath.extract(.done) != nil)
     #expect(Output.wrappedCasePath.embed(.init()) == .wrapped(.init()))

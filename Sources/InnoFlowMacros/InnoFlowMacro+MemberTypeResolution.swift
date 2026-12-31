@@ -20,28 +20,84 @@ extension InnoFlowMacro {
   /// Whether `type` names the feature's member type `name`: `Name`,
   /// `Self.Name` or `Feature.Name`, compared by logical name, or a
   /// typealias the feature declares directly that leads there
-  /// (`typealias S = State`, also through other such typealiases). The macro
-  /// cannot see a typealias declared outside the feature, and does not follow
-  /// one declared inside `#if` or with generic parameters.
+  /// (`typealias S = State`, also through other such typealiases).
+  ///
+  /// When the feature declares `name` itself as such a typealias
+  /// (`typealias State = Model`), the type it stands for names it too, written
+  /// as the typealias writes it (`Model`, `Self.Model`), as do the typealiases
+  /// that lead to that type. Parentheses around a type do not change it:
+  /// `(State)` is `State`.
+  ///
+  /// The macro cannot see a typealias declared outside the feature, and does
+  /// not follow one declared inside `#if` or with generic parameters.
   static func namesFeatureMember(
     _ name: String,
     _ type: TypeSyntax,
     of feature: StructDeclSyntax
   ) -> Bool {
-    var followed: Set<String> = []
-    var current = type
-    while let member = spelledFeatureMember(current, of: feature) {
-      if member == name {
-        return true
-      }
-      guard followed.insert(member).inserted,
-        let alias = directTypealias(named: member, in: feature.memberBlock)
-      else {
-        return false
-      }
-      current = alias.initializer.value
+    let spellings = typealiasChain(from: type, of: feature)
+    if spellings.contains(where: { spelledFeatureMember($0, of: feature) == name }) {
+      return true
     }
-    return false
+    guard let alias = directTypealias(named: name, in: feature.memberBlock) else {
+      return false
+    }
+    let targets = typealiasChain(from: alias.initializer.value, of: feature)
+    return spellings.contains { spelling in
+      targets.contains { spellSameType(spelling, $0, of: feature) }
+    }
+  }
+
+  /// `type` and the types the feature's direct typealiases lead to from it,
+  /// each without the parentheses around it. A cycle of typealiases ends the
+  /// chain.
+  private static func typealiasChain(
+    from type: TypeSyntax,
+    of feature: StructDeclSyntax
+  ) -> [TypeSyntax] {
+    var chain = [unparenthesized(type)]
+    var followed: Set<String> = []
+    while chain.count <= maximumResolutionDepth,
+      let member = spelledFeatureMember(chain[chain.count - 1], of: feature),
+      followed.insert(member).inserted,
+      let alias = directTypealias(named: member, in: feature.memberBlock)
+    {
+      chain.append(unparenthesized(alias.initializer.value))
+    }
+    return chain
+  }
+
+  /// `type` without parentheses around it: `((State))` is `State`. A tuple
+  /// with a label, or with more or fewer than one element, is another type.
+  static func unparenthesized(_ type: TypeSyntax) -> TypeSyntax {
+    var current = type
+    while let tuple = current.as(TupleTypeSyntax.self), tuple.elements.count == 1,
+      let element = tuple.elements.first,
+      element.firstName == nil, element.secondName == nil, element.inoutKeyword == nil,
+      element.ellipsis == nil
+    {
+      current = element.type
+    }
+    return current
+  }
+
+  /// Whether two types written in the feature spell the same type: the same
+  /// member of the feature (`Model`, `Self.Model`, `Feature.Model`), or the
+  /// same tokens, compared by logical name.
+  private static func spellSameType(
+    _ first: TypeSyntax,
+    _ second: TypeSyntax,
+    of feature: StructDeclSyntax
+  ) -> Bool {
+    if let firstMember = spelledFeatureMember(first, of: feature),
+      let secondMember = spelledFeatureMember(second, of: feature)
+    {
+      return firstMember == secondMember
+    }
+    func spelling(_ type: TypeSyntax) -> [String] {
+      type.tokens(viewMode: .sourceAccurate).map { logicalIdentifier($0) }
+    }
+    return spelling(first) == spelling(second)
   }
 
   /// The member of the feature `type` spells, if it spells one: `Name`,

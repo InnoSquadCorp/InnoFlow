@@ -216,19 +216,17 @@ public struct PhaseMap<State: Sendable, Action: Sendable, Phase: Hashable & Send
   ///
   /// Missing triggers are ordered by the description of their source phase,
   /// and within one phase in the order its expected triggers are given.
+  /// Source phases that print alike, such as a case whose payload hides its
+  /// value in its description, are ordered by their stored values as `dump`
+  /// prints them. Phases that still read the same there keep no particular
+  /// order among themselves, and neither do phases whose stored values print
+  /// in hash order, such as a `Set` payload.
   public func validationReport(
     expectedTriggersByPhase: [Phase: [PhaseMapExpectedTrigger<Action>]] = [:]
   ) -> PhaseMapValidationReport<Phase> {
     var missingTriggers: [PhaseMapValidationReport<Phase>.MissingTrigger] = []
 
-    // A dictionary's iteration order changes between processes. Order the
-    // source phases by description, and keep each phase's triggers in the
-    // order given, so the report and its error text are reproducible.
-    let orderedPhases = expectedTriggersByPhase.keys
-      .map { (phase: $0, description: String(describing: $0), detail: String(reflecting: $0)) }
-      .sorted { ($0.description, $0.detail) < ($1.description, $1.detail) }
-
-    for (phase, _, _) in orderedPhases {
+    for phase in Self.reproducibleOrder(of: expectedTriggersByPhase.keys) {
       let expectedTriggers = expectedTriggersByPhase[phase] ?? []
       let declaredTransitions = (rulesBySourcePhase[phase] ?? []).flatMap(\.transitions)
 
@@ -246,6 +244,50 @@ public struct PhaseMap<State: Sendable, Action: Sendable, Phase: Hashable & Send
       missingTriggers: missingTriggers,
       duplicateSourcePhases: duplicateSourcePhases
     )
+  }
+
+  /// `phases` in an order that does not depend on the layout of the
+  /// dictionary they come from, whose iteration order changes between
+  /// processes: by description, then by reflection.
+  ///
+  /// Two phases can share both, for example the cases `.loading(token)` of a
+  /// token whose description hides its value. Such phases are ordered by
+  /// their stored values, which `dump` prints whatever a description says.
+  /// The dump is taken only for phases that tie, so a map whose phases print
+  /// differently pays nothing for it.
+  private static func reproducibleOrder(of phases: some Collection<Phase>) -> [Phase] {
+    let described =
+      phases
+      .map { (phase: $0, description: String(describing: $0), detail: String(reflecting: $0)) }
+      .sorted { ($0.description, $0.detail) < ($1.description, $1.detail) }
+
+    var ordered: [Phase] = []
+    ordered.reserveCapacity(described.count)
+    var start = described.startIndex
+    while start < described.endIndex {
+      var end = described.index(after: start)
+      while end < described.endIndex,
+        described[end].description == described[start].description,
+        described[end].detail == described[start].detail
+      {
+        end = described.index(after: end)
+      }
+      if described.distance(from: start, to: end) == 1 {
+        ordered.append(described[start].phase)
+      } else {
+        ordered +=
+          described[start..<end]
+          .map { entry -> (phase: Phase, storedValues: String) in
+            var storedValues = ""
+            dump(entry.phase, to: &storedValues)
+            return (entry.phase, storedValues)
+          }
+          .sorted { $0.storedValues < $1.storedValues }
+          .map(\.phase)
+      }
+      start = end
+    }
+    return ordered
   }
 
   private static func makeRulesBySourcePhase(

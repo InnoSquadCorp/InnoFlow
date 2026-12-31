@@ -26,7 +26,7 @@
     "Tests/InnoFlowCoreTests/CollectionScopeObservationTests.swift": "53e4b0f56d3bf718555929f15da13ed27d18e75435f69c42ca4ad431c7a05497",
     "Tests/InnoFlowCoreTests/CompletionRelayConsistencyTests.swift": "33f09c88171a71b7251f49950e00c3633546520f232f8993ea5e1bb4b6aa50ab",
     "Tests/InnoFlowCoreTests/DeepEffectTraversalTests.swift": "72d62318abf96d44d4a92e110c5a67daaacbbed97d2af39cfd9f20ea8b41ede3",
-    "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift": "f1ed899b4c8d2278f37522fde4242726a980c394b9f644032820aeed56039ebc",
+    "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift": "5f3b94f3112636480349d55a650291015bb0f358b199ea054e0c36c47f1c4d4e",
     "Tests/InnoFlowCoreTests/DiagnosticsRingConsistencyTests.swift": "0605f6ac5c7e57e96a7d2d74b9887851cd2f0d2652a75a63976b5a4d6e7c548e",
     "Tests/InnoFlowCoreTests/DropReportCancellationIDTests.swift": "3d0086c7558441802f95790380f002a9f31b2888dfd2ff2a35f0f61bd1844936",
     "Tests/InnoFlowCoreTests/DropReportTimingTests.swift": "3eb256be160ae5d99da59cf735687eaf0b6b20781f6daa5ce62eae2ff0a31a08",
@@ -46,7 +46,7 @@
     "Tests/InnoFlowCoreTests/PerformanceSemanticsConsistencyTests.swift": "aff5ff49ea8001e3eaaa573ffc1922089992c7bcf018a93987be01090021efb6",
     "Tests/InnoFlowCoreTests/PhaseMapDiagnosticsAdaptersTests.swift": "01f4e6798002315c41df222ae7b1e8892b1b135576866118a563d5b11e5b9c7d",
     "Tests/InnoFlowCoreTests/PhaseMapPerfTests.swift": "4a1c83ac301ed4c55e8748c3be8eb4fedc6531c72a4d99cf9e1c325abf3e223d",
-    "Tests/InnoFlowCoreTests/PhaseMapValidationReportOrderTests.swift": "97cc71e1898b1c84454d4b252709f28c61b74a407725433d5c4ee5a3a5b11d2a",
+    "Tests/InnoFlowCoreTests/PhaseMapValidationReportOrderTests.swift": "d12922a350af3ee32ccc56f85c41fec0c2ea7fcc09f52f434540346287fa320c",
     "Tests/InnoFlowCoreTests/PhaseValidationReducerDiagnosticsTests.swift": "6f81c43cd73c73a6b51bb1b3f7489d41d5b51c78e8b66b2ff106a1014fd7c339",
     "Tests/InnoFlowCoreTests/ProjectionLifetimeConsistencyTests.swift": "82e23756c447a0d53d56e99dc7d60961a9359a804c07c1b2fc3094233e02c537",
     "Tests/InnoFlowCoreTests/ProjectionObserverRegistryPerfTests.swift": "5d5b8d4d67266c0e06bd76eb86522ededa022e361a2887441bc36242a9b69faa",
@@ -82,6 +82,7 @@
     "Tests/InnoFlowMacrosTests/ConditionTriviaMacroTests.swift": "3065e9fde67f840cd2fc774f34e98a9606e330dd44517c208315e6bc86ad3391",
     "Tests/InnoFlowMacrosTests/ConditionalMacroConsistencyTests.swift": "919fa1183ea9b3b624e777fd285f33b41fd81167d17dda347207c167d3bc722c",
     "Tests/InnoFlowMacrosTests/ExplicitReduceMigrationMacroTests.swift": "7e3b67b076784587e2f978398adb5c8df2100d2e8b1532de23800b7ba0e2ffd3",
+    "Tests/InnoFlowMacrosTests/FixItContentMacroTests.swift": "04bac4b7737abf05f7704dd9d06ca6644428b96004765b2cbe638959f2d681b3",
     "Tests/InnoFlowMacrosTests/FixItSourceFidelityMacroTests.swift": "cedba16e54a1450c706e830a8fb09037b5861524610e5b66936e00ced7a87803",
     "Tests/InnoFlowMacrosTests/IdentifierConsistencyMacroTests.swift": "38e8482f83d1df8be8a6d25fbd0869e5819d1fe9cb793eedbc39b8d9f7f18dd7",
     "Tests/InnoFlowMacrosTests/InnoFlowBindableFieldDiagnosticsTests.swift": "271950f401c2e4e247feae5187ee1c7af693d9a9bab16307103ac22b63be8e3a",
@@ -96,7 +97,7 @@
     "Tests/InnoFlowMacrosTests/PhaseTotalityCalleeSpellingMacroTests.swift": "579b3d94706857917d65d0b12370ac928dc14123d8609c4d481b523247d497cb",
     "Tests/InnoFlowMacrosTests/PhaseTotalityMapTypeMacroTests.swift": "5d1605c24e485956c6f5bfea166e617ad9d3e14e96fb86bf094fe2b0333d7407",
     "Tests/InnoFlowMacrosTests/ReduceHelperMacroTests.swift": "9492d3e4d269b5c85f324e78faef677e684bec64b01f9f71f561f495f264292c",
-    "Tests/InnoFlowMacrosTests/ReduceThroughTypealiasMacroTests.swift": "5a2971a19a40bead06c8539f9fc462c4fbee415a804cbca1e00ffb1d4a305cbd",
+    "Tests/InnoFlowMacrosTests/ReduceThroughTypealiasMacroTests.swift": "27fc16024b6662513487fa6dbe309ccc220e9261dd435fa813a513bcddb8dbed",
     "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift": "a255e068780467687b77cf77fdf2bef39436fe41c1497249c0ea13be29cc160b",
     "Tests/InnoFlowMacrosTests/StrictPhaseTotalityMacroTests.swift": "bcff11bda89ff43af4a4c75ffb9054fafe3e2b152b23d5bf2997777977614713",
     "Tests/InnoFlowSwiftUIIntegrationTests/EffectTaskTests.swift": "85dd38ebfb87df9403a42df9390d33094a33ff25cfc777e2e11c9d7f32724339",
@@ -110,7 +111,7 @@
     "Tests/InnoFlowSwiftUITests/CollectionRowRemovalTests.swift": "ef8afcba8b72a78e137ce61a154603ece80c5e896b78595e17fb10787e69b41e",
     "Tests/InnoFlowSwiftUITests/CollectionRowRemovedSendTests.swift": "f2e55977cc69b707fc71e1c31d1d5e2a39d08f1471fd639b2f47c037a99b7bc6",
     "Tests/InnoFlowSwiftUITests/CollectionRowUnreadValueRemovalTests.swift": "6b4c741a512de2cb570f06fe3a203f8e77af0b9432dbe94afae00abf05aa7792",
-    "Tests/InnoFlowSwiftUITests/CollectionRowViewedRemovalTests.swift": "afbfd551ed277976a38e549fc4f73b5046063970f583b6782d0f62eab7f17b10",
+    "Tests/InnoFlowSwiftUITests/CollectionRowViewedRemovalTests.swift": "8ea3631cb482d8fa954f243c3e18e529935ad411f4d8e5e8fa64f80acba755e4",
     "Tests/InnoFlowSwiftUITests/StorePresentationTests.swift": "b3a2a50cc9066f01862f015a9fd830fa9fb848ea327e611990124764a5404eb0",
     "Tests/InnoFlowSwiftUITests/StoreSwiftUIBindingTests.swift": "bf2638238ecbcd23717fa55dcc5e7a9f5848576820994dd6107d4f845418a06a",
     "Tests/InnoFlowTestingTestSupport/TimingScenarioSupport.swift": "9e629462abe2cdb039970faf85f4e2d75aaccbba750f5783f1821f5805f88c84",
@@ -159,7 +160,7 @@
     "Tests/InnoFlowTestingTests/TestStorePhaseTransitionTests.swift": "95922bc85c238bffb8a9840829a604e81672f1bc4673e0a0e13e805ab1efe3c7",
     "Tests/InnoFlowTestingTests/TestStoreReceiveTests.swift": "74a2940702f4cbbf8eb4c7b20c60aa4debd210b0f42b997d7f7eb90c4d0619cb",
     "Tests/InnoFlowTestingTests/TestStoreReductionTurnCancellationTests.swift": "5fe01980f6e38fb4bc07b716acc0e67bdd4da15977c868e20da22fa3b78d0f1b",
-    "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift": "f3cb59afae352c7fd6f3f8ac826d7a682add3dd8451933174616f13bff2c511b",
+    "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift": "73ed23fdeebc27fae3e98d22a3492bf7bb88fa75265e7d3bf0469bcd604a97a6",
     "Tests/InnoFlowTestingTests/TestStoreTerminalVerificationTests.swift": "4926a48338f468b90835c4dd47fa4afa0fea67cb70c349a8fd640ab215c0566e",
     "Tests/InnoFlowTestingTests/TestStoreThrottleHeldFrameObligationTests.swift": "fc739cd80ec023b624be73bdcd8ae566d7527f1ed0a46997904a07c7349bb92e",
     "Tests/InnoFlowTestingTests/TestStoreThrottleUnrelatedCancellationTests.swift": "3dd44b797d3fdb21976ab2b9c3871bf7ce344a5042b0123177c02c9d75f83067",
@@ -179,7 +180,7 @@
     "Tests/InnoFlowTests/EffectTimingTrendScriptTests.swift": "8f13449f06bbf7627cc472c6b38fd91f209e3273ac916baeee8d03e223a01a3f",
     "Tests/InnoFlowTests/ForEachIdentifiedReducerTests.swift": "a0c66001e80a6d555030f067b1c307d09b839faa13671c7e358e48b0291ecf00",
     "Tests/InnoFlowTests/IdentifiedArrayModifyContractTests.swift": "8f95be5a28b71acc0eb23e04f1288b75dbb79dbe3d73330438a57f08367bb63b",
-    "Tests/InnoFlowTests/MacroAcceptedShapeTests.swift": "7b497e22b27b8329b1a11523cf54f283de2d68f82c29de015f21dfdedc5f5ea9",
+    "Tests/InnoFlowTests/MacroAcceptedShapeTests.swift": "75b94358bb4d0d45e485e7c2c06bbd966f4450e304a08b156df74b4ad16faab2",
     "Tests/InnoFlowTests/MacroDeclarationSiteConsumerTests.swift": "cc9688b2989a85daf8fc22f6d817800f0b5e822f7d9c8c6d3f26f402371b0bcf",
     "Tests/InnoFlowTests/MacroIdentifierConsistencyTests.swift": "e6bc3f5ec0a0edad95d95cb0f01005c13982593a19fbc0e2863539e53ac7f85a",
     "Tests/InnoFlowTests/MacroMigrationConsistencyTests.swift": "3da67c0fc92611400c212c30d18e8957d7248493590b2f9c3e4c6cdad891646c",
@@ -191,11 +192,11 @@
     "Tests/InnoFlowTests/ReducerCompositionPerfComparisonScriptTests.swift": "a902fd81edaf194a20b96f71f136f11dcaba572544f6fedbbda3bb1809cc5fbf",
     "Tests/InnoFlowTests/ReducerOutputTests.swift": "5f8c1e3868b71f195c96abf1b5a60f8ca909e24f5177083ebfe6fccda7fe09b1",
     "Tests/InnoFlowTests/SingleScopeCacheTests.swift": "a27e969a6c53f6c04c695f4b62b655f29d9db0585036d38eaf00f5cd401e2426",
-    "Tests/InnoFlowTests/SubprocessContractTests.swift": "5a754d88882a179bacfcdef14d4dbd4315fa0ff92cf06c728075fc17640ef414",
+    "Tests/InnoFlowTests/SubprocessContractTests.swift": "950a272a09b977b1883449459d5e6b9998cc82c917d0a05e41965353f507c5c3",
     "Tests/InnoFlowTests/Support/CompiledHarnessCache.swift": "1d0fb071fabc4f06a61544bf7536edd6761421c046762c86abb134e03df87c98",
     "Tests/InnoFlowTests/Support/EffectTimingBaselineSupport.swift": "57ea54e88c05ee16e35c47f6a95be65292ee740b72474a2469918cf0c29ade2e",
     "Tests/InnoFlowTests/TestStoreFinishTests.swift": "fe1f80563e8a0acc159bcfa37568981f40b5e17fb81f567ba223f9e2dc38a6fe",
-    "Tests/InnoFlowTests/TestSupport.swift": "4ef4b082ceba73be4e27915e0361aa48a1c2d8ded7c3c27d7713e16863a4e1b6"
+    "Tests/InnoFlowTests/TestSupport.swift": "8a3e7413dca51382fadeb15f4068c6f6b66918ea3958d2190812b66149bce8e2"
   },
   "tests": [
     {
@@ -591,7 +592,7 @@
       "displayName": "A deep tree collects the cancellation identifiers of every level",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
       "identifier": "DeepEffectTreeTests/deepTreeCollectsEveryIdentifier()",
-      "line": 326,
+      "line": 333,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -600,7 +601,7 @@
       "displayName": "A deep fold lifted through Scope reduces every action",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
       "identifier": "DeepEffectTreeTests/liftedDeepFoldReducesEveryAction(_:)",
-      "line": 299,
+      "line": 306,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -609,7 +610,7 @@
       "displayName": "Releasing a deep fold takes no native stack per level",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
       "identifier": "DeepEffectTreeTests/releasingDeepFold(_:)",
-      "line": 339,
+      "line": 346,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -618,7 +619,16 @@
       "displayName": "Releasing a deep tree keeps the deep subtrees another tree still holds",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
       "identifier": "DeepEffectTreeTests/releasingKeepsSharedSubtrees()",
-      "line": 353,
+      "line": 360,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\n    \"A deep fold whose cancellation ID is cancelled before its walk is skipped\",\n    arguments: DeepSkippedFold.allCases\n  )",
+      "conditionalContexts": [],
+      "displayName": "A deep fold whose cancellation ID is cancelled before its walk is skipped",
+      "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
+      "identifier": "DeepEffectTreeTests/skippingDeepFold(_:)",
+      "line": 374,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -627,7 +637,7 @@
       "displayName": "map and mapOutput rebuild a tree node for node",
       "file": "Tests/InnoFlowCoreTests/DeepEffectTreeTests.swift",
       "identifier": "DeepEffectTreeTests/transformsRebuildTheSameTree(depth:)",
-      "line": 314,
+      "line": 321,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -1617,7 +1627,7 @@
       "displayName": "the error text does not depend on the dictionary layout",
       "file": "Tests/InnoFlowCoreTests/PhaseMapValidationReportOrderTests.swift",
       "identifier": "PhaseMapValidationReportOrderTests/errorTextIsReproducible()",
-      "line": 63,
+      "line": 109,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -1626,7 +1636,16 @@
       "displayName": "missing triggers follow the source phase description, then the given trigger order",
       "file": "Tests/InnoFlowCoreTests/PhaseMapValidationReportOrderTests.swift",
       "identifier": "PhaseMapValidationReportOrderTests/missingTriggersAreOrdered()",
-      "line": 49,
+      "line": 66,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"source phases that print alike are ordered by their stored values\")",
+      "conditionalContexts": [],
+      "displayName": "source phases that print alike are ordered by their stored values",
+      "file": "Tests/InnoFlowCoreTests/PhaseMapValidationReportOrderTests.swift",
+      "identifier": "PhaseMapValidationReportOrderTests/phasesThatPrintAlikeAreOrdered()",
+      "line": 80,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -3814,6 +3833,42 @@
       "target": "InnoFlowMacrosTests"
     },
     {
+      "attribute": "@Test(\"the BindableField repair keeps a comment inside the value it keeps\")",
+      "conditionalContexts": [],
+      "displayName": "the BindableField repair keeps a comment inside the value it keeps",
+      "file": "Tests/InnoFlowMacrosTests/FixItContentMacroTests.swift",
+      "identifier": "FixItContentMacroTests/bindableFieldRepairKeepsCommentInsideValue()",
+      "line": 69,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
+      "attribute": "@Test(\"the BindableField repair keeps the property observers\")",
+      "conditionalContexts": [],
+      "displayName": "the BindableField repair keeps the property observers",
+      "file": "Tests/InnoFlowMacrosTests/FixItContentMacroTests.swift",
+      "identifier": "FixItContentMacroTests/bindableFieldRepairKeepsObservers()",
+      "line": 24,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
+      "attribute": "@Test(\n    \"the BindableField repair is not offered where it would drop content\",\n    arguments: [\n      // A comment inside the initializer the repair unwraps.\n      \"var step: BindableProperty<Int> = BindableProperty(/* the default */ 1)\",\n      \"var step: BindableProperty<Int> = BindableProperty(1 /* the default */)\",\n      \"var step: /* storage */ BindableProperty<Int> = BindableProperty(1)\",\n      // A computed property cannot take the wrapper.\n      \"var step: BindableProperty<Int> { BindableProperty(1) }\",\n      \"var step: BindableProperty<Int> { get { BindableProperty(1) } set {} }\",\n    ])",
+      "conditionalContexts": [],
+      "displayName": "the BindableField repair is not offered where it would drop content",
+      "file": "Tests/InnoFlowMacrosTests/FixItContentMacroTests.swift",
+      "identifier": "FixItContentMacroTests/bindableFieldRepairThatWouldDropContentIsWithheld(field:)",
+      "line": 51,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
+      "attribute": "@Test(\"the explicit-reduce repair keeps the comments of the method body\")",
+      "conditionalContexts": [],
+      "displayName": "the explicit-reduce repair keeps the comments of the method body",
+      "file": "Tests/InnoFlowMacrosTests/FixItContentMacroTests.swift",
+      "identifier": "FixItContentMacroTests/explicitReduceRepairKeepsBodyComments()",
+      "line": 80,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
       "attribute": "@Test(\"the BindableField repair keeps the line break, indentation and doc comment\")",
       "conditionalContexts": [],
       "displayName": "the BindableField repair keeps the line break, indentation and doc comment",
@@ -4804,7 +4859,7 @@
       "target": "InnoFlowMacrosTests"
     },
     {
-      "attribute": "@Test(\n    \"a reduce over the feature's State and Action through its typealiases is rejected and repaired\",\n    arguments: [\n      \"inout S, action: A) -> EffectTask<A>\",\n      \"inout Self.S, action: Self.A) -> EffectTask<Action>\",\n      \"inout Feature.S, action: Feature.A) -> EffectTask<Action>\",\n      \"inout ChainedS, action: ChainedA) -> EffectTask<ChainedA>\",\n      \"inout QualifiedS, action: QualifiedA) -> EffectTask<Action>\",\n      \"inout S, action: Action) -> EffectTask<Action>\",\n      \"inout State, action: A) -> EffectTask<Action>\",\n    ])",
+      "attribute": "@Test(\n    \"a reduce over the feature's State and Action through its typealiases is rejected and repaired\",\n    arguments: [\n      \"inout S, action: A) -> EffectTask<A>\",\n      \"inout Self.S, action: Self.A) -> EffectTask<Action>\",\n      \"inout Feature.S, action: Feature.A) -> EffectTask<Action>\",\n      \"inout ChainedS, action: ChainedA) -> EffectTask<ChainedA>\",\n      \"inout QualifiedS, action: QualifiedA) -> EffectTask<Action>\",\n      \"inout S, action: Action) -> EffectTask<Action>\",\n      \"inout State, action: A) -> EffectTask<Action>\",\n      // Parentheses around a type do not change it.\n      \"inout (State), action: (Action)) -> EffectTask<Action>\",\n      \"inout ((S)), action: (Self.A)) -> EffectTask<(A)>\",\n    ])",
       "conditionalContexts": [],
       "displayName": "a reduce over the feature's State and Action through its typealiases is rejected and repaired",
       "file": "Tests/InnoFlowMacrosTests/ReduceThroughTypealiasMacroTests.swift",
@@ -4818,7 +4873,25 @@
       "displayName": "the repair of a reduce written through typealiases moves its body into Reduce",
       "file": "Tests/InnoFlowMacrosTests/ReduceThroughTypealiasMacroTests.swift",
       "identifier": "ReduceThroughTypealiasMacroTests/aliasSpelledReduceRepair()",
-      "line": 54,
+      "line": 57,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
+      "attribute": "@Test(\n    \"a reduce over another type than the feature's typealiased State is left alone\",\n    arguments: [\n      \"func reduce(into state: inout Other, action: ExternalAction) {}\",\n      \"func reduce(into state: inout (Model, Model), action: ExternalAction) {}\",\n    ])",
+      "conditionalContexts": [],
+      "displayName": "a reduce over another type than the feature's typealiased State is left alone",
+      "file": "Tests/InnoFlowMacrosTests/ReduceThroughTypealiasMacroTests.swift",
+      "identifier": "ReduceThroughTypealiasMacroTests/aliasTargetHelperKeepsTodaysBehaviour(member:)",
+      "line": 165,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
+      "attribute": "@Test(\n    \"a reduce over the types the feature's State and Action typealiases stand for is rejected and repaired\",\n    arguments: [\n      \"inout Model, action: ExternalAction) -> EffectTask<ExternalAction>\",\n      \"inout Self.Model, action: Action) -> EffectTask<Action>\",\n      \"inout Feature.Model, action: ExternalAction) -> EffectTask<Action>\",\n      \"inout M, action: ExternalAction) -> EffectTask<ExternalAction>\",\n      \"inout (Model), action: (ExternalAction)) -> EffectTask<Action>\",\n      \"inout State, action: Action) -> EffectTask<Action>\",\n    ])",
+      "conditionalContexts": [],
+      "displayName": "a reduce over the types the feature's State and Action typealiases stand for is rejected and repaired",
+      "file": "Tests/InnoFlowMacrosTests/ReduceThroughTypealiasMacroTests.swift",
+      "identifier": "ReduceThroughTypealiasMacroTests/aliasTargetSpelledReduceIsRejected(signature:)",
+      "line": 142,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -4827,7 +4900,7 @@
       "displayName": "a reduce whose types the feature's typealiases do not lead to State and Action is left alone",
       "file": "Tests/InnoFlowMacrosTests/ReduceThroughTypealiasMacroTests.swift",
       "identifier": "ReduceThroughTypealiasMacroTests/unresolvedAliasKeepsTodaysBehaviour(member:)",
-      "line": 138,
+      "line": 188,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -7080,7 +7153,7 @@
       "displayName": "A hosted row read only through a selection shows its last value after its removal",
       "file": "Tests/InnoFlowSwiftUITests/CollectionRowViewedRemovalTests.swift",
       "identifier": "CollectionRowViewedRemovalTests/hostedRowReadThroughASelectionRemovedWhileAnotherValueInvalidatesIt(invalidation:kind:)",
-      "line": 256,
+      "line": 282,
       "target": "InnoFlowSwiftUITests"
     },
     {
@@ -7091,7 +7164,7 @@
       "displayName": "A hosted row removed while another value invalidates its body shows its last snapshot",
       "file": "Tests/InnoFlowSwiftUITests/CollectionRowViewedRemovalTests.swift",
       "identifier": "CollectionRowViewedRemovalTests/hostedRowRemovedWhileAnotherValueInvalidatesIt(container:invalidation:)",
-      "line": 206,
+      "line": 232,
       "target": "InnoFlowSwiftUITests"
     },
     {
@@ -7101,6 +7174,15 @@
       "file": "Tests/InnoFlowSwiftUITests/CollectionRowViewedRemovalTests.swift",
       "identifier": "CollectionRowViewedRemovalTests/selectionReadsOfAViewedRemovedRow(kind:viewRead:)",
       "line": 157,
+      "target": "InnoFlowSwiftUITests"
+    },
+    {
+      "attribute": "@Test(\n    \"A selection of a row that views read answers its last value after the store dropped the row\",\n    arguments: SelectionKind.allCases\n  )",
+      "conditionalContexts": [],
+      "displayName": "A selection of a row that views read answers its last value after the store dropped the row",
+      "file": "Tests/InnoFlowSwiftUITests/CollectionRowViewedRemovalTests.swift",
+      "identifier": "CollectionRowViewedRemovalTests/selectionReadsOfAViewedRowTheStoreDropped(kind:)",
+      "line": 191,
       "target": "InnoFlowSwiftUITests"
     },
     {
@@ -12099,12 +12181,21 @@
       "target": "InnoFlowTestingTests"
     },
     {
+      "attribute": "@Test(\"a bindable field of Data reports its first differing byte too\")",
+      "conditionalContexts": [],
+      "displayName": "a bindable field of Data reports its first differing byte too",
+      "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
+      "identifier": "TestStoreStateDiffTests/bindableDataReportsBytes()",
+      "line": 205,
+      "target": "InnoFlowTestingTests"
+    },
+    {
       "attribute": "@Test(\"children with the same label are separate differences\")",
       "conditionalContexts": [],
       "displayName": "children with the same label are separate differences",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/childrenWithSameLabelAreSeparateDifferences()",
-      "line": 404,
+      "line": 456,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12113,7 +12204,7 @@
       "displayName": "a class field is compared by its stored properties, inherited ones included",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/classFieldReportsProperties()",
-      "line": 193,
+      "line": 235,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12122,7 +12213,7 @@
       "displayName": "Data reports its first differing byte instead of its storage address",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/dataReportsBytes()",
-      "line": 165,
+      "line": 188,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12131,7 +12222,7 @@
       "displayName": "a pair the depth limit cut short is compared again from a shorter path",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/depthCutPairIsComparedAgainFromShorterPath()",
-      "line": 290,
+      "line": 342,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12140,7 +12231,7 @@
       "displayName": "a state as deep as the depth limit is compared on a small thread stack",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/depthLimitStateIsComparedOnSmallThreadStack()",
-      "line": 354,
+      "line": 406,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12149,7 +12240,7 @@
       "displayName": "a difference that a shorter path reaches again is reported once",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/differenceReachedAgainFromShorterPathIsReportedOnce()",
-      "line": 319,
+      "line": 371,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12158,7 +12249,16 @@
       "displayName": "a difference that a shared object's children showed adds no fallback line",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/differenceShownFromSharedObjectAddsNoFallback()",
-      "line": 382,
+      "line": 434,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"values that differ only by ==, and print differently, are not said to print the same\")",
+      "conditionalContexts": [],
+      "displayName": "values that differ only by ==, and print differently, are not said to print the same",
+      "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
+      "identifier": "TestStoreStateDiffTests/differentRenderingIsNotCalledIdentical()",
+      "line": 269,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12167,7 +12267,7 @@
       "displayName": "Duration is compared by its description, not its encoded fields",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/durationReportsDescription()",
-      "line": 208,
+      "line": 250,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12176,7 +12276,7 @@
       "displayName": "equal Data in separate storage adds no line",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/equalDataAddsNoLine()",
-      "line": 182,
+      "line": 224,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12185,7 +12285,7 @@
       "displayName": "equal graphs of separate objects are walked once per pair of objects",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/equalGraphsAreWalkedOncePerPair()",
-      "line": 242,
+      "line": 294,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12194,7 +12294,7 @@
       "displayName": "values that differ but print the same still get a line",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/identicalRenderingStillReported()",
-      "line": 216,
+      "line": 258,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12203,7 +12303,7 @@
       "displayName": "an optional-style mirror compares the first child of each side",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/optionalStyleMirrorComparesFirstChildren()",
-      "line": 423,
+      "line": 475,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12212,7 +12312,7 @@
       "displayName": "paths of many lengths to a pair find its difference within the depth limit",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/pathsOfManyLengthsFindDifferenceWithinDepthLimit()",
-      "line": 335,
+      "line": 387,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12221,7 +12321,7 @@
       "displayName": "a reference cycle ends the walk",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/referenceCycleIsWalkedOnce()",
-      "line": 274,
+      "line": 326,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12230,7 +12330,7 @@
       "displayName": "a difference that many paths reach is reported once",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/sharedDifferenceIsReportedOnce()",
-      "line": 261,
+      "line": 313,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12239,7 +12339,7 @@
       "displayName": "an object both states share is not walked",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/sharedObjectIsSkipped()",
-      "line": 227,
+      "line": 279,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12248,7 +12348,7 @@
       "displayName": "a cut diff ends with a line that says so",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/truncationIsMarked()",
-      "line": 432,
+      "line": 484,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -13042,7 +13142,7 @@
       "displayName": "IfCaseLet drops child actions as a release-safe no-op when the case does not match",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "ConditionalReducerReleaseContractTests/ifCaseLetReleaseNoOpWhenCaseMismatches()",
-      "line": 291,
+      "line": 309,
       "target": "InnoFlowTests"
     },
     {
@@ -13051,7 +13151,7 @@
       "displayName": "IfLet drops child actions as a release-safe no-op when optional state is nil",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "ConditionalReducerReleaseContractTests/ifLetReleaseNoOpWhenStateAbsent()",
-      "line": 284,
+      "line": 302,
       "target": "InnoFlowTests"
     },
     {
@@ -13339,7 +13439,7 @@
       "displayName": "keyword payload labels and a nested Void round-trip through their paths",
       "file": "Tests/InnoFlowTests/MacroAcceptedShapeTests.swift",
       "identifier": "MacroAcceptedShapeTests/keywordLabelPathsRoundTrip()",
-      "line": 121,
+      "line": 124,
       "target": "InnoFlowTests"
     },
     {
@@ -13348,7 +13448,7 @@
       "displayName": "phase rules in every spelling drive the phase",
       "file": "Tests/InnoFlowTests/MacroAcceptedShapeTests.swift",
       "identifier": "MacroAcceptedShapeTests/spelledPhaseRulesDriveThePhase()",
-      "line": 100,
+      "line": 103,
       "target": "InnoFlowTests"
     },
     {
@@ -13357,7 +13457,7 @@
       "displayName": "a static reduce helper is called from the synthesized reducer",
       "file": "Tests/InnoFlowTests/MacroAcceptedShapeTests.swift",
       "identifier": "MacroAcceptedShapeTests/staticReduceHelperRuns()",
-      "line": 113,
+      "line": 116,
       "target": "InnoFlowTests"
     },
     {
@@ -13708,7 +13808,7 @@
       "displayName": "PhaseMap direct phase mutations crash in a subprocess with contextual diagnostics",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "PhaseMapCrashContractTests/phaseMapDirectMutationCrashContract()",
-      "line": 230,
+      "line": 248,
       "target": "InnoFlowTests"
     },
     {
@@ -13717,7 +13817,7 @@
       "displayName": "PhaseMap ignores undeclared dynamic targets while preserving non-phase reducer work in release-like execution",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "PhaseMapCrashContractTests/phaseMapRejectsUndeclaredDynamicTargetsInReleaseLikeExecution()",
-      "line": 267,
+      "line": 285,
       "target": "InnoFlowTests"
     },
     {
@@ -13726,7 +13826,7 @@
       "displayName": "PhaseMap restores the previous phase before applying declared transitions in release-like execution",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "PhaseMapCrashContractTests/phaseMapRestoresDirectMutationInReleaseLikeExecution()",
-      "line": 258,
+      "line": 276,
       "target": "InnoFlowTests"
     },
     {
@@ -13735,7 +13835,7 @@
       "displayName": "PhaseMap undeclared dynamic targets crash in a subprocess with contextual diagnostics",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "PhaseMapCrashContractTests/phaseMapUndeclaredTargetCrashContract()",
-      "line": 244,
+      "line": 262,
       "target": "InnoFlowTests"
     },
     {
@@ -14086,7 +14186,7 @@
       "displayName": "ScopedStore requireAlive traps after source removal in optimized execution",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "StaleScopeCrashContractTests/inactiveScopedStoreRequireAliveReleaseContract()",
-      "line": 180,
+      "line": 198,
       "target": "InnoFlowTests"
     },
     {
@@ -14167,7 +14267,7 @@
       "displayName": "ScopedStore requireAlive traps after parent release in optimized execution",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "StaleScopeCrashContractTests/staleScopedStoreRequireAliveReleaseContract()",
-      "line": 169,
+      "line": 187,
       "target": "InnoFlowTests"
     },
     {
@@ -14189,6 +14289,15 @@
       "target": "InnoFlowTests"
     },
     {
+      "attribute": "@Test(\"A selection of a dropped row that no view read still asserts in debug\")",
+      "conditionalContexts": [],
+      "displayName": "A selection of a dropped row that no view read still asserts in debug",
+      "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
+      "identifier": "StaleScopeCrashContractTests/unviewedRowDroppedSelectionDynamicMemberContract()",
+      "line": 160,
+      "target": "InnoFlowTests"
+    },
+    {
       "attribute": "@Test(\"requireAlive() of a removed row that views read still traps in debug\")",
       "conditionalContexts": [],
       "displayName": "requireAlive() of a removed row that views read still traps in debug",
@@ -14198,12 +14307,21 @@
       "target": "InnoFlowTests"
     },
     {
-      "attribute": "@Test(\"A selection of a released row that views read still asserts in debug\")",
+      "attribute": "@Test(\"A selection of a dropped row that views read answers its last value in debug\")",
       "conditionalContexts": [],
-      "displayName": "A selection of a released row that views read still asserts in debug",
+      "displayName": "A selection of a dropped row that views read answers its last value in debug",
+      "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
+      "identifier": "StaleScopeCrashContractTests/viewedRowDroppedSelectionDynamicMemberContract()",
+      "line": 151,
+      "target": "InnoFlowTests"
+    },
+    {
+      "attribute": "@Test(\"A selection of a viewed row asserts in debug once the row and its store are released\")",
+      "conditionalContexts": [],
+      "displayName": "A selection of a viewed row asserts in debug once the row and its store are released",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "StaleScopeCrashContractTests/viewedRowReleasedSelectionDynamicMemberContract()",
-      "line": 151,
+      "line": 169,
       "target": "InnoFlowTests"
     },
     {
@@ -14230,7 +14348,7 @@
       "displayName": "A selection of a viewed removed row asserts in debug once its store is released",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "StaleScopeCrashContractTests/viewedRowStoreReleasedSelectionDynamicMemberContract()",
-      "line": 160,
+      "line": 178,
       "target": "InnoFlowTests"
     },
     {
@@ -14239,7 +14357,7 @@
       "displayName": "Stale collection-scoped ScopedStore tolerates removed entry in release-like execution",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "StaleScopeReleaseContractTests/staleCollectionScopeReleaseNoCrash()",
-      "line": 206,
+      "line": 224,
       "target": "InnoFlowTests"
     },
     {
@@ -14248,7 +14366,7 @@
       "displayName": "Stale ScopedStore returns cached state after parent release in release-like execution",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "StaleScopeReleaseContractTests/staleScopedStoreReleaseNoCrash()",
-      "line": 199,
+      "line": 217,
       "target": "InnoFlowTests"
     },
     {
@@ -14257,7 +14375,7 @@
       "displayName": "Stale SelectedStore exposes nil optionalValue and cached dynamic members in release-like execution",
       "file": "Tests/InnoFlowTests/SubprocessContractTests.swift",
       "identifier": "StaleScopeReleaseContractTests/staleSelectedStoreReleaseNoCrash()",
-      "line": 213,
+      "line": 231,
       "target": "InnoFlowTests"
     },
     {

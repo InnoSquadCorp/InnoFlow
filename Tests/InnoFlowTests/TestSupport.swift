@@ -357,6 +357,8 @@ enum StaleScopedStoreScenario: String {
   case selectedRequireAliveSourceRemovedAfterViewRead =
     "selected-require-alive-source-removed-after-view-read"
   case selectedDynamicMemberViewedRowReleased = "selected-dynamic-member-viewed-row-released"
+  case selectedDynamicMemberViewedRowDropped = "selected-dynamic-member-viewed-row-dropped"
+  case selectedDynamicMemberUnviewedRowDropped = "selected-dynamic-member-unviewed-row-dropped"
   case selectedDynamicMemberViewedRowStoreReleased =
     "selected-dynamic-member-viewed-row-store-released"
 }
@@ -1221,9 +1223,58 @@ private let staleScopedStoreHarnessSource = #"""
         store.send(.remove(id: targetID))
         _ = selectedTitle.requireAlive()
 
+      case "selected-dynamic-member-viewed-row-dropped":
+        // The store drops a row with its element. A view that held only a
+        // selection created on the row, and read it, can be evaluated once
+        // more after that: while the store is alive the read gets the last
+        // value, although the row object is gone.
+        let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+        let selectedTitle: SelectedStore<String> = {
+          let targetID = store.state.todos[0].id
+          let row = store.scope(
+            collection: \.todos,
+            action: CollectionRemovedFeature.Action.todoActionPath
+          )[0]
+          let selectedTitle = row.select(\.title)
+          _ = selectedTitle[dynamicMember: \.count]
+          store.send(.todo(id: targetID, action: .rename("Updated")))
+          store.send(.remove(id: targetID))
+          return selectedTitle
+        }()
+        guard selectedTitle[dynamicMember: \.self] == "Updated",
+          selectedTitle.optionalValue == nil, !selectedTitle.isAlive
+        else {
+          print("unexpected read of a selection whose row was dropped")
+          Foundation.exit(1)
+        }
+        withExtendedLifetime(store) {}
+        print("ok")
+
+      case "selected-dynamic-member-unviewed-row-dropped":
+        // The same row without a view read before its removal keeps the
+        // diagnostic, as the row's own state read does.
+        let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
+        let selectedTitle: SelectedStore<String> = {
+          let targetID = store.state.todos[0].id
+          let row = store.scope(
+            collection: \.todos,
+            action: CollectionRemovedFeature.Action.todoActionPath
+          )[0]
+          let selectedTitle = row.select(\.title)
+          guard selectedTitle.optionalValue == "One" else {
+            print("unexpected missing selection")
+            Foundation.exit(1)
+          }
+          store.send(.remove(id: targetID))
+          return selectedTitle
+        }()
+        withExtendedLifetime(store) {
+          _ = selectedTitle[dynamicMember: \.count]
+        }
+
       case "selected-dynamic-member-viewed-row-released":
-        // Once the row itself is released, the parent-released diagnostic
-        // applies, whatever read the row before.
+        // Once the row's store is released with it, the parent-released
+        // diagnostic applies, whatever read the row before.
         let selectedTitle: SelectedStore<String> = {
           let store = Store(reducer: CollectionRemovedFeature(), initialState: .init())
           let targetID = store.state.todos[0].id

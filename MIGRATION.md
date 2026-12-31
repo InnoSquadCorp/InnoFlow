@@ -71,8 +71,10 @@ public API is removed. The [changelog](CHANGELOG.md) lists every change under
   `withObservationTracking` around a state read to notice a removed row or a
   released store, reads one of those three instead. A row that a view read
   while it was alive answers `state` and dynamic-member reads with its last
-  snapshot once its element is removed, where 6.1.0 stopped a debug build; a
-  row without such a read keeps the stale-read diagnostic.
+  snapshot once its element is removed, where 6.1.0 stopped a debug build, and
+  a selection created on it answers with its last value, also for a view that
+  holds the selection without the row; a row without such a read keeps the
+  stale-read diagnostic.
 - A send through a collection row whose element was removed, from the row's
   `onDisappear` or a control's binding setter, returns a finished task and
   reaches no reducer, where 6.1.0 stopped a debug build. It is reported

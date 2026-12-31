@@ -605,6 +605,14 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
     parent != nil && answersStaleReadsWithLastSnapshot
   }
 
+  /// Whether the parent store was released, without this projection: a
+  /// selection created on a collection row asks it after the store dropped
+  /// the row with its element.
+  package var parentStoreIsReleased: @MainActor () -> Bool {
+    let parentLifetime = parentLifetime
+    return { parentLifetime.isReleased }
+  }
+
   /// Whether this projection is still backed by a live parent store.
   ///
   /// Returns `false` once the parent `Store` has been released or the

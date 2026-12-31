@@ -35,6 +35,9 @@ struct ReduceThroughTypealiasMacroTests {
       "inout QualifiedS, action: QualifiedA) -> EffectTask<Action>",
       "inout S, action: Action) -> EffectTask<Action>",
       "inout State, action: A) -> EffectTask<Action>",
+      // Parentheses around a type do not change it.
+      "inout (State), action: (Action)) -> EffectTask<Action>",
+      "inout ((S)), action: (Self.A)) -> EffectTask<(A)>",
     ])
   func aliasSpelledReduceIsRejected(signature: String) throws {
     #if canImport(InnoFlowMacros)
@@ -133,6 +136,53 @@ struct ReduceThroughTypealiasMacroTests {
     #endif
   }
 
+  // A feature may declare `State` or `Action` itself as a typealias, as a
+  // feature migrated from 5.x over shared types does. The type the typealias
+  // stands for then names the same type, however the method spells it.
+  @Test(
+    "a reduce over the types the feature's State and Action typealiases stand for is rejected and repaired",
+    arguments: [
+      "inout Model, action: ExternalAction) -> EffectTask<ExternalAction>",
+      "inout Self.Model, action: Action) -> EffectTask<Action>",
+      "inout Feature.Model, action: ExternalAction) -> EffectTask<Action>",
+      "inout M, action: ExternalAction) -> EffectTask<ExternalAction>",
+      "inout (Model), action: (ExternalAction)) -> EffectTask<Action>",
+      "inout State, action: Action) -> EffectTask<Action>",
+    ])
+  func aliasTargetSpelledReduceIsRejected(signature: String) throws {
+    #if canImport(InnoFlowMacros)
+      let feature = try expand(
+        member: "func reduce(into state: \(signature) { .none }",
+        withBody: false,
+        aliasedDomain: true
+      )
+      #expect(feature.diagnostics.map(\.message) == [explicitReduceMessage])
+      #expect(feature.diagnostics.first?.fixIts.map(\.message.message) == [repairMessage])
+      #expect(feature.members.isEmpty)
+    #endif
+  }
+
+  @Test(
+    "a reduce over another type than the feature's typealiased State is left alone",
+    arguments: [
+      "func reduce(into state: inout Other, action: ExternalAction) {}",
+      "func reduce(into state: inout (Model, Model), action: ExternalAction) {}",
+    ])
+  func aliasTargetHelperKeepsTodaysBehaviour(member: String) throws {
+    #if canImport(InnoFlowMacros)
+      let feature = try expand(member: member, withBody: true, aliasedDomain: true)
+      // A typealiased `State` or `Action` has notes of its own; the helper
+      // adds no diagnostic.
+      #expect(feature.diagnostics.allSatisfy { $0.diagMessage.severity == .note })
+      #expect(
+        feature.members.contains(
+          generatedSource(
+            "func reduce(into state: inout State, action: Action) -> InnoFlowCore::EffectTask<Action>"
+          )
+        ))
+    #endif
+  }
+
   // Each declaration keeps the behaviour it had before typealiases were
   // followed: the macro cannot see the alias, or the method is a helper.
   @Test(
@@ -174,8 +224,29 @@ struct ReduceThroughTypealiasMacroTests {
 
     /// The members and diagnostics `@InnoFlow` produces for a feature that
     /// declares typealiases of its `State` and `Action` and the given member.
-    private func expand(member: String, withBody: Bool) throws -> FeatureExpansion {
-      let source = """
+    private func expand(
+      member: String,
+      withBody: Bool,
+      aliasedDomain: Bool = false
+    ) throws -> FeatureExpansion {
+      let body =
+        withBody ? "var body: some Reducer<State, Action, Never> { Reduce { _, _ in .none } }" : ""
+      // A feature whose `State` and `Action` are themselves typealiases.
+      let aliased = """
+        enum ExternalAction { case add(Int) }
+
+        @InnoFlow
+        struct Feature {
+          typealias State = Model
+          struct Model { var total = 0 }
+          struct Other {}
+          typealias Action = ExternalAction
+          typealias M = Model
+          \(body)
+          \(member)
+        }
+        """
+      let plain = """
         typealias OutsideState = Feature.State
         typealias OutsideAction = Feature.Action
 
@@ -198,10 +269,11 @@ struct ReduceThroughTypealiasMacroTests {
           #if DEBUG
             typealias ConditionalS = State
           #endif
-          \(withBody ? "var body: some Reducer<State, Action, Never> { Reduce { _, _ in .none } }" : "")
+          \(body)
           \(member)
         }
         """
+      let source = aliasedDomain ? aliased : plain
       let declaration = try #require(
         Parser.parse(source: source).statements.lazy
           .compactMap { $0.item.as(StructDeclSyntax.self) }.first)

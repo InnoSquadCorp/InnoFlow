@@ -156,6 +156,31 @@ extension InnoFlowMacro {
     return declaresInout == isInout ? attributed.baseType : nil
   }
 
+  /// How many comments `node` holds between its first and its last token. A
+  /// Fix-It that replaces a declaration carries the trivia in front of it and
+  /// behind it over, so only these are at stake when a property is rewritten:
+  /// the `BindableProperty` repair is not offered where it would end with
+  /// fewer of them.
+  static func interiorCommentCount(_ node: some SyntaxProtocol) -> Int {
+    func comments(in trivia: Trivia) -> Int {
+      trivia.pieces.reduce(0) { count, piece in
+        switch piece {
+        case .lineComment, .blockComment, .docLineComment, .docBlockComment:
+          return count + 1
+        default:
+          return count
+        }
+      }
+    }
+    let tokens = Array(node.tokens(viewMode: .sourceAccurate))
+    return tokens.indices.reduce(0) { count, index in
+      count
+        + (index == tokens.startIndex ? 0 : comments(in: tokens[index].leadingTrivia))
+        + (index == tokens.index(before: tokens.endIndex)
+          ? 0 : comments(in: tokens[index].trailingTrivia))
+    }
+  }
+
   static func findBodyProperty(in declaration: StructDeclSyntax) -> VariableDeclSyntax? {
     declaration.memberBlock.members
       .compactMap { $0.decl.as(VariableDeclSyntax.self) }

@@ -131,6 +131,11 @@ extension InnoFlowMacro {
   /// becomes `@BindableField var step: Int = 1`. Returns `nil` when the macro
   /// cannot rewrite the declaration safely (e.g. multiple bindings, or an
   /// initializer the macro cannot trivially unwrap).
+  ///
+  /// The rewrite drops nothing the declaration says. Its property observers
+  /// move over as they are; a computed property cannot take the wrapper, and
+  /// a declaration whose rewrite would lose a comment keeps its warning
+  /// without a Fix-It.
   private static func bindableFieldReplacement(
     variable: VariableDeclSyntax,
     binding: PatternBindingSyntax,
@@ -155,10 +160,32 @@ extension InnoFlowMacro {
       initializerSource = ""
     }
 
-    let source = "@BindableField var \(fieldName): \(payloadType)\(initializerSource)"
+    let observersSource: String
+    if let accessorBlock = binding.accessorBlock {
+      guard case .accessors(let accessors) = accessorBlock.accessors,
+        accessors.allSatisfy({
+          $0.accessorSpecifier.tokenKind == .keyword(.willSet)
+            || $0.accessorSpecifier.tokenKind == .keyword(.didSet)
+        })
+      else {
+        return nil
+      }
+      observersSource = " \(accessorBlock.trimmedDescription)"
+    } else {
+      observersSource = ""
+    }
+
+    let source =
+      "@BindableField var \(fieldName): \(payloadType)\(initializerSource)\(observersSource)"
+    guard let replacement = try? VariableDeclSyntax("\(raw: source)"),
+      interiorCommentCount(replacement) >= interiorCommentCount(variable)
+    else {
+      return nil
+    }
     // The edit replaces the variable together with its leading trivia, so
     // the line break, indentation and doc comment in front of it move over.
-    return try? VariableDeclSyntax("\(raw: source)")
+    return
+      replacement
       .with(\.leadingTrivia, variable.leadingTrivia)
       .with(\.trailingTrivia, variable.trailingTrivia)
   }
