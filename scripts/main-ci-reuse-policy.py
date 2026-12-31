@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only admission of exact-tree PR verification for six main CI jobs.
+"""Read-only admission of exact-tree PR verification for the reusable main CI jobs.
 
 No artifact, cache, PR code, status mutation, or workflow dispatch is consumed.
 Missing/ambiguous admission evidence selects ordinary full CI. Once jobs have
@@ -20,10 +20,16 @@ REPOSITORY = "InnoSquadCorp/InnoFlow"
 CI_PATH = ".github/workflows/ci.yml"
 APP = 15368  # GitHub Actions; names alone are not check provenance.
 SHA = re.compile(r"[0-9a-f]{40}")
-# These six logical groups depend on the checked tree. Keep dynamic simulator
-# selection, exact-SHA artifacts, API tag consumers and main policy fresh.
+# These eleven logical groups depend only on the checked tree and the runner
+# image, which the source run used at most 24 hours before the merge. Keep the
+# exact-SHA artifacts (coverage, DocC), the consumers of the published API tag
+# and main's own policy and lint fresh. Until 2026-12-31 the five sample and
+# simulator groups ran again as well, because each run selects its simulator;
+# the host test groups depend on the image in the same way and were reused.
 REUSED_JOBS = ("tests", "release-tests", "thread-sanitizer", "address-sanitizer",
-               "package-builds", "swift-syntax-compatibility")
+               "package-builds", "swift-syntax-compatibility",
+               "sample-tests", "sample-package-builds", "sample-build",
+               "sample-ui-tests", "focused-runtime-tests")
 REFERENCED = {"docs.yml", "coverage.yml"}
 CORE = {'CI Plan': {'Plan exact changed paths'},
  'CI and public operations policy': {'Verify CI selection and public '
@@ -212,7 +218,7 @@ def validate_proof(proof):
         require(isinstance(proof[field], str) and SHA.fullmatch(proof[field]), "invalid proof commit/tree")
     for field in ("repository_id", "pr", "run", "attempt", "workflow", "suite"):
         require(type(proof[field]) is int and proof[field] > 0, "invalid proof identity")
-    require(proof["reused_jobs"] == list(REUSED_JOBS), "reuse cannot change the six-job allowlist")
+    require(proof["reused_jobs"] == list(REUSED_JOBS), "reuse cannot change the reviewed job allowlist")
 
 
 def checkout_context(root, environment):
@@ -414,7 +420,7 @@ def admit(event, environment, root=Path("."), api=None):
         return {}, "ordinary PR, queue and manual validation remain unchanged"
     try:
         proof = prove(api or GitHub(), event, checkout_context(root, environment))
-        return proof, f"six jobs reuse PR #{proof['pr']} run {proof['run']} attempt {proof['attempt']}"
+        return proof, f"{len(REUSED_JOBS)} job groups reuse PR #{proof['pr']} run {proof['run']} attempt {proof['attempt']}"
     except Exception as error:
         # This is an optimization only. Failed reads, malformed metadata and
         # unsupported shapes must never suppress a normal validation job.

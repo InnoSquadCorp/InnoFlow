@@ -356,7 +356,7 @@ but broken identity/observation is never silently called a successful validation
 Cache timings and hit/miss metadata are observations, not a measured speedup claim.
 
 On a normal single-commit, same-repository squash merge to current `main`, CI may
-reuse exactly six logical groups from a successful PR run:
+reuse exactly eleven logical groups from a successful PR run:
 
 - Package Tests (Core), including macro source fallback, all Debug contracts and
   the release evidence parser check of the suite's output
@@ -364,6 +364,10 @@ reuse exactly six logical groups from a successful PR run:
 - Package Tests (ThreadSanitizer) and Package Tests (AddressSanitizer)
 - Package Build on macOS, iOS, tvOS, watchOS and visionOS
 - SwiftSyntax Compatibility on Swift 6.3/603.0.0 and Swift 6.4/604.0.0
+- Package Tests (Sample), Sample Package Build on tvOS, watchOS and visionOS, and
+  Canonical Sample Build
+- Canonical Sample UI Smoke Tests
+- Focused Runtime Tests on iOS, tvOS, watchOS and visionOS
 
 The source must be the latest run and latest successful attempt of this exact CI
 workflow and PR head, with the complete 30-job Flow inventory. Immutable tested
@@ -377,7 +381,7 @@ old both at admission and final revalidation. Metadata reads are bracketed by a
 fresh latest-run/attempt and current-main check.
 
 All logical plan requirements stay true. A separate, schema-checked proof changes
-only those six physical execution outputs. **CI Required** repeats the complete
+only those eleven physical execution outputs. **CI Required** repeats the complete
 read-only proof after the fresh jobs finish; evidence that changes or disappears
 then fails the aggregate. Before jobs skip, missing/ambiguous/stale proof, API
 errors, forks, changed trees, direct/multiple/forced pushes and unsupported merge
@@ -386,9 +390,14 @@ and manual/recovery runs never obtain reuse permission.
 
 Fresh main work always includes policy, lint and documentation consumer contracts,
 coverage and its exact-SHA artifacts, API baseline/previous-stable migration,
-focused runtime matrices, all sample build/test/UI work, static principles and
-negative controls, both aggregates, DocC upload and current-main publication checks.
-Dynamic simulator selection is deliberately not reusable. No PR artifacts are
+static principles and negative controls, both aggregates, DocC upload and
+current-main publication checks. Until 2026-12-31 the focused runtime matrices and
+all sample build, test and UI work ran again on `main` as well, because each run
+selects its simulator. The source run selected its simulators on the same runner
+images at most 24 hours before the merge, and the host test groups, which were
+already reused, depend on the image in the same way. The owner approved their
+reuse on 2026-12-31: a `main` run after such a merge starts 5 macOS jobs instead
+of 15. No PR artifacts are
 consumed and no check conclusion is synthesized by this optimization. The 28-check required
 Release Preflight, tag-bound evidence producer and explicit
 `publish_release=false`/publication approval contract are unchanged. Successful

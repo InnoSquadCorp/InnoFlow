@@ -428,7 +428,7 @@ class IntegrationTests(unittest.TestCase):
                 t.run["conclusion"] = "failure"
                 self.assertEqual(ci.main(), 1)
 
-    def test_full_logical_requirements_remain_and_only_six_physical_jobs_skip(self):
+    def test_full_logical_requirements_remain_and_only_reusable_physical_jobs_skip(self):
         plan = ci.make_plan("push", {"ref": "refs/heads/main"}, [])
         proof = proven()
         needs = {"ci-plan": {"result": "success"}, **{
@@ -437,10 +437,22 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(set(job for job, selected in plan["jobs"].items() if selected), set(ci.JOBS))
         ci.evaluate(plan, needs, proof)
         with self.assertRaises(ValueError): ci.evaluate(plan, needs)
-        for job in ("policy", "coverage", "documentation", "api-compatibility", "focused-runtime-tests", "sample-ui-tests", "principle-gates", "lint"):
+        # Main's policy and lint, the exact-SHA artifacts and the consumers of the
+        # published API tag stay fresh; widening the allowlist changes this list.
+        fresh = {"policy", "docs-required", "documentation", "coverage", "lint", "api-compatibility", "principle-gates"}
+        self.assertEqual(set(ci.JOBS) - set(p.REUSED_JOBS), fresh)
+        self.assertEqual(p.REUSED_JOBS, (
+            "tests", "release-tests", "thread-sanitizer", "address-sanitizer", "package-builds",
+            "swift-syntax-compatibility", "sample-tests", "sample-package-builds", "sample-build",
+            "sample-ui-tests", "focused-runtime-tests"))
+        for job in sorted(fresh):
             bad = copy.deepcopy(needs)
             bad[job]["result"] = "skipped"
             with self.subTest(job=job), self.assertRaises(ValueError): ci.evaluate(plan, bad, proof)
+        for job in p.REUSED_JOBS:
+            bad = copy.deepcopy(needs)
+            bad[job]["result"] = "success"
+            with self.subTest(reused=job), self.assertRaises(ValueError): ci.evaluate(plan, bad, proof)
         bad = copy.deepcopy(needs)
         bad["thread-sanitizer"]["result"] = "failure"
         with self.assertRaises(ValueError): ci.evaluate(plan, bad, proof)
@@ -481,8 +493,10 @@ class IntegrationTests(unittest.TestCase):
         self.assertIn("CI_REUSE: ${{ needs.ci-plan.outputs.reuse-proof }}", source)
         for job in p.REUSED_JOBS:
             self.assertIn("if: needs.ci-plan.outputs." + job + " == 'true'", source)
-        for job in ("coverage", "documentation", "api-compatibility", "focused-runtime-tests", "sample-ui-tests", "principle-gates"):
+        for job in ("coverage", "documentation", "lint", "api-compatibility", "principle-gates"):
             self.assertIn("if: fromJSON(needs.ci-plan.outputs.plan).jobs." + job, source)
+            self.assertNotIn("needs.ci-plan.outputs." + job + " ==", source)
+            self.assertNotIn(job + ": ${{ steps.plan.outputs." + job + " }}", source)
         for path in ("cd.yml", "release-preflight.yml", "release-evidence.yml"):
             self.assertNotIn("main-ci-reuse", (ROOT / ".github/workflows" / path).read_text())
         docs = (ROOT / ".github/workflows/docs-publish.yml").read_text()
