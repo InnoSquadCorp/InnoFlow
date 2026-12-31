@@ -41,6 +41,20 @@ extension BindableProperty: CustomReflectable {
   }
 }
 
+/// The value a bindable field stores, as itself.
+///
+/// A `BindableProperty` reflects the children of its value, so reflection
+/// alone cannot tell what type the value is. The state diff of
+/// `InnoFlowTesting` reads it here: it describes some types, such as `Data`,
+/// by their content instead of by their reflection.
+package protocol BindableStorage {
+  var storedValue: Any { get }
+}
+
+extension BindableProperty: BindableStorage {
+  package var storedValue: Any { value }
+}
+
 /// Conform state to this protocol when default initialization is desired.
 public protocol DefaultInitializable {
   init()

@@ -131,6 +131,13 @@ extension InnoFlowMacro {
   /// becomes `@BindableField var step: Int = 1`. Returns `nil` when the macro
   /// cannot rewrite the declaration safely (e.g. multiple bindings, or an
   /// initializer the macro cannot trivially unwrap).
+  ///
+  /// The rewrite drops nothing the declaration says. Its property observers
+  /// move over as they are; a computed property cannot take the wrapper, and
+  /// a declaration whose rewrite would lose a comment keeps its warning
+  /// without a Fix-It. So does one whose observers read the property or the
+  /// value they are handed: the rewrite turns both from a `BindableProperty`
+  /// into the value it holds, and leaves the code that reads them alone.
   private static func bindableFieldReplacement(
     variable: VariableDeclSyntax,
     binding: PatternBindingSyntax,
@@ -155,12 +162,60 @@ extension InnoFlowMacro {
       initializerSource = ""
     }
 
-    let source = "@BindableField var \(fieldName): \(payloadType)\(initializerSource)"
+    let observersSource: String
+    if let accessorBlock = binding.accessorBlock {
+      guard case .accessors(let accessors) = accessorBlock.accessors,
+        accessors.allSatisfy({
+          $0.accessorSpecifier.tokenKind == .keyword(.willSet)
+            || $0.accessorSpecifier.tokenKind == .keyword(.didSet)
+        }),
+        !accessors.contains(where: { observerReadsRewrittenValue($0, of: fieldName) })
+      else {
+        return nil
+      }
+      observersSource = " \(accessorBlock.trimmedDescription)"
+    } else {
+      observersSource = ""
+    }
+
+    let source =
+      "@BindableField var \(fieldName): \(payloadType)\(initializerSource)\(observersSource)"
+    guard let replacement = try? VariableDeclSyntax("\(raw: source)"),
+      interiorCommentCount(replacement) >= interiorCommentCount(variable)
+    else {
+      return nil
+    }
     // The edit replaces the variable together with its leading trivia, so
     // the line break, indentation and doc comment in front of it move over.
-    return try? VariableDeclSyntax("\(raw: source)")
+    return
+      replacement
       .with(\.leadingTrivia, variable.leadingTrivia)
       .with(\.trailingTrivia, variable.trailingTrivia)
+  }
+
+  /// Whether a property observer's body names the property it observes or
+  /// the value it is handed (`oldValue`, `newValue`, or the name the observer
+  /// gives it). After the rewrite each of them is the wrapped value rather
+  /// than a `BindableProperty`, so `oldValue.value` no longer compiles and
+  /// `print(oldValue)` prints something else.
+  ///
+  /// Names are compared as tokens: a local or another type's member of the
+  /// same name counts too, which only withholds a Fix-It.
+  private static func observerReadsRewrittenValue(
+    _ observer: AccessorDeclSyntax,
+    of fieldName: String
+  ) -> Bool {
+    guard let body = observer.body else { return false }
+    let implicitName =
+      observer.accessorSpecifier.tokenKind == .keyword(.willSet) ? "newValue" : "oldValue"
+    let rewritten: Set<String> = [
+      logicalIdentifier(fieldName),
+      observer.parameters.map { logicalIdentifier($0.name) } ?? implicitName,
+    ]
+    return body.tokens(viewMode: .sourceAccurate).contains { token in
+      guard case .identifier = token.tokenKind else { return false }
+      return rewritten.contains(logicalIdentifier(token))
+    }
   }
 
   /// Recovers the wrapped value spelling from an initializer that explicitly

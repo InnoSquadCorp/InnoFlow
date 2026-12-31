@@ -260,15 +260,16 @@ private struct StateDiffWalk {
     if lines.count - value.start > value.budget {
       lines.removeSubrange((value.start + value.budget)...)
     }
-    // `==` says the values differ, but neither their structure nor their
-    // descriptions show where: name the path rather than show nothing.
+    // `==` says the values differ, but their structure does not show where:
+    // name the path with both descriptions rather than show nothing, and say
+    // so when the descriptions read the same too.
     if !found, let differing = value.differing {
+      let expected = String(reflecting: differing.expected)
+      let actual = String(reflecting: differing.actual)
       lines.append(
         Line(
-          text: formatDiff(
-            path: value.path, expected: String(reflecting: differing.expected),
-            actual: String(reflecting: differing.actual))
-            + " (the values differ but render identically)",
+          text: formatDiff(path: value.path, expected: expected, actual: actual)
+            + (expected == actual ? " (the values differ but render identically)" : ""),
           location: value.location))
       found = true
     }
@@ -297,6 +298,17 @@ private struct StateDiffWalk {
   /// What comparing two values unequal by `==`, or not `Equatable`, finds
   /// before their children are compared.
   private static func expand(expected: Any, actual: Any, path: String, depth: Int) -> Expansion {
+    // A bindable field reflects the children of the value it stores, so the
+    // checks by type below would not see that value: compare the stored
+    // values themselves.
+    if let expectedField = expected as? any BindableStorage,
+      let actualField = actual as? any BindableStorage
+    {
+      return expand(
+        expected: expectedField.storedValue, actual: actualField.storedValue, path: path,
+        depth: depth)
+    }
+
     // `Data` reflects its storage address, not its bytes.
     if let expectedData = expected as? Data, let actualData = actual as? Data {
       return .lines([formatDataDiff(path: path, expected: expectedData, actual: actualData)])

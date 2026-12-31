@@ -148,7 +148,25 @@ struct StaleScopeCrashContractTests {
     #expect(result.normalizedOutput.contains("source collection entry was removed") == true)
   }
 
-  @Test("A selection of a released row that views read still asserts in debug")
+  @Test("A selection of a dropped row that views read answers its last value in debug")
+  func viewedRowDroppedSelectionDynamicMemberContract() throws {
+    let result = try runStaleScopedStoreHarness(
+      scenario: .selectedDynamicMemberViewedRowDropped)
+
+    #expect(result.status == 0)
+    #expect(result.normalizedOutput == "ok")
+  }
+
+  @Test("A selection of a dropped row that no view read still asserts in debug")
+  func unviewedRowDroppedSelectionDynamicMemberContract() throws {
+    let result = try runStaleScopedStoreHarness(
+      scenario: .selectedDynamicMemberUnviewedRowDropped)
+
+    #expect(result.status != 0)
+    #expect(result.normalizedOutput.contains("parent scoped store was released") == true)
+  }
+
+  @Test("A selection of a viewed row asserts in debug once the row and its store are released")
   func viewedRowReleasedSelectionDynamicMemberContract() throws {
     let result = try runStaleScopedStoreHarness(
       scenario: .selectedDynamicMemberViewedRowReleased)

@@ -112,7 +112,8 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
 - The state `Diff:` section points at the field that differs. Two
   unequal `Data` values printed only their storage addresses (`blob.pointer`),
   and equal ones in separate storage added that line too; `Data` now reports
-  its first differing byte. A class field produced no Diff section at all; it
+  its first differing byte, also in a `@BindableField`, which reflects the
+  value it stores. A class field produced no Diff section at all; it
   is now compared by its stored properties. An object both states share is not
   walked, and a pair of objects is compared again only from a shorter path,
   which reaches further before the depth limit, so shared or cyclic object
@@ -124,7 +125,8 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   `diffLineLimit: 0` to drop the diff. `Duration` and other values whose
   stored properties are private encodings show their description. Values equal
   by `==` add no line, values that differ but print the same still get one,
-  and a diff cut at the line limit ends with a line that says so.
+  which says that they render identically only where their descriptions are
+  equal, and a diff cut at the line limit ends with a line that says so.
 - A phase-managed feature no longer has to rebuild its `PhaseMap`
   for every action. `@InnoFlow(phaseManaged: true)` applies `Self.phaseMap` per
   action, and every guide declared it as a computed `static var`, which builds
@@ -150,7 +152,10 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   order, so `missingTriggers` and the `PhaseMapValidationError` message
   differed from one process to the next. Source phases are now ordered by their
   description (ties by their reflection), and the triggers of a phase keep the
-  order given.
+  order given. Phases that print alike both ways, such as a case whose payload
+  hides its value in its description, are ordered by their stored values as
+  `dump` prints them; phases that read the same there too, or whose stored
+  values print in hash order, keep no particular order among themselves.
 - The signpost adapters of `StoreInstrumentation`,
   `PhaseMapDiagnostics` and `PhaseValidationDiagnostics` mark the payloads you
   opt into public: action payloads (`includeActions`, `includeActionPayload`),
@@ -195,9 +200,15 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   rejected; next to any other such function the macro adds its synthesized
   witness. An instance method over the feature's `inout State` and `Action`,
   also when they are spelled through typealiases the feature declares, is still
-  rejected with the explicit-reduce error and its Fix-It. A typealias declared
-  outside the feature is invisible to the macro, so the compiler reports the
-  redeclaration of the synthesized witness instead.
+  rejected with the explicit-reduce error and its Fix-It. So is one that
+  writes a type in parentheses (`inout (State)`), or, where the feature
+  declares `State` or `Action` itself as a typealias, as a feature over
+  shared types does (`typealias State = Model`), as the type the typealias
+  stands for (`inout Model`). A method whose state or action is a generic
+  parameter of its own (`func reduce<Model>(into state: inout Model, …)`) is a
+  helper whatever the parameter is called. A typealias declared outside the
+  feature is invisible to the macro, so the compiler reports the redeclaration
+  of the synthesized witness instead.
 - The optional-payload warning of `@InnoFlow` is decided from the
   syntax tree. It matched the end of the payload's spelling, so it also warned
   for a closure that returns an optional, a container of `.Optional<…>` and
@@ -210,12 +221,24 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   the explicit-`reduce` Fix-It dropped access levels such as `public` and
   attributes. The access level now moves to `body`, and, as `innoflow-migrate`
   does, no Fix-It is offered for a method with attributes or other modifiers
-  (the error stays).
+  (the error stays). Both Fix-Its dropped more, in 6.1.0 as well, and now
+  keep it: the `BindableProperty` Fix-It keeps the property's observers (a
+  `didSet` behind `= BindableProperty(1)` was rewritten away), and the
+  explicit-`reduce` Fix-It keeps a comment behind the opening brace of the
+  method body or in front of its closing one.
+  Where the `BindableProperty` rewrite would still lose a comment, inside the
+  `BindableProperty(…)` call it unwraps or in the type annotation, and for a
+  computed property, the warning stays without a Fix-It. It also stays without
+  one where an observer reads the property or the value it is handed
+  (`oldValue.value`): the rewrite turns both into the wrapped value and leaves
+  the observer's code as it is.
 - A synthesized `Output` case path compiles when a payload label is
-  `self` or a declaration keyword such as `init`, `class` or `func`, and when
-  `Output` declares its own `Void` type. A `self` label read the whole tuple
-  instead of its element, a keyword label did not parse in the generated value
-  type, and a nested `Void` replaced the value type of payload-free cases.
+  `self`, `` `inout` `` or a declaration keyword such as `init`, `class` or
+  `func`, and when `Output` declares its own `Void` type. A `self` label read
+  the whole tuple instead of its element, a keyword label did not parse in the
+  generated value type, `inout`, the one label that generated code has to
+  escape, lost its backticks, and a nested `Void` replaced the value type of
+  payload-free cases.
   Elements are now read by position, keyword labels are escaped in the value
   type and a payload-free case's value type is written `()`; the paths' types
   are unchanged. `MacroAcceptedShapeTests` compiles these declarations and the
@@ -279,6 +302,16 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   `requireAlive()`, or not at all) keeps the stale-read diagnostic for itself
   and its selections. `optionalState` and `optionalValue` return `nil`, and
   `requireAlive()` of the row or of a selection still traps.
+- A row view that holds a selection created on its row, and not the
+  row, no longer stops a debug build when SwiftUI evaluates its body after the
+  row's removal. The store drops a row with its element, so the row object was
+  gone while the view still held the selection, the rule above had no row left
+  to ask, and the read reached the parent-released `assertionFailure`. A
+  selection now keeps what its row said about stale reads and answers
+  dynamic-member reads with its last value while the row's store is alive. A
+  selection of a row that no view read keeps the diagnostic, and so does
+  every selection once the store is released. 6.1.0 stopped a debug build in
+  both shapes.
 - A send through a removed collection row, from its `onDisappear` or
   a control's binding setter, no longer traps a debug build. It returns a
   finished task, reaches no reducer, and is reported through `didDropAction`
@@ -328,6 +361,15 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   lifetimes, walk a tree nested 32 or more levels deep with an explicit stack
   too: in Store and TestStore both accept the same cancellations in the same
   order, leave the same work to admission and prepare the same tree.
+- A deeply nested effect whose cancellation ID is cancelled before
+  the interpreter reaches it no longer overflows the stack. The interpreter
+  skips such an effect — `fold.cancellable(id)`, `fold.debounce(id, for:)` or
+  `fold.throttle(id, for:)` whose ID a later action of the same turn cancels,
+  a second `cancelInFlight: true` request, or
+  `.concatenate(.cancel(id), fold.cancellable(id))` — and searched the skipped
+  tree for work a cancellation would stop with a call per level: a fold of
+  about 8,000 effects crashed a debug build and one of about 20,000 a release
+  build. The search now keeps its worklist on the heap. 6.1.0 had this defect.
 - Folding in, one at a time, effects that carry distinct
   cancellation identifiers no longer takes time quadratic in their number:
   every step copied the identifiers of all the effects folded before it (about
@@ -411,6 +453,19 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   `select(dependingOnAll:)` without saying that it needs a held handle; a
   view body that creates the selection is invalidated by any state change,
   as the user guide says.
+- Docs: two limits of `InnoFlowTesting`, which 6.1.0 has too, are
+  stated in the architecture contract and the sources. A `TestStore` follows
+  an effect's walk past the actions it buffers, so a step of the walk that
+  requests a cancellation runs although a `Store`, which reduces a delivered
+  action before the walk goes on, skips the step when that action's reducer
+  cancels an ID the step is under: in
+  `.concatenate(.send(.stop), .cancel(b).cancellable(a), .send(.next).cancellable(b))`
+  with `.stop` returning `.cancel(a)`, a `Store` reduces `.next` and a test
+  never receives it. The assertion helpers that take no store
+  (`assertCasePathExtracts`, `assertPhaseMapCovers`, `assertValidGraph`,
+  `assertPhaseCoverage`) report through Swift Testing only from a task that
+  inherits the test's task-local values; from a detached task their failure
+  goes to XCTest, which a Swift Testing run does not count as one.
 
 ### Changed
 

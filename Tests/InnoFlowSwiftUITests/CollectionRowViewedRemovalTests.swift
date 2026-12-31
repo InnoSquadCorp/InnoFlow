@@ -188,6 +188,32 @@ struct CollectionRowViewedRemovalTests {
     }
   }
 
+  @Test(
+    "A selection of a row that views read answers its last value after the store dropped the row",
+    arguments: SelectionKind.allCases
+  )
+  func selectionReadsOfAViewedRowTheStoreDropped(kind: SelectionKind) {
+    let store = Store(reducer: ViewedFeature(), initialState: .init())
+    weak var droppedRow: ViewedRowStore?
+    // A row view that keeps the selection and not the row.
+    let held: SelectedStore<ViewedLabel> = {
+      let row = store.scope(collection: \.rows, action: viewedRowPath)[1]
+      droppedRow = row
+      return selectLabel(of: row, kind)
+    }()
+    #expect(held.text == "t1")
+
+    store.send(.row(id: 1, action: .rename("renamed")))
+    store.send(.removeAndHighlight(remove: 1, highlight: 7))
+
+    #expect(droppedRow == nil, "the store keeps a row only while its element exists")
+    #expect(held.isAlive == false)
+    #expect(held.optionalValue == nil)
+    for _ in 0..<3 {
+      #expect(held.text == "renamed")
+    }
+  }
+
   #if canImport(AppKit)
     enum Container: String, CaseIterable, Sendable {
       case vStack, list, lazyVStack

@@ -120,7 +120,8 @@ extension InnoFlowMacro {
   /// the synthesized witness. The types may be spelled through typealiases
   /// the feature declares (`namesFeatureMember`). Any other function of that
   /// name, a static one or one over other types, is a helper, and the
-  /// witness sits next to it.
+  /// witness sits next to it. So is one whose state or action is a generic
+  /// parameter of its own, whatever that parameter is called.
   static func findReduceFunction(in declaration: StructDeclSyntax) -> FunctionDeclSyntax? {
     declaration.memberBlock.members
       .compactMap { $0.decl.as(FunctionDeclSyntax.self) }
@@ -135,13 +136,29 @@ extension InnoFlowMacro {
           logicalIdentifier(parameters[0].firstName) == "into",
           logicalIdentifier(parameters[1].firstName) == "action",
           let state = parameterType(parameters[0].type, isInout: true),
-          let action = parameterType(parameters[1].type, isInout: false)
+          let action = parameterType(parameters[1].type, isInout: false),
+          !namesGenericParameter(state, of: function),
+          !namesGenericParameter(action, of: function)
         else {
           return false
         }
         return namesFeatureMember("State", state, of: declaration)
           && namesFeatureMember("Action", action, of: declaration)
       }
+  }
+
+  /// Whether `type` is one of `function`'s own generic parameters, which
+  /// hides a member of the feature with the same name inside the method:
+  /// in `func reduce<Model>(into state: inout Model, action: Action)` the
+  /// state is any type the caller picks, not the feature's `Model`. A
+  /// qualified name (`Self.Model`) still names the member.
+  static func namesGenericParameter(_ type: TypeSyntax, of function: FunctionDeclSyntax) -> Bool {
+    guard let parameters = function.genericParameterClause?.parameters,
+      let identifier = unparenthesized(type).as(IdentifierTypeSyntax.self),
+      identifier.genericArgumentClause == nil
+    else { return false }
+    let name = logicalIdentifier(identifier.name)
+    return parameters.contains { logicalIdentifier($0.name) == name }
   }
 
   /// A parameter's type without its specifiers, when the parameter is
@@ -154,6 +171,31 @@ extension InnoFlowMacro {
       $0.as(SimpleTypeSpecifierSyntax.self)?.specifier.tokenKind == .keyword(.inout)
     }
     return declaresInout == isInout ? attributed.baseType : nil
+  }
+
+  /// How many comments `node` holds between its first and its last token. A
+  /// Fix-It that replaces a declaration carries the trivia in front of it and
+  /// behind it over, so only these are at stake when a property is rewritten:
+  /// the `BindableProperty` repair is not offered where it would end with
+  /// fewer of them.
+  static func interiorCommentCount(_ node: some SyntaxProtocol) -> Int {
+    func comments(in trivia: Trivia) -> Int {
+      trivia.pieces.reduce(0) { count, piece in
+        switch piece {
+        case .lineComment, .blockComment, .docLineComment, .docBlockComment:
+          return count + 1
+        default:
+          return count
+        }
+      }
+    }
+    let tokens = Array(node.tokens(viewMode: .sourceAccurate))
+    return tokens.indices.reduce(0) { count, index in
+      count
+        + (index == tokens.startIndex ? 0 : comments(in: tokens[index].leadingTrivia))
+        + (index == tokens.index(before: tokens.endIndex)
+          ? 0 : comments(in: tokens[index].trailingTrivia))
+    }
   }
 
   static func findBodyProperty(in declaration: StructDeclSyntax) -> VariableDeclSyntax? {

@@ -173,10 +173,7 @@ extension InnoFlowMacro {
     let declarationIndent = trailingIndent(in: function.leadingTrivia.description)
     let reducerIndent = declarationIndent + "    "
     let statementIndent = reducerIndent + "    "
-    let renderedStatements = indentCodeBlockItems(
-      body.statements,
-      prefix: statementIndent
-    )
+    let renderedStatements = indentReduceBody(body, prefix: statementIndent)
     let outputName = hasOutput ? "Output" : "Never"
     let accessPrefix = function.modifiers.map { "\($0.name.text) " }.joined()
     // A legacy EffectTask explicitly cannot emit Output. Keep that closure's
@@ -199,30 +196,51 @@ extension InnoFlowMacro {
     items.description.contains("\"\"\"")
   }
 
-  private static func indentCodeBlockItems(
-    _ items: CodeBlockItemListSyntax,
-    prefix: String
-  ) -> String {
-    let lines = items.flatMap { item in
-      item.description
+  /// The statements of `body`, indented by `prefix` instead of the
+  /// indentation they share, with the comments of the body.
+  ///
+  /// A statement carries the comments in front of it. A comment behind the
+  /// opening brace or in front of the closing one belongs to no statement, so
+  /// it moves over too: the first as a line of its own in front of the
+  /// statements, the second behind them.
+  private static func indentReduceBody(_ body: CodeBlockSyntax, prefix: String) -> String {
+    func lines(_ source: String) -> [String] {
+      guard !source.allSatisfy(\.isWhitespace) else { return [] }
+      return
+        source
         .trimmingCharacters(in: .newlines)
         .split(separator: "\n", omittingEmptySubsequences: false)
         .map(String.init)
     }
+    func indentation(of line: String) -> Int {
+      line.prefix { $0.isWhitespace }.count
+    }
 
+    let statementLines = body.statements.flatMap { lines($0.description) }
     let commonIndent =
-      lines
+      statementLines
       .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-      .map { $0.prefix { $0.isWhitespace }.count }
+      .map(indentation(of:))
       .min() ?? 0
-
-    return lines.map { line in
+    func indented(_ line: String) -> String {
       guard !line.trimmingCharacters(in: .whitespaces).isEmpty else {
         return prefix
       }
-      return prefix + line.dropFirst(commonIndent)
+      return prefix + line.dropFirst(min(commonIndent, indentation(of: line)))
     }
-    .joined(separator: "\n")
+
+    let openingComment = lines(body.leftBrace.trailingTrivia.description).map {
+      prefix + $0.drop(while: \.isWhitespace)
+    }
+    // The indentation of the closing brace follows the comment in front of it.
+    var closingTrivia = body.rightBrace.leadingTrivia.description
+    while closingTrivia.last?.isWhitespace == true {
+      closingTrivia.removeLast()
+    }
+    let closingComment = lines(closingTrivia).map(indented)
+
+    return (openingComment + statementLines.map(indented) + closingComment)
+      .joined(separator: "\n")
   }
 
   private static func trailingIndent(in trivia: String) -> String {

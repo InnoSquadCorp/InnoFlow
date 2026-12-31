@@ -72,6 +72,41 @@ struct ReduceHelperFeature {
   }
 }
 
+/// The model the feature below shares: its `State` is a typealias of it.
+struct SharedTallyModel: Equatable, Sendable, DefaultInitializable {
+  var entries: [Int] = []
+}
+
+/// A generic method named `reduce(into:action:)` is a helper even when its
+/// parameter is called like the type behind the feature's `State` typealias:
+/// the parameter hides that type, and the synthesized witness sits next to
+/// the method.
+@InnoFlow
+struct GenericReduceHelperFeature {
+  typealias Model = SharedTallyModel
+  typealias State = Model
+
+  enum Action: Equatable, Sendable {
+    case add(Int)
+  }
+
+  var body: some Reducer<State, Action, Never> {
+    Reduce { state, action in
+      reduce(into: &state.entries, action: action)
+      return .none
+    }
+  }
+
+  private func reduce<Model: RangeReplaceableCollection<Int>>(
+    into collection: inout Model, action: Action
+  ) {
+    switch action {
+    case .add(let amount):
+      collection.append(amount)
+    }
+  }
+}
+
 /// Output paths compile whatever a payload label or a nested type is called.
 @InnoFlow
 struct KeywordLabelOutputFeature {
@@ -87,6 +122,9 @@ struct KeywordLabelOutputFeature {
     case owner(self: Int, other: Int)
     case made(init: Int, other: Int)
     case kind(class: Int, func: Int)
+    case moved(`inout`: Int, other: Int)
+    case kept(first: Int, `inout`: Int)
+    case lent(`inout`: Int)
     case wrapped(Void)
   }
 
@@ -118,6 +156,14 @@ struct MacroAcceptedShapeTests {
     #expect(state.total == 7)
   }
 
+  @Test("a generic reduce helper is called from the synthesized reducer")
+  func genericReduceHelperRuns() {
+    var state = GenericReduceHelperFeature.State()
+    _ = GenericReduceHelperFeature().reduce(into: &state, action: .add(3))
+    _ = GenericReduceHelperFeature().reduce(into: &state, action: .add(4))
+    #expect(state.entries == [3, 4])
+  }
+
   @Test("keyword payload labels and a nested Void round-trip through their paths")
   func keywordLabelPathsRoundTrip() {
     typealias Output = KeywordLabelOutputFeature.Output
@@ -129,6 +175,13 @@ struct MacroAcceptedShapeTests {
     #expect(Output.madeCasePath.extract(.made(init: 3, other: 4))?.other == 4)
     #expect(Output.kindCasePath.embed((class: 5, func: 6)) == .kind(class: 5, func: 6))
     #expect(Output.kindCasePath.extract(.owner(self: 1, other: 2)) == nil)
+    // `inout` is the one keyword a label must keep its backticks for.
+    #expect(Output.movedCasePath.embed((`inout`: 7, other: 8)) == .moved(`inout`: 7, other: 8))
+    #expect(Output.movedCasePath.extract(.moved(`inout`: 7, other: 8))?.0 == 7)
+    #expect(Output.keptCasePath.embed((first: 9, `inout`: 10)) == .kept(first: 9, `inout`: 10))
+    #expect(Output.keptCasePath.extract(.kept(first: 9, `inout`: 10))?.1 == 10)
+    #expect(Output.lentCasePath.embed(11) == .lent(`inout`: 11))
+    #expect(Output.lentCasePath.extract(.lent(`inout`: 11)) == 11)
     #expect(Output.doneCasePath.embed(()) == .done)
     #expect(Output.doneCasePath.extract(.done) != nil)
     #expect(Output.wrappedCasePath.embed(.init()) == .wrapped(.init()))

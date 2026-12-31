@@ -19,6 +19,23 @@ enum ValidationOrderAction: Equatable, Sendable {
   case stop
 }
 
+/// A payload whose description hides its value: the phases that carry it
+/// print alike, by `String(describing:)` and by `String(reflecting:)`.
+struct ValidationOrderToken: Hashable, Sendable, CustomStringConvertible {
+  let rawValue: Int
+
+  var description: String { "<redacted>" }
+}
+
+struct ValidationOrderTokenState: Equatable, Sendable {
+  enum Phase: Hashable, Sendable {
+    case idle
+    case loading(ValidationOrderToken)
+  }
+
+  var phase: Phase = .idle
+}
+
 @Suite("PhaseMap validation report order", .timeLimit(.minutes(1)))
 struct PhaseMapValidationReportOrderTests {
   private typealias Phase = ValidationOrderState.Phase
@@ -58,6 +75,35 @@ struct PhaseMapValidationReportOrderTests {
       report.missingTriggers.map { "\($0.sourcePhase): \($0.trigger)" }
         == Self.expectedMissing.map { "\($0.phase): \($0.trigger)" }
     )
+  }
+
+  @Test("source phases that print alike are ordered by their stored values")
+  func phasesThatPrintAlikeAreOrdered() {
+    typealias TokenPhase = ValidationOrderTokenState.Phase
+    let map = PhaseMap<ValidationOrderTokenState, ValidationOrderAction, TokenPhase>(\.phase) {
+      From(.idle) {
+        On(.go, to: .idle)
+      }
+    }
+    let tokens = (1...8).map(ValidationOrderToken.init(rawValue:))
+    #expect(
+      Set(tokens.map { String(reflecting: TokenPhase.loading($0)) }).count == 1,
+      "the phases print alike, so only their stored values tell them apart")
+
+    // Two layouts of the same dictionary, which iterate in different orders:
+    // without an order of their own, eight phases come out sorted by chance
+    // once in 8! layouts.
+    for (inserted, capacity) in [(tokens, 0), (Array(tokens.reversed()), 256)] {
+      var expectations: [TokenPhase: [PhaseMapExpectedTrigger<ValidationOrderAction>]] = [:]
+      expectations.reserveCapacity(capacity)
+      for token in inserted {
+        expectations[.loading(token)] = [.init("stop", sampleAction: .stop)]
+      }
+
+      let report = map.validationReport(expectedTriggersByPhase: expectations)
+
+      #expect(report.missingTriggers.map(\.sourcePhase) == tokens.map(TokenPhase.loading))
+    }
   }
 
   @Test("the error text does not depend on the dictionary layout")

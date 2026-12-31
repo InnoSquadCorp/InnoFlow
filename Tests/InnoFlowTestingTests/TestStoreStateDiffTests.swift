@@ -3,6 +3,7 @@
 // Copyright © 2025 InnoSquad. All rights reserved.
 
 import Foundation
+import InnoFlowCore
 import Testing
 
 @testable import InnoFlowTesting
@@ -151,6 +152,30 @@ private struct DiffState: Equatable {
   var count = 0
 }
 
+/// Two objects that `==` tells apart by identity, whose stored properties
+/// are equal and whose descriptions name the instance.
+private final class Identified: Equatable, CustomStringConvertible {
+  let label: String
+  let serial: Int
+  init(label: String, serial: Int) {
+    self.label = label
+    self.serial = serial
+  }
+  var description: String { "Identified#\(serial)" }
+  // A class style, so the diff compares the children, finds them equal, and
+  // falls back to the descriptions.
+  var customMirror: Mirror { Mirror(self, children: ["label": label], displayStyle: .class) }
+  static func == (lhs: Identified, rhs: Identified) -> Bool { lhs === rhs }
+}
+
+extension Identified: CustomReflectable {}
+
+/// A bindable field of `Data`, as `@BindableField var blob: Data` stores it.
+private struct BindableDiffState: Equatable {
+  @BindableField var blob = Data()
+  @BindableField var step = 1
+}
+
 /// Two values that `==` tells apart but that print the same.
 private struct Opaque: Equatable, CustomStringConvertible {
   var hidden: Int
@@ -177,6 +202,25 @@ struct TestStoreStateDiffTests {
       renderStateDiff(
         expected: DiffState(blob: Data([1, 2, 3])), actual: DiffState(blob: Data([1, 2]))))
     #expect(shorter == "blob: expected 3 bytes, actual 2 bytes (the first 2 bytes are equal)")
+  }
+
+  @Test("a bindable field of Data reports its first differing byte too")
+  func bindableDataReportsBytes() throws {
+    var expected = BindableDiffState()
+    var actual = BindableDiffState()
+    expected.blob = Data(repeating: 7, count: 100)
+    actual.blob = Data(repeating: 7, count: 99) + [8]
+    #expect(
+      try #require(renderStateDiff(expected: expected, actual: actual))
+        == "_blob.storage: expected 100 bytes, actual 100 bytes (first difference at offset 99: expected 0x07, actual 0x08)"
+    )
+
+    // Equal bytes in separate storage add no line, as for a plain field.
+    actual.blob = Data(Array(repeating: 7, count: 100))
+    actual.step = 2
+    #expect(
+      try #require(renderStateDiff(expected: expected, actual: actual))
+        == "_step.storage: expected 1, actual 2")
   }
 
   @Test("equal Data in separate storage adds no line")
@@ -222,6 +266,16 @@ struct TestStoreStateDiffTests {
         actual: OpaqueState(value: Opaque(hidden: 2))))
     #expect(
       diff == "value: expected opaque, actual opaque (the values differ but render identically)")
+  }
+
+  @Test("values that differ only by ==, and print differently, are not said to print the same")
+  func differentRenderingIsNotCalledIdentical() throws {
+    struct IdentifiedState: Equatable { var object: Identified }
+    let diff = try #require(
+      renderStateDiff(
+        expected: IdentifiedState(object: Identified(label: "same", serial: 1)),
+        actual: IdentifiedState(object: Identified(label: "same", serial: 2))))
+    #expect(diff == "object: expected Identified#1, actual Identified#2")
   }
 
   @Test("an object both states share is not walked")
