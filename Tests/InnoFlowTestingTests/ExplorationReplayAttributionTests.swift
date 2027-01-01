@@ -75,6 +75,19 @@ struct ExplorationReplayAttributionTests {
     await store.finish()
   }
 
+  @Test("A successful empty-buffer checkpoint is the next replay's source location")
+  func replayAfterEmptyBufferCheckpoint() async {
+    let result = await timedOutExploration()
+    let store = makeStore()
+    var lines: [UInt] = []
+    store.issueReporter = { _, location in lines.append(location.reportedCoordinates.line) }
+    let checkpoint: UInt = #line + 1
+    await store.assertNoBufferedActions()
+    await Task.detached { _ = await result.scenario.run(on: store) }.value
+    #expect(lines == [checkpoint])
+    await store.finish()
+  }
+
   @Test("A replay after an assertion on its store reports at that assertion")
   func replayAfterAssertionNamesIt() async {
     let result = await timedOutExploration()

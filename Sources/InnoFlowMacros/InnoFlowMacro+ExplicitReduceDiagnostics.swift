@@ -177,7 +177,8 @@ extension InnoFlowMacro {
       return nil
     }
 
-    let declarationIndent = trailingIndent(in: function.leadingTrivia.description)
+    let declarationIndent = function.leadingTrivia.firstIndentation.description
+      .replacingOccurrences(of: "\t", with: "    ")
     let reducerIndent = declarationIndent + "    "
     let statementIndent = reducerIndent + "    "
     let renderedStatements = indentReduceBody(body, prefix: statementIndent)
@@ -215,8 +216,9 @@ extension InnoFlowMacro {
       guard !source.allSatisfy(\.isWhitespace) else { return [] }
       return
         source
-        .trimmingCharacters(in: .newlines)
-        .split(separator: "\n", omittingEmptySubsequences: false)
+        // U+2028 and U+2029 can be literal text in Swift strings.
+        .trimmingCharacters(in: CharacterSet(charactersIn: "\r\n"))
+        .split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r" || $0 == "\r\n" }
         .map(String.init)
     }
     func indentation(of line: String) -> Int {
@@ -248,11 +250,6 @@ extension InnoFlowMacro {
 
     return (openingComment + statementLines.map(indented) + closingComment)
       .joined(separator: "\n")
-  }
-
-  private static func trailingIndent(in trivia: String) -> String {
-    let suffix = trivia.split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
-    return String(suffix).replacingOccurrences(of: "\t", with: "    ")
   }
 }
 

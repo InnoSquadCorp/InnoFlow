@@ -462,7 +462,8 @@ public struct StoreInstrumentation<Action: Sendable>: Sendable {
     ///
     /// An action or cancellation-ID payload you opt into is marked public, so it
     /// appears in captured traces instead of `<private>`, and counters and flags
-    /// stay public. Tokens, error types, drop reasons and sequence numbers stay
+    /// stay public, including the numeric sequence of a cancellation. Tokens,
+    /// error types, drop reasons and sequence numbers rendered as text stay
     /// private, and so does an error description, also with
     /// `includeErrorPayload: true`, as in `osLog(logger:...)`.
     public static func signpost(

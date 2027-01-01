@@ -751,8 +751,12 @@ public final class ScopedStore<ParentReducer: Reducer, ChildState: Equatable, Ch
       // refreshes again, so it no longer vouches for its key path either: a
       // caller that still holds a removed row does not keep its collection's
       // key path evaluated.
-      answersStaleReadsWithLastSnapshot = hasViewReaders
-      isActive = false
+      // A willSet observer still sees a live row and can be its first
+      // reader. Capture those reads before didSet exposes the inactive row.
+      withMutation(keyPath: isActiveKeyPath) {
+        answersStaleReadsWithLastSnapshot = hasViewReaders
+        storedIsActive = false
+      }
       retirementMark.retire()
       let onDeactivation = onDeactivation
       self.onDeactivation = nil

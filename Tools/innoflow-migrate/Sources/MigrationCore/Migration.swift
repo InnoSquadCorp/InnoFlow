@@ -100,7 +100,8 @@ private final class MigrationVisitor: SyntaxVisitor {
       $0.bindings.contains { $0.pattern.as(IdentifierPatternSyntax.self).map { logical($0.identifier.text) } == "body" }
     }
     let reduces = node.memberBlock.members.compactMap { $0.decl.as(FunctionDeclSyntax.self) }.filter {
-      logical($0.name.text) == "reduce"
+      // A variadic overload is a helper, never the reducer witness.
+      logical($0.name.text) == "reduce" && $0.signature.parameterClause.parameters.allSatisfy { $0.ellipsis == nil }
     }
     for function in reduces {
       guard bodies.isEmpty, reduces.count == 1 else {
@@ -170,7 +171,10 @@ private final class MigrationVisitor: SyntaxVisitor {
       return
     }
     let output = hasOutput ? "Output" : "Never"
-    let indent = String(function.leadingTrivia.description.split(separator: "\n", omittingEmptySubsequences: false).last ?? "")
+    let lines = function.leadingTrivia.description.split(omittingEmptySubsequences: false) {
+      $0 == "\n" || $0 == "\r" || $0 == "\r\n"
+    }
+    let indent = String(lines.last ?? "")
       .prefix { $0 == " " || $0 == "\t" }
     let newline = function.description.contains("\r\n") ? "\r\n" : "\n"
     let promotion = hasOutput && effectOutput == "Never" ? "\(newline)\(indent)  .promoteOutput(to: Output.self)" : ""

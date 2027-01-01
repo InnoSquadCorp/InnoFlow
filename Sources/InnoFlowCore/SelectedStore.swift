@@ -33,8 +33,10 @@ public final class SelectedStore<Value: Equatable & Sendable> {
       return storedCachedValue
     }
     set {
-      withMutation(keyPath: cachedValueKeyPath) { storedCachedValue = newValue }
+      // Consume the old tracking before willSet. An onChange callback can
+      // synchronously read the same selection and install the next tracker.
       noteObserversNotified()
+      withMutation(keyPath: cachedValueKeyPath) { storedCachedValue = newValue }
     }
   }
   @ObservationIgnored private weak var parentObject: AnyObject?

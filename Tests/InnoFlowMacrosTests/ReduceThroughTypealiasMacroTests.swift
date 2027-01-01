@@ -252,6 +252,9 @@ struct ReduceThroughTypealiasMacroTests {
       "func reduce(into state: inout GenericS<Int>, action: Action) -> EffectTask<Action> { .none }",
       // Another type behind the alias: a helper.
       "func reduce(into state: inout ChildState, action: Child.Action) {}",
+      // A variadic parameter takes an array inside the method.
+      "func reduce(into state: inout State, action: Action...) -> EffectTask<Action> { .none }",
+      "func reduce(into state: inout S, action: A...) -> EffectTask<A> { .none }",
       // A static method is a helper whatever its types.
       "static func reduce(into state: inout S, action: A) -> EffectTask<A> { .none }",
     ])

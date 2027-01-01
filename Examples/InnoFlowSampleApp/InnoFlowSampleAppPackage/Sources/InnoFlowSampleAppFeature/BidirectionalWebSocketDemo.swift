@@ -184,6 +184,8 @@ struct BidirectionalWebSocketFeature {
     var canReconnect = false
     /// The text whose send has not been answered yet.
     var sendingMessage: String?
+    // Editing and then restoring the original text still creates a new draft.
+    var editedDuringSend = false
 
     mutating func appendTranscript(_ entry: String) {
       let storedEntry: String
@@ -275,6 +277,7 @@ struct BidirectionalWebSocketFeature {
     Reduce { state, action in
       switch action {
       case .setDraftMessage(let value):
+        if state.sendingMessage != nil { state.editedDuringSend = true }
         state.draftMessage = value
         state.lastError = nil
         return .none
@@ -335,11 +338,12 @@ struct BidirectionalWebSocketFeature {
 
       case ._sendSucceeded:
         // Text typed while the send was pending is the next draft.
-        let draft = state.draftMessage.trimmingCharacters(in: .whitespacesAndNewlines)
-        if draft == state.sendingMessage {
+        guard state.sendingMessage != nil else { return .none }
+        if !state.editedDuringSend {
           state.draftMessage = ""
         }
         state.sendingMessage = nil
+        state.editedDuringSend = false
         return .none
 
       case ._transportEvent(let event):
@@ -397,6 +401,7 @@ struct BidirectionalWebSocketFeature {
   /// or is replaced, a late answer must not reach the state.
   private func cancelPendingSend(state: inout State) -> EffectTask<Action> {
     state.sendingMessage = nil
+    state.editedDuringSend = false
     return .cancel(Self.sendCancellationID)
   }
 

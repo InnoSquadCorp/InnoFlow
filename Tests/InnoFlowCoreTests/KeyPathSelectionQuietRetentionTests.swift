@@ -90,6 +90,37 @@ private final class LiveReader {
   "A quiet key-path selection is asked once and released", .serialized, .timeLimit(.minutes(1)))
 @MainActor
 struct KeyPathSelectionQuietRetentionTests {
+  @Test("Rearming in the value change callback survives the next quiet sweeps")
+  func synchronousReadRearmsRetention() {
+    @MainActor
+    final class Reader {
+      let store = Store(reducer: QuietFeature(), initialState: .init())
+      var notifications = 0
+
+      func track() {
+        withObservationTracking {
+          _ = store.select(\QuietFeature.State.count).requireAlive()
+        } onChange: { [weak self] in
+          MainActor.assumeIsolated {
+            self?.notifications += 1
+            self?.track()
+          }
+        }
+      }
+    }
+    let reader = Reader()
+    reader.track()
+    reader.store.send(.increment)
+    #expect(reader.notifications == 1)
+    for _ in 1..<(2 * Int(selectionQuietSweepInterval)) {
+      reader.store.send(.touchUnrelated)
+    }
+    let before = reader.notifications
+    reader.store.send(.increment)
+    #expect(reader.notifications == before + 1)
+    #expect(reader.store.state.count == 2)
+  }
+
   @Test("A selection read once whose value never changes stops being evaluated")
   func readOnceSelectionStopsBeingEvaluated() {
     let store = Store(reducer: QuietFeature(), initialState: .init())

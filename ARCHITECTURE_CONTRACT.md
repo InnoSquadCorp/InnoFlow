@@ -183,6 +183,8 @@ expose the same tiered read contract:
   store finishes deinitializing. When a collection element is removed, Observation invalidates
   tracked reads of these liveness values and of `optionalState` / `optionalValue`;
   removing a sibling element does not invalidate an unaffected projection.
+  A first state read in the synchronous removal callback counts as a live
+  read while the row still reports that it is alive.
   A state read (`state`, dynamic members, a SwiftUI binding's getter,
   `requireAlive()`) observes the value but not liveness, so deactivation
   alone never invalidates it: SwiftUI does not evaluate a removed row's body
@@ -216,7 +218,8 @@ expose the same tiered read contract:
   alive. Their cache entry is weak too; in addition the owner retains a
   key-path selection from a tracked read until the notification that consumes
   it, so a transient view-body read is still invalidated, and for one further
-  notification so a reader that reads again keeps the same handle. A key-path
+  notification so a reader that reads again keeps the same handle. A read
+  inside the notification callback renews retention immediately. A key-path
   selection that is never read, or that passes two notifications unread, is
   released. *Since 6.2.0*, every 64 refresh passes the owner sweeps the selections it
   retains: one read and then neither read nor changed for a bounded number

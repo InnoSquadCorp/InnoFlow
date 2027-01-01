@@ -373,6 +373,62 @@ struct TestStoreStateDiffTests {
     #expect(lines.first?.hasSuffix("next.value: expected 1, actual 2") == true)
   }
 
+  @Test("An optional back edge cannot hide the actual field at a one-line limit")
+  func equatableReferenceCycleReportsTheChangedField() {
+    final class Node: Equatable {
+      weak var next: Node?
+      let value: Int
+      init(_ value: Int) { self.value = value }
+      static func == (lhs: Node, rhs: Node) -> Bool { lhs.value == rhs.value }
+    }
+    let left = Node(1)
+    let right = Node(2)
+    left.next = left
+    right.next = right
+    #expect(
+      renderStateDiff(expected: left, actual: right, lineLimit: 1) == "value: expected 1, actual 2")
+  }
+
+  @Test("A dictionary renders nested unordered values in a stable order")
+  func nestedSetsAreSorted() {
+    func tags(_ weight: Int) -> Set<Tagged> {
+      [Tagged(name: "z", weight: weight), Tagged(name: "a", weight: weight)]
+    }
+    let rendered = "[\"f\": Set([a, z])]"
+    #expect(
+      renderStateDiff(expected: ["f": tags(1)], actual: ["f": tags(2)])
+        == "state: expected \(rendered), actual \(rendered) (the values differ but render identically)"
+    )
+    let wrapped = "[\"f\": [Optional(Set([a, z])), nil]]"
+    #expect(
+      renderStateDiff(expected: ["f": [tags(1), nil]], actual: ["f": [tags(2), nil]])
+        == "state: expected \(wrapped), actual \(wrapped) (the values differ but render identically)"
+    )
+  }
+
+  @Test("An object on a cycle keeps its independent identity difference")
+  func intermediateObjectOnCycleKeepsFallback() throws {
+    final class Owner {
+      let token = Token()
+      init() { token.owner = self }
+    }
+    final class Token: Equatable {
+      weak var owner: Owner?
+      static func == (lhs: Token, rhs: Token) -> Bool { lhs === rhs }
+    }
+    struct Model: Equatable {
+      let owner = Owner()
+      let count: Int
+      static func == (lhs: Model, rhs: Model) -> Bool {
+        lhs.owner.token == rhs.owner.token && lhs.count == rhs.count
+      }
+    }
+    let diff = try #require(renderStateDiff(expected: Model(count: 1), actual: Model(count: 2)))
+    #expect(diff.contains("owner.token: expected "))
+    #expect(diff.contains("count: expected 1, actual 2"))
+    #expect(!diff.contains("owner.token.owner:"))
+  }
+
   @Test("a reference cycle ends the walk")
   func referenceCycleIsWalkedOnce() throws {
     struct CycleState { var head: CycleNode }
