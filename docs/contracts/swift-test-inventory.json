@@ -82,7 +82,7 @@
     "Tests/InnoFlowMacrosTests/ConditionTriviaMacroTests.swift": "3065e9fde67f840cd2fc774f34e98a9606e330dd44517c208315e6bc86ad3391",
     "Tests/InnoFlowMacrosTests/ConditionalMacroConsistencyTests.swift": "919fa1183ea9b3b624e777fd285f33b41fd81167d17dda347207c167d3bc722c",
     "Tests/InnoFlowMacrosTests/ExplicitReduceMigrationMacroTests.swift": "7e3b67b076784587e2f978398adb5c8df2100d2e8b1532de23800b7ba0e2ffd3",
-    "Tests/InnoFlowMacrosTests/FixItContentMacroTests.swift": "5ea751de3a8e630dfa198915b3376be34fd8080e71bc375a055ce1609280a633",
+    "Tests/InnoFlowMacrosTests/FixItContentMacroTests.swift": "8fe1fb8177f28c10a26eee3c3d1fe9237fec7919f77c8738ca25d6242d3a3957",
     "Tests/InnoFlowMacrosTests/FixItSourceFidelityMacroTests.swift": "b83bf448e712b297691783b0734959da990be020a2b62c9d3b35171fc864c5dd",
     "Tests/InnoFlowMacrosTests/IdentifierConsistencyMacroTests.swift": "38e8482f83d1df8be8a6d25fbd0869e5819d1fe9cb793eedbc39b8d9f7f18dd7",
     "Tests/InnoFlowMacrosTests/InnoFlowBindableFieldDiagnosticsTests.swift": "271950f401c2e4e247feae5187ee1c7af693d9a9bab16307103ac22b63be8e3a",
@@ -160,7 +160,7 @@
     "Tests/InnoFlowTestingTests/TestStorePhaseTransitionTests.swift": "95922bc85c238bffb8a9840829a604e81672f1bc4673e0a0e13e805ab1efe3c7",
     "Tests/InnoFlowTestingTests/TestStoreReceiveTests.swift": "74a2940702f4cbbf8eb4c7b20c60aa4debd210b0f42b997d7f7eb90c4d0619cb",
     "Tests/InnoFlowTestingTests/TestStoreReductionTurnCancellationTests.swift": "5fe01980f6e38fb4bc07b716acc0e67bdd4da15977c868e20da22fa3b78d0f1b",
-    "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift": "21aa1e1e98b47556d86f1143d35dcbb40b7cb480325809ca9ee34ecb4b2829ac",
+    "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift": "2a66b38aad22bafaec490a1405689d1752c769b0cda192031e084ff4506b81a3",
     "Tests/InnoFlowTestingTests/TestStoreTerminalVerificationTests.swift": "4926a48338f468b90835c4dd47fa4afa0fea67cb70c349a8fd640ab215c0566e",
     "Tests/InnoFlowTestingTests/TestStoreThrottleHeldFrameObligationTests.swift": "fc739cd80ec023b624be73bdcd8ae566d7527f1ed0a46997904a07c7349bb92e",
     "Tests/InnoFlowTestingTests/TestStoreThrottleUnrelatedCancellationTests.swift": "3dd44b797d3fdb21976ab2b9c3871bf7ce344a5042b0123177c02c9d75f83067",
@@ -3914,12 +3914,21 @@
       "target": "InnoFlowMacrosTests"
     },
     {
+      "attribute": "@Test(\"The repair preserves Unicode line separators inside a single-line string\")",
+      "conditionalContexts": [],
+      "displayName": "The repair preserves Unicode line separators inside a single-line string",
+      "file": "Tests/InnoFlowMacrosTests/FixItContentMacroTests.swift",
+      "identifier": "FixItContentMacroTests/explicitReduceKeepsLiteralSeparators()",
+      "line": 145,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
       "attribute": "@Test(\"the explicit-reduce repair keeps the comments of the method body\")",
       "conditionalContexts": [],
       "displayName": "the explicit-reduce repair keeps the comments of the method body",
       "file": "Tests/InnoFlowMacrosTests/FixItContentMacroTests.swift",
       "identifier": "FixItContentMacroTests/explicitReduceRepairKeepsBodyComments()",
-      "line": 145,
+      "line": 163,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -12294,7 +12303,7 @@
       "displayName": "children with the same label are separate differences",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/childrenWithSameLabelAreSeparateDifferences()",
-      "line": 539,
+      "line": 562,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12321,7 +12330,7 @@
       "displayName": "a pair the depth limit cut short is compared again from a shorter path",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/depthCutPairIsComparedAgainFromShorterPath()",
-      "line": 425,
+      "line": 448,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12330,7 +12339,7 @@
       "displayName": "a state as deep as the depth limit is compared on a small thread stack",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/depthLimitStateIsComparedOnSmallThreadStack()",
-      "line": 489,
+      "line": 512,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12348,7 +12357,7 @@
       "displayName": "a difference that a shorter path reaches again is reported once",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/differenceReachedAgainFromShorterPathIsReportedOnce()",
-      "line": 454,
+      "line": 477,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12357,7 +12366,7 @@
       "displayName": "a difference that a shared object's children showed adds no fallback line",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/differenceShownFromSharedObjectAddsNoFallback()",
-      "line": 517,
+      "line": 540,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12415,6 +12424,15 @@
       "target": "InnoFlowTestingTests"
     },
     {
+      "attribute": "@Test(\"An object on a cycle keeps its independent identity difference\")",
+      "conditionalContexts": [],
+      "displayName": "An object on a cycle keeps its independent identity difference",
+      "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
+      "identifier": "TestStoreStateDiffTests/intermediateObjectOnCycleKeepsFallback()",
+      "line": 409,
+      "target": "InnoFlowTestingTests"
+    },
+    {
       "attribute": "@Test(\"A dictionary renders nested unordered values in a stable order\")",
       "conditionalContexts": [],
       "displayName": "A dictionary renders nested unordered values in a stable order",
@@ -12429,7 +12447,7 @@
       "displayName": "an optional-style mirror compares the first child of each side",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/optionalStyleMirrorComparesFirstChildren()",
-      "line": 558,
+      "line": 581,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12438,7 +12456,7 @@
       "displayName": "paths of many lengths to a pair find its difference within the depth limit",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/pathsOfManyLengthsFindDifferenceWithinDepthLimit()",
-      "line": 470,
+      "line": 493,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12447,7 +12465,7 @@
       "displayName": "a reference cycle ends the walk",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/referenceCycleIsWalkedOnce()",
-      "line": 409,
+      "line": 432,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12483,7 +12501,7 @@
       "displayName": "a cut diff ends with a line that says so",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/truncationIsMarked()",
-      "line": 567,
+      "line": 590,
       "target": "InnoFlowTestingTests"
     },
     {

@@ -171,7 +171,10 @@ private final class MigrationVisitor: SyntaxVisitor {
       return
     }
     let output = hasOutput ? "Output" : "Never"
-    let indent = String(function.leadingTrivia.description.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).last ?? "")
+    let lines = function.leadingTrivia.description.split(omittingEmptySubsequences: false) {
+      $0 == "\n" || $0 == "\r" || $0 == "\r\n"
+    }
+    let indent = String(lines.last ?? "")
       .prefix { $0 == " " || $0 == "\t" }
     let newline = function.description.contains("\r\n") ? "\r\n" : "\n"
     let promotion = hasOutput && effectOutput == "Never" ? "\(newline)\(indent)  .promoteOutput(to: Output.self)" : ""

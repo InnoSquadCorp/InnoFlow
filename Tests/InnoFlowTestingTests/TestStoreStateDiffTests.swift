@@ -406,6 +406,29 @@ struct TestStoreStateDiffTests {
     )
   }
 
+  @Test("An object on a cycle keeps its independent identity difference")
+  func intermediateObjectOnCycleKeepsFallback() throws {
+    final class Owner {
+      let token = Token()
+      init() { token.owner = self }
+    }
+    final class Token: Equatable {
+      weak var owner: Owner?
+      static func == (lhs: Token, rhs: Token) -> Bool { lhs === rhs }
+    }
+    struct Model: Equatable {
+      let owner = Owner()
+      let count: Int
+      static func == (lhs: Model, rhs: Model) -> Bool {
+        lhs.owner.token == rhs.owner.token && lhs.count == rhs.count
+      }
+    }
+    let diff = try #require(renderStateDiff(expected: Model(count: 1), actual: Model(count: 2)))
+    #expect(diff.contains("owner.token: expected "))
+    #expect(diff.contains("count: expected 1, actual 2"))
+    #expect(!diff.contains("owner.token.owner:"))
+  }
+
   @Test("a reference cycle ends the walk")
   func referenceCycleIsWalkedOnce() throws {
     struct CycleState { var head: CycleNode }

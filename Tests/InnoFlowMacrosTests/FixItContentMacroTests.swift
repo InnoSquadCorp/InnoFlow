@@ -142,6 +142,24 @@ struct FixItContentMacroTests {
     #endif
   }
 
+  @Test("The repair preserves Unicode line separators inside a single-line string")
+  func explicitReduceKeepsLiteralSeparators() throws {
+    #if canImport(InnoFlowMacros)
+      let literal = "\"before\u{2028}between\u{2029}after\""
+      let repair = try #require(
+        try repairs(
+          member: """
+            func reduce(into state: inout State, action: Action) -> EffectTask<Action> {
+              state.count = \(literal).count
+              return .none
+            }
+            """
+        ).first ?? nil)
+      #expect(repair.contains(literal))
+      #expect(!Parser.parse(source: repair).hasError)
+    #endif
+  }
+
   @Test("the explicit-reduce repair keeps the comments of the method body")
   func explicitReduceRepairKeepsBodyComments() throws {
     #if canImport(InnoFlowMacros)

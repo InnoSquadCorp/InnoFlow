@@ -174,9 +174,10 @@ private struct StateDiffWalk {
           // What comparing the pair found is a difference of the value that
           // reaches it here too.
           if earlier.isOpen {
-            // One open value per depth. Do not mark the pair itself as
-            // different: it may still need its own fallback for hidden state.
-            for index in (earlier.depth + 1)..<open.count {
+            // Only optionals wrapping the back reference duplicate the
+            // pair's difference. An enclosing object can differ on its own.
+            for index in open.indices.reversed() {
+              guard case .wrapped? = open[index].children?.kind else { break }
               open[index].suppressFallback = true
             }
           }
