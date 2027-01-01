@@ -253,12 +253,14 @@ runtime_identity_file="$validation_root/runtime-identity.json"
 printf '[swift-test-inventory] runtime: %s\n' "$(cat "$runtime_identity_file")"
 
 cd "$package_root"
+echo '[focused-runtime] phase=discovery'
 "${discovery_command[@]}"
 /usr/bin/python3 "$script_dir/validate-focused-runtime-result.py" \
   --compiler-version-file "$compiler_version_file" \
   --runtime-identity-file "$runtime_identity_file" \
   discover "$inventory_file" "$discovery_file"
 test_status=0
+echo '[focused-runtime] phase=test'
 "${command[@]}" || test_status=$?
 if (( test_status != 0 )); then
   echo "[focused-runtime] xcodebuild failed with status=$test_status result-bundle=$result_bundle" >&2
@@ -275,6 +277,7 @@ if (( test_status != 0 )); then
   exit "$test_status"
 fi
 
+echo '[focused-runtime] phase=validation'
 summary_file="$validation_root/summary.json"
 tests_file="$validation_root/tests.json"
 xcrun xcresulttool get test-results summary --path "$result_bundle" --compact >"$summary_file"

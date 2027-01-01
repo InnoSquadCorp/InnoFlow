@@ -369,9 +369,22 @@ it. A check that fails later, at receipt validation or the manifest update,
 prints the validator's message instead. When the command itself fails, the
 attempt is recorded before the end of its output is printed, and that printing
 is best effort: a closed or unread standard error changes neither the record
-nor the exit status. A runtime check deletes a simulator that fails
+nor the exit status.
+
+Each runtime check creates a simulator and runs `build-for-testing` while it
+is shut down. The recorded discovery and test run uses the same destination
+and DerivedData. Only that run produces the test receipt and raw result bundle.
+The job log shows the build, boot, bootstatus and discovery/test phases, with
+elapsed time every minute while a phase is running. Where available, the log
+also reports output size and the latest discovery, test or validation marker.
+The runtime step has a 90-minute limit within the three-hour job. On failure
+or cancellation, the diagnostics upload includes the build logs from the
+adjacent `.work` directory and excludes the build products.
+
+A runtime check deletes a simulator that fails
 `simctl boot` or `simctl bootstatus -b` and creates the next one from the next
-reviewed device type, wrapping around, for at most three boots. It never changes
+reviewed device type, wrapping around, for at most three boots. It repeats
+the build for the new destination before booting it. It never changes
 the runtime or its OS version. The runner
 does not accept a dirty candidate, create a commit or tag, import historical
 logs, or substitute for the final full verifier. The required local checks

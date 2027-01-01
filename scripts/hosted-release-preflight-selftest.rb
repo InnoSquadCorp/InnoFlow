@@ -163,7 +163,8 @@ diagnostics = workflow.fetch("jobs").fetch("preflight").fetch("steps").find do |
 end
 assert(diagnostics.fetch("if") == "${{ failure() || cancelled() }}", "Lost failure/cancellation diagnostics")
 assert(diagnostics.fetch("with").fetch("path").lines.map(&:strip) ==
-  ["${{ steps.evidence.outputs.root }}", "${{ steps.evidence.outputs.root }}-provisioning"], "Early provisioning logs are not uploaded")
+  ["${{ steps.evidence.outputs.root }}", "${{ steps.evidence.outputs.root }}-provisioning",
+   "${{ steps.evidence.outputs.root }}.work/*/build-*.log"], "Expected evidence, provisioning and isolated build logs only")
 hosted_source = File.read(File.join(source, "scripts/hosted-release-preflight.rb"))
 assert(hosted_source.include?("repair_runtime_fallback_mounts!(check)\n      provision_runtime!(check)\n    end\n" \
   "    run!(File.join(@root, \"scripts/run-release-preflight.sh\")"), "The fallback-mount repair must run right before runtime provisioning and execution")

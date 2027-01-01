@@ -254,6 +254,8 @@ begin
   runner_script = "ruby scripts/hosted-release-preflight.rb"
   strict_script_step!(preflight_steps, runner_script, ['execute --check-id "$CHECK_ID" --evidence-root "$EVIDENCE_ROOT"'])
   execution = preflight_steps.find { |step| step.fetch("run", "").include?(runner_script) }
+  fail_contract("runtime checks need a shorter step timeout for diagnostics") unless
+    execution["timeout-minutes"] == "${{ startsWith(matrix.check, 'runtime-') && 90 || 180 }}"
   fail_contract("preflight execution must use the selected check unconditionally") unless !execution.key?("if") &&
     execution["working-directory"] == "components/InnoFlow" && execution.dig("env", "CHECK_ID") == "${{ matrix.check }}"
   uploads = preflight_steps.select { |step| step["uses"].to_s.start_with?("actions/upload-artifact@") }
@@ -262,6 +264,8 @@ begin
   fail_contract("shard upload must follow successful execution") unless shard && !shard.key?("if") &&
     preflight_steps.index(shard) > preflight_steps.index(execution)
   diagnostic = uploads.find { |step| step != shard }
+  fail_contract("runtime build logs must stay in failure diagnostics") unless
+    diagnostic.dig("with", "path").to_s.lines.map(&:strip).include?("${{ steps.evidence.outputs.root }}.work/*/build-*.log")
   fail_contract("preflight failure artifact must not impersonate success") unless
     diagnostic.dig("with", "name") == "innoflow-preflight-diagnostics-${{ github.sha }}-${{ matrix.check }}-${{ github.run_attempt }}" &&
     diagnostic["if"] == "${{ failure() || cancelled() }}"

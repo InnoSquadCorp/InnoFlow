@@ -65,6 +65,8 @@ jobs:
 
       - name: Provision exact runtime and execute required check
         working-directory: components/InnoFlow
+        # Leave time for diagnostic upload if a simulator stops responding.
+        timeout-minutes: ${{ startsWith(matrix.check, 'runtime-') && 90 || 180 }}
         env:
           CHECK_ID: ${{ matrix.check }}
           EVIDENCE_ROOT: ${{ steps.evidence.outputs.root }}
@@ -91,6 +93,7 @@ jobs:
           path: |
             ${{ steps.evidence.outputs.root }}
             ${{ steps.evidence.outputs.root }}-provisioning
+            ${{ steps.evidence.outputs.root }}.work/*/build-*.log
           if-no-files-found: warn
           include-hidden-files: true
           overwrite: false

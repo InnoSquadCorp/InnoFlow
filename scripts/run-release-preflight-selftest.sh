@@ -43,11 +43,22 @@ fi
 echo 'fixture static gate passed'
 SH
 chmod +x "$repo/scripts/principle-gates.sh"
-# Names the simulator the runner chose and stops before any build or test.
+# Check the order and arguments without building or running any tests.
 cat >"$repo/scripts/run-focused-platform-runtime-tests.sh" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ "${1:-}" == "--destination" ]] || exit 64
+[[ "$1" == "--destination" && "$3" == "--derived-data" ]] || exit 64
+if [[ "$5" == --build-for-testing && $# -eq 5 ]]; then
+  printf 'prebuild %s\n' "${2##*id=}" >>"$INNOFLOW_RUNTIME_CALLS"
+  printf '%s\n' "$2" "$4" >"$INNOFLOW_RUNTIME_CALLS.products"
+  echo '::error::fixture build output'
+  exit "${INNOFLOW_FIXTURE_BUILD_EXIT:-0}"
+fi
+[[ "$5" == --result-bundle && $# -eq 6 ]] || exit 64
+diff "$INNOFLOW_RUNTIME_CALLS.products" <(printf '%s\n' "$2" "$4")
+printf 'test %s\n' "${2##*id=}" >>"$INNOFLOW_RUNTIME_CALLS"
+echo '[focused-runtime] phase=test'
+echo '[focused-runtime] phase=::error::not-a-phase'
 echo "fixture focused runtime destination=$2"
 exit 9
 SH
@@ -277,6 +288,21 @@ vision_pro='create com.apple.CoreSimulator.SimDeviceType.Apple-Vision-Pro'
 device_a='AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA'
 device_b='BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB'
 listed='list runtimes -j'
+# A build failure must clean up before boot and never enter the recorder.
+if INNOFLOW_RUNTIME_CALLS="$fixture_root/build-calls" INNOFLOW_FIXTURE_BUILD_EXIT=65 \
+  PATH="$fixture_root/runtimebin:$PATH" scripts/run-release-preflight.sh execute \
+    --evidence-root "$fixture_root/build-evidence" --check-id runtime-visionos-2.5 >"$fixture_root/build.log" 2>&1; then
+  echo "Failed prebuild was accepted" >&2
+  exit 1
+fi
+diff <(simctl_calls "$fixture_root/build-calls") <(printf '%s\n' "$listed" "$listed" \
+  "$four_k" "prebuild $device_a" "shutdown $device_a" "delete $device_a")
+grep -q 'phase=build-for-testing status=65 seconds=' "$fixture_root/build.log"
+grep -qx '::error::fixture build output' "$fixture_root/build-evidence.work/"*/build-1.log
+if grep -q '::error::fixture build output' "$fixture_root/build.log" || [[ -f "$fixture_root/build-evidence/attempts.tsv" ]]; then
+  echo "Prebuild leaked command output or created test evidence" >&2
+  exit 1
+fi
 if INNOFLOW_RUNTIME_CALLS="$fixture_root/runtime-calls" INNOFLOW_FIXTURE_SLEEPS="$fixture_root/runtime-sleeps" \
   RUBYOPT="-r$fixture_root/record-sleep.rb${RUBYOPT:+ $RUBYOPT}" PATH="$fixture_root/runtimebin:$PATH" \
   scripts/run-release-preflight.sh execute --evidence-root "$fixture_root/runtime-evidence" \
@@ -289,9 +315,9 @@ fi
 grep -q 'No simulator booted for runtime-visionos-2.5 after 3 of at most 3 boots: ' "$fixture_root/runtime.log"
 grep -q 'Apple-Vision-Pro: bootstatus failed: Device boot failed' "$fixture_root/runtime.log"
 diff <(simctl_calls "$fixture_root/runtime-calls") <(printf '%s\n' "$listed" "$listed" \
-  "$four_k" "boot $device_a" "shutdown $device_a" "delete $device_a" \
-  "$vision_pro" "boot $device_b" "bootstatus $device_b -b" "shutdown $device_b" "delete $device_b" \
-  "$four_k" "boot $device_a" "shutdown $device_a" "delete $device_a")
+  "$four_k" "prebuild $device_a" "boot $device_a" "shutdown $device_a" "delete $device_a" \
+  "$vision_pro" "prebuild $device_b" "boot $device_b" "bootstatus $device_b -b" "shutdown $device_b" "delete $device_b" \
+  "$four_k" "prebuild $device_a" "boot $device_a" "shutdown $device_a" "delete $device_a")
 [[ "$(cat "$fixture_root/runtime-sleeps")" == $'10\n10' ]] || { echo "Boots did not pause twice for 10s" >&2; exit 1; }
 [[ ! -f "$fixture_root/runtime-evidence/attempts.tsv" ]] ||
   { echo "Stopped fixture runtime recorded an attempt" >&2; exit 1; }
@@ -309,9 +335,9 @@ fi
 grep -q 'No simulator booted for runtime-visionos-2.5 after 3 of at most 3 boots: com.apple.CoreSimulator.SimDeviceType.Apple-Vision-Pro-4K: create failed: incompatible device type; ' \
   "$fixture_root/runtime-single.log"
 diff <(simctl_calls "$fixture_root/runtime-single-calls") <(printf '%s\n' "$listed" "$listed" "$four_k" \
-  "$vision_pro" "boot $device_b" "bootstatus $device_b -b" "shutdown $device_b" "delete $device_b" \
-  "$vision_pro" "boot $device_b" "bootstatus $device_b -b" "shutdown $device_b" "delete $device_b" \
-  "$vision_pro" "boot $device_b" "bootstatus $device_b -b" "shutdown $device_b" "delete $device_b")
+  "$vision_pro" "prebuild $device_b" "boot $device_b" "bootstatus $device_b -b" "shutdown $device_b" "delete $device_b" \
+  "$vision_pro" "prebuild $device_b" "boot $device_b" "bootstatus $device_b -b" "shutdown $device_b" "delete $device_b" \
+  "$vision_pro" "prebuild $device_b" "boot $device_b" "bootstatus $device_b -b" "shutdown $device_b" "delete $device_b")
 [[ "$(cat "$fixture_root/runtime-single-sleeps")" == $'10\n10' ]] ||
   { echo "Boots of the remaining type did not pause twice for 10s" >&2; exit 1; }
 [[ ! -f "$fixture_root/runtime-single-evidence/attempts.tsv" ]] ||
@@ -329,9 +355,12 @@ fi
 grep -q 'simulator boot 1 of at most 3 failed, booting another in 10s: com.apple.CoreSimulator.SimDeviceType.Apple-Vision-Pro-4K: bootstatus failed' \
   "$fixture_root/runtime-retry.log"
 grep -qx "fixture focused runtime destination=platform=visionOS Simulator,id=$device_b" "$fixture_root/runtime-retry.log"
+grep -q 'phase=build-for-testing status=0 seconds=' "$fixture_root/runtime-retry.log"
+grep -q 'phase=boot status=0 seconds=' "$fixture_root/runtime-retry.log"
+grep -Eq 'phase=discover-and-test status=9 seconds=[0-9]+ output_bytes=[1-9][0-9]* step=test$' "$fixture_root/runtime-retry.log"
 diff <(simctl_calls "$fixture_root/runtime-retry-calls") <(printf '%s\n' "$listed" "$listed" \
-  "$four_k" "boot $device_a" "bootstatus $device_a -b" "shutdown $device_a" "delete $device_a" \
-  "$vision_pro" "boot $device_b" "bootstatus $device_b -b" "shutdown $device_b" "delete $device_b")
+  "$four_k" "prebuild $device_a" "boot $device_a" "bootstatus $device_a -b" "shutdown $device_a" "delete $device_a" \
+  "$vision_pro" "prebuild $device_b" "boot $device_b" "bootstatus $device_b -b" "test $device_b" "shutdown $device_b" "delete $device_b")
 [[ "$(cat "$fixture_root/runtime-retry-sleeps")" == '10' ]] || { echo "Second boot did not pause once for 10s" >&2; exit 1; }
 grep -q $'\truntime-visionos-2.5\tFAIL\t' "$fixture_root/runtime-retry-evidence/attempts.tsv"
 
