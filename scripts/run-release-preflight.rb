@@ -89,12 +89,62 @@ def available_runtime!(check)
   runtime
 end
 
+# Report only fixed phase names and counts. Output can contain GitHub workflow
+# commands and stays in the original log, including when the process stalls.
+def runtime_progress(log)
+  return "" unless log && File.file?(log)
+  size = File.size(log)
+  tail = File.binread(log, 65_536, [size - 65_536, 0].max).to_s
+  step = tail.scan(/^\[focused-runtime\] phase=(discovery|test|validation)$/).flatten.last
+  " output_bytes=#{size}#{" step=#{step}" if step}"
+rescue SystemCallError
+  "" # Diagnostics must not change the result.
+end
+
+def runtime_phase(id, phase, log = nil)
+  return yield unless id.start_with?("runtime-")
+  prefix = "[release-preflight] #{id} phase=#{phase}"
+  start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  elapsed = -> { (Process.clock_gettime(Process::CLOCK_MONOTONIC) - start).to_i }
+  puts "#{prefix} begin"
+  timer = Thread.new do
+    loop do
+      IO.select(nil, nil, nil, 60)
+      puts "#{prefix} running seconds=#{elapsed.call}#{runtime_progress(log)}"
+    end
+  end
+  status = yield
+  puts "#{prefix} status=#{status.exitstatus || "signal-#{status.termsig}"} seconds=#{elapsed.call}#{runtime_progress(log)}"
+  status
+ensure
+  timer&.kill&.join
+end
+
+# Use the same destination and products as the recorded test command. A build
+# alone can never produce a test receipt or write to the result bundle.
+def prebuild_runtime!(id, destination, derived, work, boot, env)
+  log = File.join(work, "build-#{boot}.log")
+  status = runtime_phase(id, "build-for-testing", log) do
+    File.open(log, "wx", 0o600) do |output|
+      system(env, "scripts/run-focused-platform-runtime-tests.sh", "--destination", destination,
+        "--derived-data", derived, "--build-for-testing", chdir: ROOT, out: output, err: [:child, :out])
+      $?
+    end
+  end
+  abort_preflight("#{id} build-for-testing failed. See #{log} in diagnostics") unless status.success?
+end
+
 # Why the simulator did not finish booting, or nil once it has.
-def simulator_boot_failure(device_id)
-  _output, error, booted = Open3.capture3("xcrun", "simctl", "boot", device_id)
-  return "boot failed: #{error.strip}" unless booted.success?
-  _output, error, ready = Open3.capture3("xcrun", "simctl", "bootstatus", device_id, "-b")
-  ready.success? ? nil : "bootstatus failed: #{error.strip}"
+def simulator_boot_failure(id, device_id)
+  [["boot", device_id], ["bootstatus", device_id, "-b"]].each do |args|
+    error = nil
+    status = runtime_phase(id, args.first) do
+      _output, error, result = Open3.capture3("xcrun", "simctl", *args)
+      result
+    end
+    return "#{args.first} failed: #{error.strip}" unless status.success?
+  end
+  nil
 end
 
 def toolchain_identity(check)
@@ -216,7 +266,9 @@ def execute_check(check, policy, evidence, snapshot, candidate, toolchain, env)
         # The ensure clause deletes this simulator if the check stops while it boots.
         device_id = output.strip
         boots += 1
-        failure = simulator_boot_failure(device_id)
+        destination = "platform=#{platform},id=#{device_id}"
+        prebuild_runtime!(id, destination, derived, work, boots, env)
+        failure = simulator_boot_failure(id, device_id)
         next unless failure
         device_failures << "#{type}: #{failure}"
         Open3.capture3("xcrun", "simctl", "shutdown", device_id)
@@ -231,7 +283,6 @@ def execute_check(check, policy, evidence, snapshot, candidate, toolchain, env)
       end
       abort_preflight("No simulator booted for #{id} after #{boots} of at most #{SIMULATOR_BOOT_ATTEMPTS} boots: " \
         "#{device_failures.join('; ')}") unless device_id
-      destination = "platform=#{platform},id=#{device_id}"
     end
     command = catalog(check, raw, derived, destination)
     recorder = [File.join(ROOT, "scripts/record-release-evidence.sh"),
@@ -245,7 +296,11 @@ def execute_check(check, policy, evidence, snapshot, candidate, toolchain, env)
     recorder += ["--raw-artifact", "runs/#{attempt}/raw.xcresult"] if %w[build tests].include?(check.fetch("profile"))
     recorder += ["--", *command]
     puts "[release-preflight] RUN #{id} attempt=#{attempt}"
-    _output, error, status = run_recorder(env, recorder)
+    error = nil
+    status = runtime_phase(id, "discover-and-test", File.join(File.dirname(raw), "output.log")) do
+      _output, error, result = run_recorder(env, recorder)
+      result
+    end
     unless status.success?
       # The recorder's own lines come last: they end with the command's last
       # output lines and the token that resumes workflow commands. Those lines

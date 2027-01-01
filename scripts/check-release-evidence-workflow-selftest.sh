@@ -132,6 +132,10 @@ expect_preflight_mutation_failure subset \
   's=File.read(ARGV[0]); s.sub!("fromJSON(needs.plan.outputs.matrix)", "fromJSON(needs.plan.outputs.subset)"); File.write(ARGV[1],s)'
 expect_preflight_mutation_failure plan-not-execute \
   's=File.read(ARGV[0]); s.sub!("execute --check-id", "matrix --check-id"); File.write(ARGV[1],s)'
+expect_preflight_mutation_failure no-runtime-timeout-margin \
+  's=File.read(ARGV[0]); s.sub!("&& 90 || 180", "&& 180 || 180"); File.write(ARGV[1],s)'
+expect_preflight_mutation_failure missing-build-log \
+  's=File.read(ARGV[0]); s.sub!("build-*.log", "other.log"); File.write(ARGV[1],s)'
 expect_preflight_mutation_failure failed-pass-artifact \
   's=File.read(ARGV[0]); s.sub!("      - name: Upload complete candidate-bound preflight", "      - if: always()\n        name: Upload complete candidate-bound preflight"); File.write(ARGV[1],s)'
 expect_preflight_mutation_failure job-continue-on-error \
