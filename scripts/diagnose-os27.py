@@ -49,6 +49,7 @@ xcodebuild() {
     case "$arg" in
       -quiet) continue ;;
       -enumerate-tests) stage=discovery-and-build ;;
+      build-for-testing) stage=build-for-testing ;;
       -version) stage=version ;;
     esac
     args+=("$arg")
@@ -131,11 +132,17 @@ if __name__ == "__main__":
     if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted" or os.environ.get("GITHUB_ACTIONS") != "true":
         sys.exit("GitHub-hosted diagnostics only")
     out = Path(os.environ["RUNNER_TEMP"]) / "os27-diagnostic"
-    out.mkdir(mode=0o700)
+    out.mkdir(mode=0o700, exist_ok=True)
     os.environ["DIAG_PATH"] = str(out)
     emit(f"diagnostic-only {os.environ['CHECK_ID']} candidate={os.environ['CANDIDATE']} image={os.environ.get('ImageVersion')}")
-    run("toolchain", ["bash","-ec","sw_vers; xcodebuild -version; xcrun swift --version; sysctl hw.memsize"], 90)
-    run("provision", ["ruby", "-e", SETUP], 720)
+    if sys.argv[1] == "prebuild":
+        run("toolchain", ["bash","-ec","sw_vers; xcodebuild -version; xcrun swift --version; sysctl hw.memsize"], 90)
+        run("provision", ["ruby", "-e", SETUP], 720)
+        run("prebuild", ["bash","-c",TEST,"probe","--destination",(out/"destination").read_text(),
+                         "--derived-data",str(out/"DerivedData"),"--build-for-testing"],1500)
+        sys.exit(0)
+    if sys.argv[1] != "test":
+        sys.exit("Expected prebuild or test")
     device = (out / "device").read_text()
     try:
         run("boot",["xcrun","simctl","boot",device],120)

@@ -1,11 +1,11 @@
 name: Runtime Provisioning Probe
-run-name: "6.2.0 diagnostic only | iOS and visionOS 27.0 | 0a763a3"
+run-name: "6.2.0 diagnostic only | build before boot | iOS and visionOS 27.0 | 0a763a3"
 on:
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: innoflow-runtime-diagnostic-620
+  group: innoflow-runtime-diagnostic-620-build-first
   cancel-in-progress: false
 jobs:
   diagnose:
@@ -35,14 +35,26 @@ jobs:
           sparse-checkout: scripts/diagnose-os27.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - name: Diagnose provisioning, boot, discovery, build and tests
+      - name: Provision and build before boot
         working-directory: components/InnoFlow
-        timeout-minutes: 58
+        timeout-minutes: 30
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$CANDIDATE"
           test -z "$(git status --porcelain)"
-          python3 -u "$GITHUB_WORKSPACE/driver/scripts/diagnose-os27.py"
+          python3 -u "$GITHUB_WORKSPACE/driver/scripts/diagnose-os27.py" prebuild
+      - name: Retain build measurements before simulator boot
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: build-only-${{ matrix.check }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/os27-diagnostic/progress.log
+          if-no-files-found: error
+          retention-days: 3
+      - name: Boot simulator and run discovery and tests with the same products
+        working-directory: components/InnoFlow
+        timeout-minutes: 35
+        run: python3 -u "$GITHUB_WORKSPACE/driver/scripts/diagnose-os27.py" test
       - name: Preserve diagnostic logs only
         if: always()
         timeout-minutes: 4
