@@ -69,9 +69,12 @@ public API is removed. The [changelog](CHANGELOG.md) lists every change under
   to the state change. In 6.1.0 the setter dropped the transaction, so a
   screen that attached `.animation(_:)` to such a binding changed without an
   animation; it now animates. Remove the modifier where the change should
-  stay unanimated. A write made while the store drains its action queue is
-  reduced after the transaction has ended and is still not animated; a write
-  inside `withAnimation`, and a write without a transaction, are unchanged.
+  stay unanimated. A write made while the store drains its action queue (from
+  an Observation callback during a reduction, for example) is queued and
+  reduced after its own transaction has ended, so that transaction does not
+  apply to it: it is reduced inside the transaction of the send that started
+  the drain, and is animated only when that one is. A write inside
+  `withAnimation`, and a write without a transaction, are unchanged.
 - A state read no longer observes whether its projection is alive. Removing a
   collection element, or releasing the parent store, no longer notifies a
   reader of `ScopedStore.state`, of a dynamic member, of `requireAlive()`, or

@@ -422,8 +422,10 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   `store.binding(\.$step, to: Feature.Action.setStep).animation(.default)`
   changed the state without an animation. The setters now send their action
   inside the binding's transaction. A write made while the store drains its
-  action queue is queued and reduced after that transaction has ended, so it
-  is still not animated. A write inside `withAnimation` was
+  action queue is queued and reduced after that transaction has ended, so the
+  binding's transaction does not apply to it: it is reduced inside the
+  transaction of the send that started the drain, and is animated only when
+  that one is. A write inside `withAnimation` was
   animated before and still is; a write without a transaction is unchanged.
   6.1.0 had this defect.
 - Sample: the offline-first demo runs one save at a time. A save
