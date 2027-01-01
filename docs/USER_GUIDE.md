@@ -677,9 +677,9 @@ reducers that emit no app-boundary output:
 - `.merge(...)`
 - `.concatenate(...)`
 - `.cancel(id)`
-- `.cancellable(id:cancelInFlight:)`
-- `.debounce(id:for:)`
-- `.throttle(id:for:leading:trailing:)`
+- `.cancellable(_:cancelInFlight:)`
+- `.debounce(_:for:)`
+- `.throttle(_:for:leading:trailing:)`
 - `.animation(_:)`
 
 A throttle window keeps the `FlowTask` of each request it holds open until the

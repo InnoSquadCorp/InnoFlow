@@ -99,6 +99,13 @@ public final class PhaseCoverageRecorder<
     return .init(covered: covered, uncovered: expected.subtracting(covered), hitCounts: counts)
   }
 
+  /// Records a test failure when the recorded coverage is below `minimum`, or
+  /// when `minimum` is not a finite fraction in `0...1`.
+  ///
+  /// Under Swift Testing, call it from a task that inherits the test's
+  /// task-local values: the failure is recorded through Swift Testing when a
+  /// Swift Testing test is running in the calling task, and through XCTest
+  /// otherwise.
   @discardableResult
   public func assertPhaseCoverage(
     minimum: PhaseCoverageMinimum = .all,

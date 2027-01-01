@@ -63,18 +63,27 @@ public API is removed. The [changelog](CHANGELOG.md) lists every change under
   the compiler warning that the modifier is unnecessary, and your own
   `extension PhaseMap: @unchecked Sendable` the warning that the conformance
   was already stated. Either one stops a build that treats warnings as errors.
+- A binding InnoFlow hands to SwiftUI (`Store.binding`, `ScopedStore.binding`,
+  `Store.presentationBinding`) sends its action inside the binding's
+  transaction, so `binding.animation(_:)` and `binding.transaction(_:)` apply
+  to the state change. In 6.1.0 the setter dropped the transaction, so a
+  screen that attached `.animation(_:)` to such a binding changed without an
+  animation; it now animates. Remove the modifier where the change should
+  stay unanimated. A write made while the store drains its action queue is
+  reduced after the transaction has ended and is still not animated; a write
+  inside `withAnimation`, and a write without a transaction, are unchanged.
 - A state read no longer observes whether its projection is alive. Removing a
   collection element, or releasing the parent store, no longer notifies a
-  reader of `ScopedStore.state`, of a dynamic member, or of a `SelectedStore`
-  member; it notifies the readers of `isAlive`, `optionalState` and
-  `optionalValue`, as before. Code that waits for that notification, such as
-  `withObservationTracking` around a state read to notice a removed row or a
-  released store, reads one of those three instead. A row that a view read
-  while it was alive answers `state` and dynamic-member reads with its last
-  snapshot once its element is removed, where 6.1.0 stopped a debug build, and
-  a selection created on it answers with its last value, also for a view that
-  holds the selection without the row; a row without such a read keeps the
-  stale-read diagnostic.
+  reader of `ScopedStore.state`, of a dynamic member, of `requireAlive()`, or
+  of a `SelectedStore` member; it notifies the readers of `isAlive`,
+  `optionalState` and `optionalValue`, as before. Code that waits for that
+  notification, such as `withObservationTracking` around a state read to
+  notice a removed row or a released store, reads one of those three instead.
+  A row that a view read while it was alive answers `state` and
+  dynamic-member reads with its last snapshot once its element is removed,
+  where 6.1.0 stopped a debug build, and a selection created on it answers
+  with its last value, also for a view that holds the selection without the
+  row; a row without such a read keeps the stale-read diagnostic.
 - A send through a collection row whose element was removed, from the row's
   `onDisappear` or a control's binding setter, returns a finished task and
   reaches no reducer, where 6.1.0 stopped a debug build. It is reported

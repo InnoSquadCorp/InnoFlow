@@ -10,6 +10,8 @@ import Testing
 // has no call site of its own. A failure it reports names the user's code —
 // the latest assertion the test made on the store, or the running Swift
 // Testing test before the first one — and never a line inside InnoFlowTesting.
+// A task that does not inherit the test's task-local values cannot observe
+// the running test: there the step names the test that created the store.
 
 private struct ReplayFeature: Reducer {
   struct State: Equatable, Sendable {
@@ -87,6 +89,25 @@ struct ExplorationReplayAttributionTests {
     #expect(locations.count == 1)
     #expect(locations.first?.fileID == #fileID)
     #expect(locations.first?.line == assertionLine)
+    await store.finish()
+  }
+
+  @Test(
+    "A replay from a task without the test's task-local values reports at the test that created the store"
+  )
+  func detachedReplayBeforeAnyAssertionNamesOwningTest() async {
+    let result = await timedOutExploration()
+    let store = makeStore()
+    var locations: [(fileID: String, line: Int)] = []
+    store.issueReporter = { _, location in locations.append(location.testingFileIDAndLine) }
+
+    // `Test.current` is nil in the detached task.
+    await Task.detached { _ = await result.scenario.run(on: store) }.value
+
+    let runningTest = Test.current?.sourceLocation
+    #expect(locations.count == 1)
+    #expect(locations.first?.fileID == #fileID)
+    #expect(locations.first?.line == runningTest?.line)
     await store.finish()
   }
 }

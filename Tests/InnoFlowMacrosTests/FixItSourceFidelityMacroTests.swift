@@ -198,4 +198,53 @@ struct FixItSourceFidelityMacroTests {
       )
     #endif
   }
+
+  // `body` has no place for a generic parameter, a `where` clause or a default
+  // argument of the method, and the statements the repair would move may
+  // depend on them; `innoflow-migrate` leaves such a method to its author too.
+  @Test(
+    "the explicit-reduce error offers no repair when the signature carries what body cannot",
+    arguments: [
+      "func reduce(into state: inout State, action: Action) -> EffectTask<Action> where Element: Equatable",
+      "func reduce<Other>(into state: inout State, action: Action) -> EffectTask<Action>",
+      "func reduce(into state: inout State, action: Action = .start) -> EffectTask<Action>",
+    ])
+  func explicitReduceWithUnmovableSignatureOffersNoRepair(signature: String) {
+    #if canImport(InnoFlowMacros)
+      assertSwiftTestingMacroExpansion(
+        """
+        @InnoFlow
+        struct Tally<Element: Sendable> {
+            struct State: Sendable {}
+            enum Action: Sendable {
+                case start
+            }
+            \(signature) {
+                return .none
+            }
+        }
+        """,
+        expandedSource: """
+          struct Tally<Element: Sendable> {
+              struct State: Sendable {}
+              enum Action: Sendable {
+                  case start
+              }
+              \(signature) {
+                  return .none
+              }
+          }
+          """,
+        diagnostics: [
+          DiagnosticSpec(
+            message:
+              "@InnoFlow no longer supports explicit `reduce(into:action:)` authoring; declare `var body: some Reducer<State, Action, Never>` instead",
+            line: 1,
+            column: 1
+          )
+        ],
+        macros: testMacros
+      )
+    #endif
+  }
 }

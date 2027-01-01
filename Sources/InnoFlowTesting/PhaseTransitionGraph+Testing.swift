@@ -1,6 +1,12 @@
 import Foundation
 @_exported public import InnoFlowCore
 
+/// Records a test failure when the graph's validation reports an issue.
+///
+/// Under Swift Testing, call it from a task that inherits the test's
+/// task-local values: the failure is recorded through Swift Testing when a
+/// Swift Testing test is running in the calling task, and through XCTest
+/// otherwise.
 public func assertValidGraph<Phase: Hashable & Sendable>(
   _ graph: PhaseTransitionGraph<Phase>,
   allPhases: Set<Phase>,

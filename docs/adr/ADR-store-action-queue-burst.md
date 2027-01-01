@@ -93,8 +93,8 @@ retained capacity/bytes, and the capacity-release decision.
 - The queue still has no in-flight hard cap. It never drops, reorders, or
   collapses an action.
 - High-volume domains (real-time price feeds, sensor fan-out, bulk imports) must opt into back-pressure explicitly:
-  - `EffectTask.throttle(id:for:leading:trailing:)` for sampling
-  - `EffectTask.debounce(id:for:)` for collapsing trailing edges
+  - `EffectTask.throttle(_:for:leading:trailing:)` for sampling
+  - `EffectTask.debounce(_:for:)` for collapsing trailing edges
   - a domain reducer that aggregates many events into one action
   - or splitting the high-volume effect into its own store with its own cancellation boundary
 - Observe `actionQueuePendingHighWaterMark`,

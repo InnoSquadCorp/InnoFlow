@@ -62,6 +62,11 @@ public final class TestStore<R: Reducer> where R.State: Equatable {
   /// inherit the test's task-local values (a detached task, or a task created
   /// in a callback), cannot observe `Test.current`.
   package let ownerUsesSwiftTesting = TestStoreReportingContext.isSwiftTestingCurrent
+  /// The test that created this store, as an unattributed location names it.
+  /// Captured at initialization for the same reason: a failure without a call
+  /// site of its own names this test from a task that cannot observe
+  /// `Test.current`, instead of a line of this library.
+  package let ownerTestLocation = TestStoreSourceLocation.unattributed()
   /// The reporter every failure of this store goes through. Reading it returns
   /// the installed reporter bound to the recorded owner, so a report selects
   /// the owner's framework from whichever task makes it.
