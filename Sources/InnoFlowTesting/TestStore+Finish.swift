@@ -381,10 +381,11 @@ extension TestStore {
   /// Where a failure that no call site of its own led to is reported, such
   /// as a scenario or exploration step built without call-site parameters:
   /// the latest assertion the test made on this store, or, before the first
-  /// one, the running test, as `TestStoreSourceLocation.unattributed()`
-  /// resolves it.
+  /// one, the running test, or the test that created this store where the
+  /// running one cannot be observed, as
+  /// `TestStoreSourceLocation.unattributed(ownedBy:)` resolves it.
   package var latestInteractionLocation: TestStoreSourceLocation {
-    terminalVerificationSource ?? .unattributed()
+    terminalVerificationSource ?? .unattributed(ownedBy: ownerTestLocation)
   }
 
   package func noteUnverifiedWorkAfterTerminalVerification() {

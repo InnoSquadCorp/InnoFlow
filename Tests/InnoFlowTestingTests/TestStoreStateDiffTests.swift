@@ -185,6 +185,15 @@ private struct Opaque: Equatable, CustomStringConvertible {
 
 extension Opaque: CustomReflectable {}
 
+/// Elements that `==` and their hash tell apart by a field their description
+/// hides, so a set or a dictionary of them holds the same descriptions as
+/// another and iterates in a different order.
+private struct Tagged: Hashable, CustomDebugStringConvertible {
+  var name: String
+  var weight: Int
+  var debugDescription: String { name }
+}
+
 @Suite("TestStore state diff", .timeLimit(.minutes(1)))
 struct TestStoreStateDiffTests {
   @Test("Data reports its first differing byte instead of its storage address")
@@ -266,6 +275,45 @@ struct TestStoreStateDiffTests {
         actual: OpaqueState(value: Opaque(hidden: 2))))
     #expect(
       diff == "value: expected opaque, actual opaque (the values differ but render identically)")
+  }
+
+  @Test("a set whose elements differ only in what they hide prints both sides in one order")
+  func setFallbackLineUsesOneOrder() throws {
+    struct TagState: Equatable { var tags: Set<Tagged> }
+    let names = (0..<16).map { "tag\($0)" }
+    let diff = try #require(
+      renderStateDiff(
+        expected: TagState(tags: Set(names.map { Tagged(name: $0, weight: 1) })),
+        actual: TagState(tags: Set(names.map { Tagged(name: $0, weight: 2) }))))
+    let rendered = "Set([\(names.sorted().joined(separator: ", "))])"
+    #expect(
+      diff
+        == "tags: expected \(rendered), actual \(rendered) (the values differ but render identically)"
+    )
+  }
+
+  @Test("a dictionary whose keys differ only in what they hide prints both sides in one order")
+  func dictionaryFallbackLineUsesOneOrder() throws {
+    struct CountState: Equatable { var counts: [Tagged: Int] }
+    let names = (0..<16).map { "tag\($0)" }
+    func counts(weight: Int) -> [Tagged: Int] {
+      Dictionary(
+        uniqueKeysWithValues: names.enumerated().map {
+          (Tagged(name: $0.element, weight: weight), $0.offset)
+        })
+    }
+    let diff = try #require(
+      renderStateDiff(
+        expected: CountState(counts: counts(weight: 1)),
+        actual: CountState(counts: counts(weight: 2))))
+    // Entries are ordered by the description of their key.
+    let entries = names.enumerated().sorted { $0.element < $1.element }
+      .map { "\($0.element): \($0.offset)" }
+    let rendered = "[\(entries.joined(separator: ", "))]"
+    #expect(
+      diff
+        == "counts: expected \(rendered), actual \(rendered) (the values differ but render identically)"
+    )
   }
 
   @Test("values that differ only by ==, and print differently, are not said to print the same")

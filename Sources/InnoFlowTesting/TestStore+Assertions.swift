@@ -100,6 +100,27 @@ package struct TestStoreSourceLocation: Sendable {
     return location
   }
 
+  /// ``unattributed()`` for a store's failure. A task that does not inherit
+  /// the test's task-local values (a detached task, a task created in a
+  /// callback) cannot observe the running test, so there the location names
+  /// the test `owner` was built in: the store passes the location it built at
+  /// initialization.
+  package static func unattributed(
+    ownedBy owner: TestStoreSourceLocation,
+    fileID: StaticString = #fileID,
+    filePath: StaticString = #filePath,
+    line: UInt = #line,
+    column: UInt = #column
+  ) -> Self {
+    var location = unattributed(fileID: fileID, filePath: filePath, line: line, column: column)
+    #if canImport(Testing)
+      if location.runningTestLocation == nil {
+        location.runningTestLocation = owner.runningTestLocation
+      }
+    #endif
+    return location
+  }
+
   #if canImport(Testing)
     /// Where Swift Testing records an issue reported at this location.
     package var testingFileIDAndLine: (fileID: String, line: Int) {

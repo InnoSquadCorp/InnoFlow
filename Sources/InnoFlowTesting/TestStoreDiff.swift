@@ -264,8 +264,8 @@ private struct StateDiffWalk {
     // name the path with both descriptions rather than show nothing, and say
     // so when the descriptions read the same too.
     if !found, let differing = value.differing {
-      let expected = String(reflecting: differing.expected)
-      let actual = String(reflecting: differing.actual)
+      let expected = fallbackDescription(differing.expected)
+      let actual = fallbackDescription(differing.actual)
       lines.append(
         Line(
           text: formatDiff(path: value.path, expected: expected, actual: actual)
@@ -466,6 +466,23 @@ private func hexByte(_ byte: UInt8) -> String {
 private func formatDiff(path: String, expected: String, actual: String) -> String {
   let renderedPath = path.isEmpty ? "state" : path
   return "\(renderedPath): expected \(expected), actual \(actual)"
+}
+
+/// What the fallback line prints for a value whose structure shows no
+/// difference. A set and a dictionary iterate in an order of their own, so
+/// two that hold elements with equal descriptions would print as two
+/// different lists and read as a difference of order: they are described in
+/// the stable order their comparison uses.
+private func fallbackDescription(_ value: Any) -> String {
+  let mirror = Mirror(reflecting: value)
+  switch mirror.displayStyle {
+  case .set:
+    return stableSetDescription(mirror)
+  case .dictionary:
+    return stableDictionaryDescription(mirror)
+  default:
+    return String(reflecting: value)
+  }
 }
 
 private func stableSetDescription(_ mirror: Mirror) -> String {

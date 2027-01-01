@@ -76,10 +76,15 @@ extension InnoFlowMacro {
     // else. An attribute or another modifier (`@MainActor`, `nonisolated`,
     // `@inlinable`) describes the witness, which the macro synthesizes
     // without it, so moving it onto `body` would change the feature; such a
-    // method is left to its author.
+    // method is left to its author. So is one with generic parameters or a
+    // `where` clause of its own, or with a parameter that has a default value
+    // or an attribute: `body` has no place for them, and the statements the
+    // repair moves may depend on them.
     guard logicalIdentifier(function.name) == "reduce",
       function.attributes.isEmpty,
       function.modifiers.allSatisfy({ repairableModifiers.contains($0.name.tokenKind) }),
+      function.genericParameterClause == nil,
+      function.genericWhereClause == nil,
       function.signature.effectSpecifiers == nil,
       let body = function.body,
       !body.statements.isEmpty
@@ -88,7 +93,9 @@ extension InnoFlowMacro {
     }
 
     let parameters = Array(function.signature.parameterClause.parameters)
-    guard parameters.count == 2 else { return false }
+    guard parameters.count == 2,
+      parameters.allSatisfy({ $0.defaultValue == nil && $0.attributes.isEmpty })
+    else { return false }
     guard isCanonicalIntoParameter(parameters[0], in: declaration),
       isCanonicalActionParameter(parameters[1], in: declaration)
     else {

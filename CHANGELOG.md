@@ -72,7 +72,7 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   `.off(showSkippedAssertions: true)` instead of recording them. An advisory CI
   lane builds and tests the package and the canonical sample package with Swift
   6.2; the `Tools`, benchmark and consumer fixture packages still require Swift
-  6.3.
+  6.3 (`Benchmarks/Comparison`: Swift 6.4).
 - Sample: the canonical sample app builds and runs with Xcode 26.3
   (Swift 6.2). Its package declared `swift-tools-version: 6.3`, so Xcode 26.3
   stopped at package resolution. It now declares 6.2, as the core package does.
@@ -81,8 +81,8 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   `subscript(id:)` copies the element's arrays and strings on every write.
   `modify(id:_:)` copies them only while another value shares them, as the state
   a store keeps from before each action does for the first change in that
-  action. A closure that changes the id stops the program. (A public addition:
-  the next release is a minor version.)
+  action. A closure that changes the id stops the program. (A public addition,
+  which makes 6.2.0 a minor release.)
 
 ### Fixed
 
@@ -422,8 +422,10 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   `store.binding(\.$step, to: Feature.Action.setStep).animation(.default)`
   changed the state without an animation. The setters now send their action
   inside the binding's transaction. A write made while the store drains its
-  action queue is queued and reduced after that transaction has ended, so it
-  is still not animated. A write inside `withAnimation` was
+  action queue is queued and reduced after that transaction has ended, so the
+  binding's transaction does not apply to it: it is reduced inside the
+  transaction of the send that started the drain, and is animated only when
+  that one is. A write inside `withAnimation` was
   animated before and still is; a write without a transaction is unchanged.
   6.1.0 had this defect.
 - Sample: the offline-first demo runs one save at a time. A save
@@ -466,6 +468,25 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   `assertPhaseCoverage`) report through Swift Testing only from a task that
   inherits the test's task-local values; from a detached task their failure
   goes to XCTest, which a Swift Testing run does not count as one.
+- A `TestStore` failure that no call site led to names the test that
+  created the store when it is reported from a task that does not inherit the
+  test's task-local values. A scenario or exploration step without call-site
+  parameters, run in a detached task before any assertion on its store, was
+  recorded at a line of `InnoFlowTesting`: the running test cannot be observed
+  there, and the store had recorded only which framework owns it. The store
+  now also records where its test is declared. 6.1.0 sent such a failure to
+  XCTest, where a Swift Testing run dropped it.
+- The `Diff:` line of a set or a dictionary whose elements differ only
+  in what their descriptions hide prints both sides in one order and says
+  that they render identically. Each side was printed in its own iteration
+  order, so the line read as a difference of order between two unordered
+  collections. 6.1.0 printed no line for such a pair.
+- The Fix-It of the explicit `reduce(into:action:)` error is no longer
+  offered for a method with generic parameters or a `where` clause of its own,
+  or with a parameter that has a default value or an attribute. `body` has no
+  place for them, so the repair dropped them and the statements it moved could
+  stop compiling. `innoflow-migrate` already left such a method to its author.
+  The error is unchanged; 6.1.0 offered the same repair.
 
 ### Changed
 
@@ -512,23 +533,21 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   feature is rejected; Principle Gates builds it as an independent consumer.
 - Docs: the READMEs, the user guide, DocC, the architecture
   contract, the phase modeling guide, the release notes, the release process
-  and the migration notes say that 6.1.0 is tagged at `f887c27` but not published,
+  and the migration notes name 6.1.0 as the release tagged at `f887c27`,
   instead of calling it an untagged candidate. The hosted documentation
   follows main, so each behavior merged after the tag is marked *Since 6.2.0*
-  (*After 6.1.0* until this candidate was prepared) together with what 6.1.0
-  does instead: the stored `static let phaseMap` of
+  together with what 6.1.0 does instead: the stored `static let phaseMap` of
   the examples, which 6.1.0 rejects in the Swift 6 language mode because its
   `PhaseMap` is not `Sendable`, `IdentifiedArray.modify(id:_:)`, removed
   collection rows, selection notifications without a value change, the phase
   enum the totality check reads, `ForEachReducer` drop reports, the `TestStore`
   diff and failure channel, and signpost privacy. The migration notes move the
   selection notifications out of the 6.1.0 section into the 6.2.0 section
-  (named Unreleased until this candidate was prepared) with the other
-  changes that can need test or source updates.
+  with the other changes that can need test or source updates.
 - Docs: 6.1.0 was published on 2026-12-24, so `STABLE_VERSION`,
   the README provenance and the release, migration, user and contributor
-  documents name it as the published stable release, replacing the
-  tagged-but-not-published wording above. The API compatibility gate compares
+  documents name it as the published stable release. The API compatibility
+  gate compares
   with 6.1.0: `docs/contracts/api-breakage-allowlist.json` lists the six
   package-access diagnostics of changes merged after the tag instead of those
   against 6.0.2.
