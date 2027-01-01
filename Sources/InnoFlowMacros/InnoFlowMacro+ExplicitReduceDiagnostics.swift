@@ -216,7 +216,7 @@ extension InnoFlowMacro {
       return
         source
         .trimmingCharacters(in: .newlines)
-        .split(separator: "\n", omittingEmptySubsequences: false)
+        .split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
         .map(String.init)
     }
     func indentation(of line: String) -> Int {
@@ -251,8 +251,12 @@ extension InnoFlowMacro {
   }
 
   private static func trailingIndent(in trivia: String) -> String {
-    let suffix = trivia.split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
-    return String(suffix).replacingOccurrences(of: "\t", with: "    ")
+    // A block comment can end on the declaration's line. Only copy the
+    // leading whitespace of that line, including after a CRLF.
+    let line =
+      trivia.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).last ?? ""
+    return String(line.prefix { $0 == " " || $0 == "\t" })
+      .replacingOccurrences(of: "\t", with: "    ")
   }
 }
 

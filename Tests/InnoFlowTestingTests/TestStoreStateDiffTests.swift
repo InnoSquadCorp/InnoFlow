@@ -373,6 +373,39 @@ struct TestStoreStateDiffTests {
     #expect(lines.first?.hasSuffix("next.value: expected 1, actual 2") == true)
   }
 
+  @Test("An optional back edge cannot hide the actual field at a one-line limit")
+  func equatableReferenceCycleReportsTheChangedField() {
+    final class Node: Equatable {
+      weak var next: Node?
+      let value: Int
+      init(_ value: Int) { self.value = value }
+      static func == (lhs: Node, rhs: Node) -> Bool { lhs.value == rhs.value }
+    }
+    let left = Node(1)
+    let right = Node(2)
+    left.next = left
+    right.next = right
+    #expect(
+      renderStateDiff(expected: left, actual: right, lineLimit: 1) == "value: expected 1, actual 2")
+  }
+
+  @Test("A dictionary renders nested unordered values in a stable order")
+  func nestedSetsAreSorted() {
+    func tags(_ weight: Int) -> Set<Tagged> {
+      [Tagged(name: "z", weight: weight), Tagged(name: "a", weight: weight)]
+    }
+    let rendered = "[\"f\": Set([a, z])]"
+    #expect(
+      renderStateDiff(expected: ["f": tags(1)], actual: ["f": tags(2)])
+        == "state: expected \(rendered), actual \(rendered) (the values differ but render identically)"
+    )
+    let wrapped = "[\"f\": [Optional(Set([a, z])), nil]]"
+    #expect(
+      renderStateDiff(expected: ["f": [tags(1), nil]], actual: ["f": [tags(2), nil]])
+        == "state: expected \(wrapped), actual \(wrapped) (the values differ but render identically)"
+    )
+  }
+
   @Test("a reference cycle ends the walk")
   func referenceCycleIsWalkedOnce() throws {
     struct CycleState { var head: CycleNode }

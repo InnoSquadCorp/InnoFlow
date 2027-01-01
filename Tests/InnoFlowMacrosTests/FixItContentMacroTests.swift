@@ -127,6 +127,21 @@ struct FixItContentMacroTests {
     #endif
   }
 
+  @Test(
+    "the repair copies only indentation from a leading comment",
+    arguments: ["/* rationale\n */ ", "/// rationale\r\n  "])
+  func explicitReduceIndentationExcludesComments(prefix: String) throws {
+    #if canImport(InnoFlowMacros)
+      let member =
+        prefix
+        + "func reduce(into state: inout State, action: Action) -> EffectTask<Action> { return .none }"
+      let repair = try #require(try repairs(member: member).first ?? nil)
+      #expect(!Parser.parse(source: repair).hasError)
+      #expect(repair.split(separator: "rationale").count == 2)
+      #expect(repair.contains("return .none"))
+    #endif
+  }
+
   @Test("the explicit-reduce repair keeps the comments of the method body")
   func explicitReduceRepairKeepsBodyComments() throws {
     #if canImport(InnoFlowMacros)

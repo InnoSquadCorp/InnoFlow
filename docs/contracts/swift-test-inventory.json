@@ -41,7 +41,7 @@
     "Tests/InnoFlowCoreTests/IdentifiedArrayModifyScalingTests.swift": "a3cae7e66ec9625f3d8b39165081976b9bff3a7b4f64caa200b3938f68c54aed",
     "Tests/InnoFlowCoreTests/IdentifiedArrayModifyTests.swift": "10fac719d965a4bbcd7638bfabf09e71c80f13198b6f393864ff879e2521c65f",
     "Tests/InnoFlowCoreTests/IdentifiedArrayTests.swift": "9bfedf2ad4ad9db076fe40e04b6142789d6af50338cab21a2e02c604e963f57c",
-    "Tests/InnoFlowCoreTests/KeyPathSelectionQuietRetentionTests.swift": "d6048402898b687488fdcdc64d40bbaedce886a398deefac4cda02edaac41a9d",
+    "Tests/InnoFlowCoreTests/KeyPathSelectionQuietRetentionTests.swift": "989fd4b5fd0a99ba4b53576a26887f9f9dd565a7028c941571f07f5ebf28c040",
     "Tests/InnoFlowCoreTests/ObservationConsistencyTests.swift": "6c37ae6ce17502e061942b1109d66a214063c8b7330b1d9b405f1bfa6e8d2a9b",
     "Tests/InnoFlowCoreTests/PerformanceSemanticsConsistencyTests.swift": "aff5ff49ea8001e3eaaa573ffc1922089992c7bcf018a93987be01090021efb6",
     "Tests/InnoFlowCoreTests/PhaseMapDiagnosticsAdaptersTests.swift": "01f4e6798002315c41df222ae7b1e8892b1b135576866118a563d5b11e5b9c7d",
@@ -55,7 +55,7 @@
     "Tests/InnoFlowCoreTests/ProjectionReleaseEvaluationTests.swift": "b604ee48f3f0f776910b94fa809fc3235cbfee904608fb54f6e2ac9a58e94b2d",
     "Tests/InnoFlowCoreTests/ProjectionReleaseScalingTests.swift": "73da7cad57f25b4aa549f5ecfe6a74819091023854074e29e2f5d89b0b414989",
     "Tests/InnoFlowCoreTests/ProjectionRetentionTests.swift": "cc1fa6bc257b76a8aecd15df2925259f450d6065c41319ef0a4864e349414969",
-    "Tests/InnoFlowCoreTests/ProjectionStateReadLivenessTests.swift": "5c799eb76ed32995975c592099d58939839247a61f33c0522581b5866bdf21e3",
+    "Tests/InnoFlowCoreTests/ProjectionStateReadLivenessTests.swift": "19c9c387cbce796bce4f1ec88ef5668708ff4b0081af869e4a15fe01eb7d1bd4",
     "Tests/InnoFlowCoreTests/ReducerCancellationAcceptanceTests.swift": "5242a0b1f807d1b1f55db03298d7ea155979979e8977b6a15fbe87e041d22b21",
     "Tests/InnoFlowCoreTests/ReducerCompositionPerfTests.swift": "24efa0ec44f6b760bd382fe71d4df54107d2294271431107f85e2ea25d2e1abb",
     "Tests/InnoFlowCoreTests/ReductionTurnFoldScalingTests.swift": "a221851776cb8e2bee6b025805d59fa09c8896aced170e97b40a3743175f7c73",
@@ -82,7 +82,7 @@
     "Tests/InnoFlowMacrosTests/ConditionTriviaMacroTests.swift": "3065e9fde67f840cd2fc774f34e98a9606e330dd44517c208315e6bc86ad3391",
     "Tests/InnoFlowMacrosTests/ConditionalMacroConsistencyTests.swift": "919fa1183ea9b3b624e777fd285f33b41fd81167d17dda347207c167d3bc722c",
     "Tests/InnoFlowMacrosTests/ExplicitReduceMigrationMacroTests.swift": "7e3b67b076784587e2f978398adb5c8df2100d2e8b1532de23800b7ba0e2ffd3",
-    "Tests/InnoFlowMacrosTests/FixItContentMacroTests.swift": "4a97b458e16a23ac4f65446b933e64c972f5641d21dbafdf26de567086e4867d",
+    "Tests/InnoFlowMacrosTests/FixItContentMacroTests.swift": "5ea751de3a8e630dfa198915b3376be34fd8080e71bc375a055ce1609280a633",
     "Tests/InnoFlowMacrosTests/FixItSourceFidelityMacroTests.swift": "b83bf448e712b297691783b0734959da990be020a2b62c9d3b35171fc864c5dd",
     "Tests/InnoFlowMacrosTests/IdentifierConsistencyMacroTests.swift": "38e8482f83d1df8be8a6d25fbd0869e5819d1fe9cb793eedbc39b8d9f7f18dd7",
     "Tests/InnoFlowMacrosTests/InnoFlowBindableFieldDiagnosticsTests.swift": "271950f401c2e4e247feae5187ee1c7af693d9a9bab16307103ac22b63be8e3a",
@@ -97,7 +97,7 @@
     "Tests/InnoFlowMacrosTests/PhaseTotalityCalleeSpellingMacroTests.swift": "579b3d94706857917d65d0b12370ac928dc14123d8609c4d481b523247d497cb",
     "Tests/InnoFlowMacrosTests/PhaseTotalityMapTypeMacroTests.swift": "5d1605c24e485956c6f5bfea166e617ad9d3e14e96fb86bf094fe2b0333d7407",
     "Tests/InnoFlowMacrosTests/ReduceHelperMacroTests.swift": "9492d3e4d269b5c85f324e78faef677e684bec64b01f9f71f561f495f264292c",
-    "Tests/InnoFlowMacrosTests/ReduceThroughTypealiasMacroTests.swift": "e123e61bfdf109415f3a9c7c7608f7a14d33850f9cdbe66c45e83f601d121d2e",
+    "Tests/InnoFlowMacrosTests/ReduceThroughTypealiasMacroTests.swift": "4c0e9c1549b4a14d9ae1d8cd271f605923d5e7c3fb5e4bd1be733c6172c4cf4d",
     "Tests/InnoFlowMacrosTests/SourceCompatibilityMacroTests.swift": "a255e068780467687b77cf77fdf2bef39436fe41c1497249c0ea13be29cc160b",
     "Tests/InnoFlowMacrosTests/StrictPhaseTotalityMacroTests.swift": "bcff11bda89ff43af4a4c75ffb9054fafe3e2b152b23d5bf2997777977614713",
     "Tests/InnoFlowSwiftUIIntegrationTests/EffectTaskTests.swift": "85dd38ebfb87df9403a42df9390d33094a33ff25cfc777e2e11c9d7f32724339",
@@ -128,7 +128,7 @@
     "Tests/InnoFlowTestingTests/EffectTaskPerformTests.swift": "35349c14488a07636161b787a9ca88ba5311e7f845e625c2fc8dda8158d268ec",
     "Tests/InnoFlowTestingTests/EffectTaskRunSequenceErrorTests.swift": "7fad0bc3713454e530f1748336dcac1cc09ad49dbeb55bd5dd0aab8455027384",
     "Tests/InnoFlowTestingTests/ExplorationFailureOriginTests.swift": "83dd1f120d86a9a2f21a3525bd6ad1737f19d15363c2d87a50e914119bced3aa",
-    "Tests/InnoFlowTestingTests/ExplorationReplayAttributionTests.swift": "29f106cd994070e8bafd2182f0fb40d055a8bed0b7a6caf6db5a3f40a2739007",
+    "Tests/InnoFlowTestingTests/ExplorationReplayAttributionTests.swift": "1a93469c3b0b6576b3718b48d4aae8b519377ee5821fd7eed80a0c7ef5426f05",
     "Tests/InnoFlowTestingTests/ExplorerFirstDiagnosticConsistencyTests.swift": "8fe30098a8408275c5a8d9f5d1dd0e3736d97494cf4be4f88996600b62c71acb",
     "Tests/InnoFlowTestingTests/ExplorerSafetyConsistencyTests.swift": "115e16b0dd35ef2c0aa388a2e3854f48c244af5ee35a0e0055fccb984d65b877",
     "Tests/InnoFlowTestingTests/FlowTaskCancellationBoundaryTests.swift": "6147c0e3b782f1ab9075950da119e6535928de1eb12156e8aea5f84f971286fc",
@@ -160,7 +160,7 @@
     "Tests/InnoFlowTestingTests/TestStorePhaseTransitionTests.swift": "95922bc85c238bffb8a9840829a604e81672f1bc4673e0a0e13e805ab1efe3c7",
     "Tests/InnoFlowTestingTests/TestStoreReceiveTests.swift": "74a2940702f4cbbf8eb4c7b20c60aa4debd210b0f42b997d7f7eb90c4d0619cb",
     "Tests/InnoFlowTestingTests/TestStoreReductionTurnCancellationTests.swift": "5fe01980f6e38fb4bc07b716acc0e67bdd4da15977c868e20da22fa3b78d0f1b",
-    "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift": "edc138bcafffcf8f88c5f48b92f26b55f124b15a760ded2ba4b997235644686f",
+    "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift": "21aa1e1e98b47556d86f1143d35dcbb40b7cb480325809ca9ee34ecb4b2829ac",
     "Tests/InnoFlowTestingTests/TestStoreTerminalVerificationTests.swift": "4926a48338f468b90835c4dd47fa4afa0fea67cb70c349a8fd640ab215c0566e",
     "Tests/InnoFlowTestingTests/TestStoreThrottleHeldFrameObligationTests.swift": "fc739cd80ec023b624be73bdcd8ae566d7527f1ed0a46997904a07c7349bb92e",
     "Tests/InnoFlowTestingTests/TestStoreThrottleUnrelatedCancellationTests.swift": "3dd44b797d3fdb21976ab2b9c3871bf7ce344a5042b0123177c02c9d75f83067",
@@ -1393,7 +1393,7 @@
       "displayName": "A live reader keeps one selection, is asked rarely and sees every change",
       "file": "Tests/InnoFlowCoreTests/KeyPathSelectionQuietRetentionTests.swift",
       "identifier": "KeyPathSelectionQuietRetentionTests/liveReaderKeepsSelectionAndSeesChanges()",
-      "line": 124,
+      "line": 155,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -1402,7 +1402,7 @@
       "displayName": "A selection notified of a change and not read again is released at the second sweep",
       "file": "Tests/InnoFlowCoreTests/KeyPathSelectionQuietRetentionTests.swift",
       "identifier": "KeyPathSelectionQuietRetentionTests/notifiedSelectionWithoutReadIsReleased()",
-      "line": 149,
+      "line": 180,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -1411,7 +1411,7 @@
       "displayName": "A selection read once whose value never changes stops being evaluated",
       "file": "Tests/InnoFlowCoreTests/KeyPathSelectionQuietRetentionTests.swift",
       "identifier": "KeyPathSelectionQuietRetentionTests/readOnceSelectionStopsBeingEvaluated()",
-      "line": 93,
+      "line": 124,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -1420,7 +1420,16 @@
       "displayName": "Control: a selection read in every sweep is never asked and stays retained",
       "file": "Tests/InnoFlowCoreTests/KeyPathSelectionQuietRetentionTests.swift",
       "identifier": "KeyPathSelectionQuietRetentionTests/selectionReadInEverySweepIsNeverAsked()",
-      "line": 171,
+      "line": 202,
+      "target": "InnoFlowCoreTests"
+    },
+    {
+      "attribute": "@Test(\"Rearming in the value change callback survives the next quiet sweeps\")",
+      "conditionalContexts": [],
+      "displayName": "Rearming in the value change callback survives the next quiet sweeps",
+      "file": "Tests/InnoFlowCoreTests/KeyPathSelectionQuietRetentionTests.swift",
+      "identifier": "KeyPathSelectionQuietRetentionTests/synchronousReadRearmsRetention()",
+      "line": 93,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -2198,6 +2207,15 @@
       "target": "InnoFlowCoreTests"
     },
     {
+      "attribute": "@Test(\"A first state read inside the removal callback keeps the last row snapshot\")",
+      "conditionalContexts": [],
+      "displayName": "A first state read inside the removal callback keeps the last row snapshot",
+      "file": "Tests/InnoFlowCoreTests/ProjectionStateReadLivenessTests.swift",
+      "identifier": "ProjectionStateReadLivenessTests/firstReadDuringRemoval()",
+      "line": 177,
+      "target": "InnoFlowCoreTests"
+    },
+    {
       "attribute": "@Test(\n    \"Removing a row's element does not notify a reader of the row's state\",\n    arguments: StateRead.allCases)",
       "conditionalContexts": [],
       "displayName": "Removing a row's element does not notify a reader of the row's state",
@@ -2221,7 +2239,7 @@
       "displayName": "Releasing the store does not notify a reader of a single scope's or a selection's state",
       "file": "Tests/InnoFlowCoreTests/ProjectionStateReadLivenessTests.swift",
       "identifier": "ProjectionStateReadLivenessTests/storeReleaseDoesNotNotifyStateReaders()",
-      "line": 177,
+      "line": 196,
       "target": "InnoFlowCoreTests"
     },
     {
@@ -3887,12 +3905,21 @@
       "target": "InnoFlowMacrosTests"
     },
     {
+      "attribute": "@Test(\n    \"the repair copies only indentation from a leading comment\",\n    arguments: [\"/* rationale\\n */ \", \"/// rationale\\r\\n  \"])",
+      "conditionalContexts": [],
+      "displayName": "the repair copies only indentation from a leading comment",
+      "file": "Tests/InnoFlowMacrosTests/FixItContentMacroTests.swift",
+      "identifier": "FixItContentMacroTests/explicitReduceIndentationExcludesComments(prefix:)",
+      "line": 130,
+      "target": "InnoFlowMacrosTests"
+    },
+    {
       "attribute": "@Test(\"the explicit-reduce repair keeps the comments of the method body\")",
       "conditionalContexts": [],
       "displayName": "the explicit-reduce repair keeps the comments of the method body",
       "file": "Tests/InnoFlowMacrosTests/FixItContentMacroTests.swift",
       "identifier": "FixItContentMacroTests/explicitReduceRepairKeepsBodyComments()",
-      "line": 130,
+      "line": 145,
       "target": "InnoFlowMacrosTests"
     },
     {
@@ -4949,7 +4976,7 @@
       "target": "InnoFlowMacrosTests"
     },
     {
-      "attribute": "@Test(\n    \"a reduce whose types the feature's typealiases do not lead to State and Action is left alone\",\n    arguments: [\n      // Declared outside the feature, where the attached macro cannot look.\n      \"func reduce(into state: inout OutsideState, action: OutsideAction) -> EffectTask<Action> { .none }\",\n      // Declared inside `#if`, which the macro does not evaluate for this.\n      \"func reduce(into state: inout ConditionalS, action: Action) -> EffectTask<Action> { .none }\",\n      // Generic, so the alias is not followed.\n      \"func reduce(into state: inout GenericS<Int>, action: Action) -> EffectTask<Action> { .none }\",\n      // Another type behind the alias: a helper.\n      \"func reduce(into state: inout ChildState, action: Child.Action) {}\",\n      // A static method is a helper whatever its types.\n      \"static func reduce(into state: inout S, action: A) -> EffectTask<A> { .none }\",\n    ])",
+      "attribute": "@Test(\n    \"a reduce whose types the feature's typealiases do not lead to State and Action is left alone\",\n    arguments: [\n      // Declared outside the feature, where the attached macro cannot look.\n      \"func reduce(into state: inout OutsideState, action: OutsideAction) -> EffectTask<Action> { .none }\",\n      // Declared inside `#if`, which the macro does not evaluate for this.\n      \"func reduce(into state: inout ConditionalS, action: Action) -> EffectTask<Action> { .none }\",\n      // Generic, so the alias is not followed.\n      \"func reduce(into state: inout GenericS<Int>, action: Action) -> EffectTask<Action> { .none }\",\n      // Another type behind the alias: a helper.\n      \"func reduce(into state: inout ChildState, action: Child.Action) {}\",\n      // A variadic parameter takes an array inside the method.\n      \"func reduce(into state: inout State, action: Action...) -> EffectTask<Action> { .none }\",\n      \"func reduce(into state: inout S, action: A...) -> EffectTask<A> { .none }\",\n      // A static method is a helper whatever its types.\n      \"static func reduce(into state: inout S, action: A) -> EffectTask<A> { .none }\",\n    ])",
       "conditionalContexts": [],
       "displayName": "a reduce whose types the feature's typealiases do not lead to State and Action is left alone",
       "file": "Tests/InnoFlowMacrosTests/ReduceThroughTypealiasMacroTests.swift",
@@ -8163,7 +8190,7 @@
       "displayName": "A replay from a task without the test's task-local values reports at the test that created the store",
       "file": "Tests/InnoFlowTestingTests/ExplorationReplayAttributionTests.swift",
       "identifier": "ExplorationReplayAttributionTests/detachedReplayBeforeAnyAssertionNamesOwningTest()",
-      "line": 95,
+      "line": 108,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -8181,6 +8208,15 @@
       "displayName": "A replay after an assertion on its store reports at that assertion",
       "file": "Tests/InnoFlowTestingTests/ExplorationReplayAttributionTests.swift",
       "identifier": "ExplorationReplayAttributionTests/replayAfterAssertionNamesIt()",
+      "line": 91,
+      "target": "InnoFlowTestingTests"
+    },
+    {
+      "attribute": "@Test(\"A successful empty-buffer checkpoint is the next replay's source location\")",
+      "conditionalContexts": [],
+      "displayName": "A successful empty-buffer checkpoint is the next replay's source location",
+      "file": "Tests/InnoFlowTestingTests/ExplorationReplayAttributionTests.swift",
+      "identifier": "ExplorationReplayAttributionTests/replayAfterEmptyBufferCheckpoint()",
       "line": 78,
       "target": "InnoFlowTestingTests"
     },
@@ -12258,7 +12294,7 @@
       "displayName": "children with the same label are separate differences",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/childrenWithSameLabelAreSeparateDifferences()",
-      "line": 506,
+      "line": 539,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12285,7 +12321,7 @@
       "displayName": "a pair the depth limit cut short is compared again from a shorter path",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/depthCutPairIsComparedAgainFromShorterPath()",
-      "line": 392,
+      "line": 425,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12294,7 +12330,7 @@
       "displayName": "a state as deep as the depth limit is compared on a small thread stack",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/depthLimitStateIsComparedOnSmallThreadStack()",
-      "line": 456,
+      "line": 489,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12312,7 +12348,7 @@
       "displayName": "a difference that a shorter path reaches again is reported once",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/differenceReachedAgainFromShorterPathIsReportedOnce()",
-      "line": 421,
+      "line": 454,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12321,7 +12357,7 @@
       "displayName": "a difference that a shared object's children showed adds no fallback line",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/differenceShownFromSharedObjectAddsNoFallback()",
-      "line": 484,
+      "line": 517,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12361,6 +12397,15 @@
       "target": "InnoFlowTestingTests"
     },
     {
+      "attribute": "@Test(\"An optional back edge cannot hide the actual field at a one-line limit\")",
+      "conditionalContexts": [],
+      "displayName": "An optional back edge cannot hide the actual field at a one-line limit",
+      "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
+      "identifier": "TestStoreStateDiffTests/equatableReferenceCycleReportsTheChangedField()",
+      "line": 376,
+      "target": "InnoFlowTestingTests"
+    },
+    {
       "attribute": "@Test(\"values that differ but print the same still get a line\")",
       "conditionalContexts": [],
       "displayName": "values that differ but print the same still get a line",
@@ -12370,12 +12415,21 @@
       "target": "InnoFlowTestingTests"
     },
     {
+      "attribute": "@Test(\"A dictionary renders nested unordered values in a stable order\")",
+      "conditionalContexts": [],
+      "displayName": "A dictionary renders nested unordered values in a stable order",
+      "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
+      "identifier": "TestStoreStateDiffTests/nestedSetsAreSorted()",
+      "line": 392,
+      "target": "InnoFlowTestingTests"
+    },
+    {
       "attribute": "@Test(\"an optional-style mirror compares the first child of each side\")",
       "conditionalContexts": [],
       "displayName": "an optional-style mirror compares the first child of each side",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/optionalStyleMirrorComparesFirstChildren()",
-      "line": 525,
+      "line": 558,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12384,7 +12438,7 @@
       "displayName": "paths of many lengths to a pair find its difference within the depth limit",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/pathsOfManyLengthsFindDifferenceWithinDepthLimit()",
-      "line": 437,
+      "line": 470,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12393,7 +12447,7 @@
       "displayName": "a reference cycle ends the walk",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/referenceCycleIsWalkedOnce()",
-      "line": 376,
+      "line": 409,
       "target": "InnoFlowTestingTests"
     },
     {
@@ -12429,7 +12483,7 @@
       "displayName": "a cut diff ends with a line that says so",
       "file": "Tests/InnoFlowTestingTests/TestStoreStateDiffTests.swift",
       "identifier": "TestStoreStateDiffTests/truncationIsMarked()",
-      "line": 534,
+      "line": 567,
       "target": "InnoFlowTestingTests"
     },
     {

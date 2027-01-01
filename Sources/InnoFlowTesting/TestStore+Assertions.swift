@@ -215,8 +215,9 @@ package enum TestStoreReportingContext {
 /// failure goes to XCTest, which a Swift Testing run does not count as one.
 func testStoreAssertionFailure(_ message: String, location: TestStoreSourceLocation) {
   #if DEBUG
+    let coordinates = location.reportedCoordinates
     print(
-      "❌ TestStore Assertion Failed:\n\(message)\nFile: \(location.filePath), Line: \(location.line), Column: \(location.column)"
+      "❌ TestStore Assertion Failed:\n\(message)\nFile: \(coordinates.filePath), Line: \(coordinates.line), Column: \(coordinates.column)"
     )
   #endif
   #if canImport(Testing)
@@ -243,7 +244,8 @@ func testStoreAssertionWarning(_ message: String, location: TestStoreSourceLocat
       return
     }
   #endif
-  print("⚠️ \(location.filePath):\(location.line):\(location.column): \(message)")
+  let coordinates = location.reportedCoordinates
+  print("⚠️ \(coordinates.filePath):\(coordinates.line):\(coordinates.column): \(message)")
 }
 
 // Legacy package hooks intentionally lack column information. Public canonical

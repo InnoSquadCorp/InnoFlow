@@ -174,6 +174,25 @@ struct ProjectionStateReadLivenessTests {
     #expect(row.optionalState == nil && selection.optionalValue == nil)
   }
 
+  @Test("A first state read inside the removal callback keeps the last row snapshot")
+  func firstReadDuringRemoval() {
+    let store = Store(reducer: LivenessFeature(), initialState: .init())
+    let row = store.scope(collection: \.rows, action: livenessRowPath)[1]
+    let observed = OSAllocatedUnfairLock<String?>(initialState: nil)
+    withObservationTracking {
+      _ = row.isAlive
+    } onChange: {
+      MainActor.assumeIsolated {
+        let title = row.state.detail.title
+        observed.withLock { $0 = title }
+      }
+    }
+    store.send(.remove(1))
+    #expect(observed.withLock { $0 } == "row 1")
+    #expect(!row.isAlive && row.optionalState == nil)
+    #expect(row.state.detail.title == "row 1")
+  }
+
   @Test("Releasing the store does not notify a reader of a single scope's or a selection's state")
   func storeReleaseDoesNotNotifyStateReaders() {
     var store: Store<LivenessFeature>? = Store(reducer: LivenessFeature(), initialState: .init())

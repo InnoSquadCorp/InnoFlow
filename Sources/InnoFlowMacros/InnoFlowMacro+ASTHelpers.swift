@@ -133,6 +133,8 @@ extension InnoFlowMacro {
         else { return false }
         let parameters = Array(function.signature.parameterClause.parameters)
         guard parameters.count == 2,
+          // SwiftSyntax stores the variadic marker outside the type.
+          parameters.allSatisfy({ $0.ellipsis == nil }),
           logicalIdentifier(parameters[0].firstName) == "into",
           logicalIdentifier(parameters[1].firstName) == "action",
           let state = parameterType(parameters[0].type, isInout: true),

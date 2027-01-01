@@ -435,7 +435,8 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   a title the server no longer held. A save requested during another now
   starts when that one is confirmed or rejected, and a rollback restores the
   title the server holds.
-- Sample: the websocket demo keeps text typed during a send, sends
+- Sample: the websocket demo keeps text typed during a send, even if the
+  user restores the same text or changes only its surrounding spaces, sends
   a message once when Send is tapped twice, and drops a pending send when its
   connection ends or the adapter replaces it, so a late answer no longer
   changes the transcript after Disconnect.
@@ -480,7 +481,18 @@ Kotlin/Android and TypeScript/React packages. They have their own versions and
   in what their descriptions hide prints both sides in one order and says
   that they render identically. Each side was printed in its own iteration
   order, so the line read as a difference of order between two unordered
-  collections. 6.1.0 printed no line for such a pair.
+  collections. The ordering also applies to sets and dictionaries nested
+  in one another, in arrays or in optionals. 6.1.0 printed no line for such a pair.
+- A key-path selection read again inside its change callback stays observed
+  through quiet refreshes. A row first read during its removal callback while
+  still alive also keeps its last snapshot for subsequent view reads.
+- A variadic action parameter makes a method a helper, including when its
+  element type is a feature-local alias. The explicit reducer Fix-It keeps
+  leading comments once, including block comments and CRLF doc comments.
+- TestStore prints the same failure location as Swift Testing in the debug
+  console and remembers a successful empty-buffer assertion for later replay
+  diagnostics. A reference cycle no longer crowds the changed field out of
+  a one-line state diff.
 - The Fix-It of the explicit `reduce(into:action:)` error is no longer
   offered for a method with generic parameters or a `where` clause of its own,
   or with a parameter that has a default value or an attribute. `body` has no

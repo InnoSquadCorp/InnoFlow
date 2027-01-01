@@ -73,6 +73,7 @@ private struct StateDiffWalk {
     var shown: Set<[Int]>
     /// Whether comparing the pair found a difference, shown or not.
     var found: Bool
+    var isOpen = true
   }
 
   /// A comparison of an object pair that has not ended.
@@ -127,6 +128,9 @@ private struct StateDiffWalk {
     /// Whether comparing the value's children found a difference, even one
     /// whose line was shown before.
     var found = false
+    /// A wrapper on the way back to a pair still being compared must
+    /// leave any fallback to that pair, after all its fields were visited.
+    var suppressFallback = false
   }
 
   /// What comparing two values finds before their children are compared.
@@ -169,6 +173,13 @@ private struct StateDiffWalk {
         guard location.count < earlier.depth else {
           // What comparing the pair found is a difference of the value that
           // reaches it here too.
+          if earlier.isOpen {
+            // One open value per depth. Do not mark the pair itself as
+            // different: it may still need its own fallback for hidden state.
+            for index in (earlier.depth + 1)..<open.count {
+              open[index].suppressFallback = true
+            }
+          }
           if earlier.found { noteFoundDifference() }
           return
         }
@@ -263,7 +274,7 @@ private struct StateDiffWalk {
     // `==` says the values differ, but their structure does not show where:
     // name the path with both descriptions rather than show nothing, and say
     // so when the descriptions read the same too.
-    if !found, let differing = value.differing {
+    if !found, !value.suppressFallback, let differing = value.differing {
       let expected = fallbackDescription(differing.expected)
       let actual = fallbackDescription(differing.actual)
       lines.append(
@@ -284,6 +295,7 @@ private struct StateDiffWalk {
       }
       lines.replaceSubrange(value.start..., with: kept)
       records[visit.pair]?.shown = visit.shown
+      records[visit.pair]?.isOpen = false
       if found { records[visit.pair]?.found = true }
     }
     if found { noteFoundDifference() }
@@ -326,8 +338,11 @@ private struct StateDiffWalk {
       ])
     }
 
-    let expectedDescription = String(reflecting: expected)
-    let actualDescription = String(reflecting: actual)
+    let unordered =
+      expectedMirror.displayStyle == .set || expectedMirror.displayStyle == .dictionary
+    let expectedDescription =
+      unordered ? fallbackDescription(expected) : String(reflecting: expected)
+    let actualDescription = unordered ? fallbackDescription(actual) : String(reflecting: actual)
     let descriptions: Expansion = .lines(
       expectedDescription == actualDescription
         ? [] : [formatDiff(path: path, expected: expectedDescription, actual: actualDescription)])
@@ -348,14 +363,6 @@ private struct StateDiffWalk {
       else { return descriptions }
       return .children(
         Children(kind: .properties, expected: expectedChildren, actual: actualChildren))
-
-    case .set:
-      let expectedSetDescription = stableSetDescription(expectedMirror)
-      let actualSetDescription = stableSetDescription(actualMirror)
-      guard expectedSetDescription != actualSetDescription else { return .lines([]) }
-      return .lines([
-        formatDiff(path: path, expected: expectedSetDescription, actual: actualSetDescription)
-      ])
 
     case .collection:
       return .children(
@@ -391,15 +398,6 @@ private struct StateDiffWalk {
       else { return descriptions }
       return .children(
         Children(kind: .associatedValues, expected: expectedChildren, actual: actualChildren))
-
-    case .dictionary:
-      let expectedDictionaryDescription = stableDictionaryDescription(expectedMirror)
-      let actualDictionaryDescription = stableDictionaryDescription(actualMirror)
-      guard expectedDictionaryDescription != actualDictionaryDescription else { return .lines([]) }
-      return .lines([
-        formatDiff(
-          path: path, expected: expectedDictionaryDescription, actual: actualDictionaryDescription)
-      ])
 
     default:
       return descriptions
@@ -468,47 +466,70 @@ private func formatDiff(path: String, expected: String, actual: String) -> Strin
   return "\(renderedPath): expected \(expected), actual \(actual)"
 }
 
-/// What the fallback line prints for a value whose structure shows no
-/// difference. A set and a dictionary iterate in an order of their own, so
-/// two that hold elements with equal descriptions would print as two
-/// different lists and read as a difference of order: they are described in
-/// the stable order their comparison uses.
+/// Only expand native containers. Custom mirrors may point back to
+/// themselves, and a custom description may intentionally hide fields.
+private protocol DiffContainer {}
+extension Array: DiffContainer {}
+extension Set: DiffContainer {}
+extension Dictionary: DiffContainer {}
+extension Optional: DiffContainer {}
+
+/// Render unordered collections from the inside out, including when an
+/// array or optional separates two of them. Keep sorting independent of
+/// iteration order without recursing on the thread stack.
 private func fallbackDescription(_ value: Any) -> String {
-  let mirror = Mirror(reflecting: value)
-  switch mirror.displayStyle {
-  case .set:
-    return stableSetDescription(mirror)
-  case .dictionary:
-    return stableDictionaryDescription(mirror)
-  default:
-    return String(reflecting: value)
+  enum Step {
+    case describe(Any)
+    case join(Mirror.DisplayStyle, Int)
   }
-}
-
-private func stableSetDescription(_ mirror: Mirror) -> String {
-  let elements = mirror.children
-    .map { String(reflecting: $0.value) }
-    .sorted()
-  return "Set([\(elements.joined(separator: ", "))])"
-}
-
-private func stableDictionaryDescription(_ mirror: Mirror) -> String {
-  let entries = mirror.children.compactMap { child -> (String, String)? in
-    let tupleChildren = Array(Mirror(reflecting: child.value).children)
-    guard tupleChildren.count == 2 else { return nil }
-    let key = String(reflecting: tupleChildren[0].value)
-    let value = String(reflecting: tupleChildren[1].value)
-    return (key, value)
-  }
-  .sorted { lhs, rhs in
-    if lhs.0 == rhs.0 {
-      return lhs.1 < rhs.1
+  guard value is any DiffContainer else { return String(reflecting: value) }
+  var steps: [Step] = [.describe(value)]
+  var parts: [String] = []
+  while let step = steps.popLast() {
+    switch step {
+    case .describe(let item):
+      guard item is any DiffContainer else {
+        parts.append(String(reflecting: item))
+        continue
+      }
+      let mirror = Mirror(reflecting: item)
+      guard let style = mirror.displayStyle else {
+        parts.append(String(reflecting: item))
+        continue
+      }
+      steps.append(.join(style, parts.count))
+      for child in mirror.children.reversed() {
+        if style == .dictionary {
+          for field in Mirror(reflecting: child.value).children.reversed() {
+            steps.append(.describe(field.value))
+          }
+        } else {
+          steps.append(.describe(child.value))
+        }
+      }
+    case .join(let style, let start):
+      let children = parts[start...]
+      let text: String
+      switch style {
+      case .dictionary:
+        var pairs: [(String, String)] = []
+        for index in stride(from: start, to: parts.count, by: 2) {
+          pairs.append((parts[index], parts[index + 1]))
+        }
+        pairs.sort { lhs, rhs in
+          lhs.0 == rhs.0 ? lhs.1 < rhs.1 : lhs.0 < rhs.0
+        }
+        let entries = pairs.map { "\($0.0): \($0.1)" }
+        text = entries.isEmpty ? "[:]" : "[\(entries.joined(separator: ", "))]"
+      case .set:
+        text = "Set([\(children.sorted().joined(separator: ", "))])"
+      case .optional:
+        text = children.first.map { "Optional(\($0))" } ?? "nil"
+      default:
+        text = "[\(children.joined(separator: ", "))]"
+      }
+      parts.replaceSubrange(start..., with: [text])
     }
-    return lhs.0 < rhs.0
   }
-  .map { key, value in
-    "\(key): \(value)"
-  }
-
-  return "[\(entries.joined(separator: ", "))]"
+  return parts[0]
 }

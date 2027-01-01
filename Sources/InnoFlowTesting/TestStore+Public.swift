@@ -522,6 +522,7 @@ extension TestStore {
   package func assertNoBufferedActions(
     location: TestStoreSourceLocation
   ) async {
+    noteTestInteraction(location: location)
     // A composite task the test store follows can still buffer a value ahead
     // of the first one buffered now.
     await followedTasks.settle()

@@ -178,6 +178,19 @@ private func migrate(_ source: String, expecting expected: String) {
   migrate(source, expecting: expected)
 }
 
+@Test func variadicReduceHelperIsNeverRewritten() {
+  let source = """
+    @InnoFlow struct F {
+      var body: some Reducer<State, Action, Never> { Reduce { _, _ in .none } }
+      func reduce(into state: inout State, action: Action...) -> EffectTask<Action> {
+        state.count += action.count
+        return .none
+      }
+    }
+    """
+  migrate(source, expecting: source)
+}
+
 @Test func unsupportedLegacyReduceRetainsSource() {
   for signature in [
     "mutating func reduce(into state: inout State, action: Action) -> EffectTask<Action>",

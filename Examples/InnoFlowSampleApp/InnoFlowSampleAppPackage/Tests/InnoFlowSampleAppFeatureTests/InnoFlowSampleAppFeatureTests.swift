@@ -1364,20 +1364,24 @@ struct InnoFlowSampleAppFeatureTests {
     return store
   }
 
-  @Test("Bidirectional websocket keeps text typed while a send is pending")
+  @Test(
+    "Bidirectional websocket keeps text typed while a send is pending",
+    arguments: ["two", "one", "one "])
   @MainActor
-  func bidirectionalWebSocketKeepsTextTypedDuringSend() async throws {
+  func bidirectionalWebSocketKeepsTextTypedDuringSend(draft: String) async throws {
     let clock = ManualTestClock()
     let store = slowSendWebSocketStore(
       socketClient: SlowSendBidirectionalSocketClient(clock: clock), clock: clock)
 
     await store.send(.sendTapped)
     try await clock.waitForSleepers(atLeast: 1)
-    await store.send(.setDraftMessage("two"))
+    await store.send(.setDraftMessage(""))
+    await store.send(.setDraftMessage(draft))
     await clock.advance(by: .milliseconds(100))
     await store.finish()
 
-    #expect(store.state.draftMessage == "two")
+    #expect(store.state.draftMessage == draft)
+    #expect(!store.state.editedDuringSend)
     #expect(store.state.canSendMessage)
     #expect(store.state.transcript == ["outbound: one", "inbound: echo: one"])
   }
