@@ -17,7 +17,7 @@ trap cleanup EXIT
 repo="$fixture_root/repo"
 evidence="$fixture_root/evidence"
 mkdir -p "$repo/scripts" "$repo/docs/contracts"
-for script in run-release-preflight.sh run-release-preflight.rb release-runtime-catalog.rb release-candidate-snapshot.rb \
+for script in run-release-preflight.sh run-release-preflight.rb runtime-preparation.py release-runtime-catalog.rb release-candidate-snapshot.rb \
   release-evidence-tool.rb release-evidence-output-parser.rb swift-test-conditions.rb swift_test_conditions.py record-release-evidence.sh \
   verify-release-evidence.sh; do
   cp "$script_dir/$script" "$repo/scripts/$script"
@@ -56,10 +56,38 @@ if [[ "$5" == --build-for-testing && $# -eq 5 ]]; then
 fi
 [[ "$5" == --result-bundle && $# -eq 6 ]] || exit 64
 diff "$INNOFLOW_RUNTIME_CALLS.products" <(printf '%s\n' "$2" "$4")
+case "${INNOFLOW_FIXTURE_SETUP:-}" in
+  timeout|lost|exhausted|bad-inventory|late|raw|recovered|discovery-timeout)
+    printf 'identify %s\n' "${2##*id=}" >>"$INNOFLOW_RUNTIME_CALLS"
+    echo '[focused-runtime] phase=identity'
+    if [[ "$INNOFLOW_FIXTURE_SETUP" == exhausted || "${2##*id=}" == A* ]]; then
+      case "$INNOFLOW_FIXTURE_SETUP" in
+        discovery-timeout|recovered)
+          echo '[focused-runtime] phase=discovery'
+          echo '[runtime-preparation] timeout phase=discovery'
+          exit 124 ;;
+        lost)
+          echo '[focused-runtime] phase=discovery'
+          echo 'xcodebuild: error: Unable to find a device matching the provided destination specifier:'
+          exit 70 ;;
+        bad-inventory) echo 'ambiguous or mismatched actual simulator runtime'; exit 1 ;;
+        late) echo '[focused-runtime] phase=test' ;;
+        raw) mkdir -p "$6" ;;
+      esac
+      echo '[runtime-preparation] timeout phase=identity'
+      exit 124
+    fi
+    ;;
+esac
 printf 'test %s\n' "${2##*id=}" >>"$INNOFLOW_RUNTIME_CALLS"
 echo '[focused-runtime] phase=test'
 echo '[focused-runtime] phase=::error::not-a-phase'
 echo "fixture focused runtime destination=$2"
+if [[ "${INNOFLOW_FIXTURE_SETUP:-}" == recovered ]]; then
+  mkdir "$6"
+  echo 'isolated xctest fixture' >"$6/fixture"
+  exit 0
+fi
 exit 9
 SH
 chmod +x "$repo/scripts/run-focused-platform-runtime-tests.sh"
@@ -234,6 +262,15 @@ mkdir -p "$fixture_root/runtimebin"
 cat >"$fixture_root/runtimebin/xcrun" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ "$1" == xcresulttool && "${INNOFLOW_FIXTURE_SETUP:-}" == recovered ]]; then
+  [[ "$2" == get && "$3" == test-results && -f "$6/fixture" ]] || exit 64
+  case "$4" in
+    summary) echo '{"result":"Passed","totalTestCount":1,"passedTests":1,"failedTests":0,"skippedTests":0}' ;;
+    tests) echo '{"nodes":[{"nodeType":"Test Case","nodeIdentifier":"Fixture/recovered","result":"Passed"}]}' ;;
+    *) exit 64 ;;
+  esac
+  exit 0
+fi
 [[ "${1:-}" == "simctl" ]] || exit 64
 shift
 printf '%s\n' "$*" >>"${INNOFLOW_RUNTIME_CALLS:?}"
@@ -312,7 +349,7 @@ if INNOFLOW_RUNTIME_CALLS="$fixture_root/runtime-calls" INNOFLOW_FIXTURE_SLEEPS=
 fi
 # A failed bootstatus deletes that simulator and boots the next device type,
 # wrapping around, until three boots have failed.
-grep -q 'No simulator booted for runtime-visionos-2.5 after 3 of at most 3 boots: ' "$fixture_root/runtime.log"
+grep -q 'No simulator ready for runtime-visionos-2.5 after 3 of at most 3 boots: ' "$fixture_root/runtime.log"
 grep -q 'Apple-Vision-Pro: bootstatus failed: Device boot failed' "$fixture_root/runtime.log"
 diff <(simctl_calls "$fixture_root/runtime-calls") <(printf '%s\n' "$listed" "$listed" \
   "$four_k" "prebuild $device_a" "boot $device_a" "shutdown $device_a" "delete $device_a" \
@@ -332,7 +369,7 @@ if INNOFLOW_RUNTIME_CALLS="$fixture_root/runtime-single-calls" INNOFLOW_FIXTURE_
   echo "Unbootable fixture runtime was accepted" >&2
   exit 1
 fi
-grep -q 'No simulator booted for runtime-visionos-2.5 after 3 of at most 3 boots: com.apple.CoreSimulator.SimDeviceType.Apple-Vision-Pro-4K: create failed: incompatible device type; ' \
+grep -q 'No simulator ready for runtime-visionos-2.5 after 3 of at most 3 boots: com.apple.CoreSimulator.SimDeviceType.Apple-Vision-Pro-4K: create failed: incompatible device type; ' \
   "$fixture_root/runtime-single.log"
 diff <(simctl_calls "$fixture_root/runtime-single-calls") <(printf '%s\n' "$listed" "$listed" "$four_k" \
   "$vision_pro" "prebuild $device_b" "boot $device_b" "bootstatus $device_b -b" "shutdown $device_b" "delete $device_b" \
@@ -363,6 +400,52 @@ diff <(simctl_calls "$fixture_root/runtime-retry-calls") <(printf '%s\n' "$liste
   "$vision_pro" "prebuild $device_b" "boot $device_b" "bootstatus $device_b -b" "test $device_b" "shutdown $device_b" "delete $device_b")
 [[ "$(cat "$fixture_root/runtime-retry-sleeps")" == '10' ]] || { echo "Second boot did not pause once for 10s" >&2; exit 1; }
 grep -q $'\truntime-visionos-2.5\tFAIL\t' "$fixture_root/runtime-retry-evidence/attempts.tsv"
+
+# Retry only a lost destination or a preparation timeout. Each invocation must
+# have a different attempt ID. The fixture's actual test always fails with 9.
+for mode in timeout discovery-timeout lost exhausted bad-inventory late raw; do
+  base="$fixture_root/setup-$mode"
+  if INNOFLOW_RUNTIME_CALLS="$base.calls" INNOFLOW_FIXTURE_SLEEPS="$base.sleeps" \
+    INNOFLOW_FIXTURE_BOOTSTATUS_FAILURES=0 INNOFLOW_FIXTURE_SETUP="$mode" \
+    RUBYOPT="-r$fixture_root/record-sleep.rb${RUBYOPT:+ $RUBYOPT}" PATH="$fixture_root/runtimebin:$PATH" \
+    scripts/run-release-preflight.sh execute --evidence-root "$base.evidence" \
+      --check-id runtime-visionos-2.5 >"$base.log" 2>&1; then
+    echo "Accepted unresolved fixture $mode" >&2
+    exit 1
+  fi
+  case "$mode" in
+    timeout|discovery-timeout|lost)
+      count=2
+      diff <(grep -E '^(prebuild|identify|test|delete) ' "$base.calls") <(printf '%s\n' \
+        "prebuild $device_a" "identify $device_a" "delete $device_a" \
+        "prebuild $device_b" "identify $device_b" "test $device_b" "delete $device_b")
+      grep -q 'phase=discover-and-test status=9 ' "$base.log"
+      ;;
+    exhausted) count=3 ;;
+    *) count=1 ;;
+  esac
+  [[ "$(grep -c '^delete ' "$base.calls")" -eq "$count" && ! -e "$base.evidence/manifest.tsv" ]] ||
+    { echo "Wrong recovery count for $mode" >&2; exit 1; }
+  awk -F '\t' -v expected="$count" 'NR>1 { if ($3!="FAIL" || seen[$1]++) exit 1 } END { if (NR!=expected+1) exit 1 }' \
+    "$base.evidence/attempts.tsv"
+done
+
+# One successful retry must still verify the first, failed attempt's bytes.
+(
+  base="$fixture_root/setup-recovered"
+  export INNOFLOW_RUNTIME_CALLS="$base.calls" INNOFLOW_FIXTURE_SLEEPS="$base.sleeps"
+  export INNOFLOW_FIXTURE_BOOTSTATUS_FAILURES=0 INNOFLOW_FIXTURE_SETUP=recovered
+  export RUBYOPT="-r$fixture_root/record-sleep.rb${RUBYOPT:+ $RUBYOPT}" PATH="$fixture_root/runtimebin:$PATH"
+  scripts/run-release-preflight.sh execute --evidence-root "$base.evidence" --check-id runtime-visionos-2.5 \
+    >"$base.log" 2>&1 || { cat "$base.log" >&2; exit 1; }
+  diff <(cut -f3 "$base.evidence/attempts.tsv") <(printf '%s\n' status FAIL PASS)
+  scripts/run-release-preflight.sh report --evidence-root "$base.evidence" --check-id runtime-visionos-2.5 |
+    grep -q 'PASS_VERIFIED.*attempts=2'
+  first="$(awk -F '\t' 'NR==2 { print $1 }' "$base.evidence/attempts.tsv")"
+  echo tampered >>"$base.evidence/runs/$first/output.log"
+  scripts/run-release-preflight.sh report --evidence-root "$base.evidence" --check-id runtime-visionos-2.5 |
+    grep -q 'FAILED_OR_STALE'
+)
 
 ruby -e 'File.open(ARGV[0], "w") { |lock| lock.flock(File::LOCK_EX); File.write(ARGV[1], "ready"); sleep 10 }' \
   "$evidence/.runner.lock" "$fixture_root/lock-ready" &

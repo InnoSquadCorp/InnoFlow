@@ -81,9 +81,17 @@ def runtime_info(check)
   ReleaseRuntimeCatalog.runtime_info(check)
 end
 
+def simulator_command(*args)
+  ["/usr/bin/python3", File.join(ROOT, "scripts/runtime-preparation.py"), args.first, "xcrun", "simctl", *args]
+end
+
+def simctl(*args)
+  Open3.capture3(*simulator_command(*args))
+end
+
 def available_runtime!(check)
   runtime, = runtime_info(check)
-  list = JSON.parse(capture!("xcrun", "simctl", "list", "runtimes", "-j"))
+  list = JSON.parse(capture!(*simulator_command("list", "runtimes", "-j")))
   abort_preflight("Required simulator runtime is unavailable: #{runtime}") unless
     list.fetch("runtimes").any? { |entry| entry["identifier"] == runtime && entry["isAvailable"] }
   runtime
@@ -95,7 +103,7 @@ def runtime_progress(log)
   return "" unless log && File.file?(log)
   size = File.size(log)
   tail = File.binread(log, 65_536, [size - 65_536, 0].max).to_s
-  step = tail.scan(/^\[focused-runtime\] phase=(discovery|test|validation)$/).flatten.last
+  step = tail.scan(/^\[focused-runtime\] phase=(identity|discovery|test|validation)$/).flatten.last
   " output_bytes=#{size}#{" step=#{step}" if step}"
 rescue SystemCallError
   "" # Diagnostics must not change the result.
@@ -139,7 +147,7 @@ def simulator_boot_failure(id, device_id)
   [["boot", device_id], ["bootstatus", device_id, "-b"]].each do |args|
     error = nil
     status = runtime_phase(id, args.first) do
-      _output, error, result = Open3.capture3("xcrun", "simctl", *args)
+      _output, error, result = simctl(*args)
       result
     end
     return "#{args.first} failed: #{error.strip}" unless status.success?
@@ -239,14 +247,82 @@ def run_recorder(env, command)
   end
 end
 
+# Only a recorded, pre-test infrastructure failure can consume another boot.
+# A test, an inventory mismatch, a signal or an incomplete receipt is terminal.
+def retryable_setup_failure?(code, raw, attempt, evidence, id, candidate)
+  return false unless [70, 124].include?(code)
+  return false if File.exist?(raw) || File.symlink?(raw)
+  index = File.join(evidence, "attempts.tsv")
+  return false unless File.file?(index) && File.foreach(index).any? { |line|
+    line.split("\t", 5).first(4) == [attempt, id, "FAIL", candidate]
+  }
+  log = File.join(File.dirname(raw), "output.log")
+  return false unless File.file?(log)
+  phase = nil
+  retryable = false
+  File.foreach(log, mode: "rb") do |line|
+    case line.chomp
+    when "[focused-runtime] phase=test", "[focused-runtime] phase=validation"
+      return false
+    when "[focused-runtime] phase=identity" then phase = "identity"
+    when "[focused-runtime] phase=discovery" then phase = "discovery"
+    when "[runtime-preparation] timeout phase=#{phase}"
+      retryable = true if code == 124 && phase
+    when "xcodebuild: error: Unable to find a device matching the provided destination specifier:"
+      retryable = true if code == 70 && phase == "discovery"
+    end
+  end
+  retryable
+end
+
+def record_check(check, policy, evidence, snapshot, candidate, toolchain, env, attempt, derived, destination)
+  id = check.fetch("id")
+  raw = File.join(evidence, "runs", attempt, "raw.xcresult")
+  command = catalog(check, raw, derived, destination)
+  recorder = [File.join(ROOT, "scripts/record-release-evidence.sh"),
+    "--check-id", id, "--candidate-hash", candidate, "--candidate-snapshot", snapshot,
+    "--repository", "innoflow=#{ROOT}", "--component-label", "innoflow",
+    "--evidence-root", evidence, "--manifest", "manifest.tsv",
+    "--attempt-id", attempt, "--attempt-index", "attempts.tsv",
+    "--artifact", "runs/#{attempt}/output.log", "--receipt", "runs/#{attempt}/receipt.json",
+    "--toolchain", toolchain, "--environment-json", JSON.generate(check.fetch("environment", {})),
+    "--policy", policy]
+  recorder += ["--raw-artifact", "runs/#{attempt}/raw.xcresult"] if %w[build tests].include?(check.fetch("profile"))
+  recorder += ["--", *command]
+  puts "[release-preflight] RUN #{id} attempt=#{attempt}"
+  env = env.merge("INNOFLOW_PREFLIGHT_RUNTIME" => "1") if destination
+  error = nil
+  status = runtime_phase(id, "discover-and-test", File.join(File.dirname(raw), "output.log")) do
+    _output, error, result = run_recorder(env, recorder)
+    result
+  end
+  unless status.success?
+    if destination && retryable_setup_failure?(status.exitstatus, raw, attempt, evidence, id, candidate)
+      return "simulator unavailable before testing (attempt #{attempt})"
+    end
+    # The recorder's own lines come last: they end with the command's last
+    # output lines and the token that resumes workflow commands. Those lines
+    # are bytes and can end inside a character cut at the width bound. Read
+    # them as UTF-8, whatever the locale, with U+FFFD in place of invalid
+    # bytes: Ruby 3 refuses to strip a string that holds any.
+    detail = error.dup.force_encoding(Encoding::UTF_8).scrub.strip
+    abort_preflight("#{id} failed (attempt #{attempt}); see runs/#{attempt}/output.log#{"\n#{detail}" unless detail.empty?}")
+  end
+  abort_preflight("#{id} receipt failed independent verification") unless
+    check_receipt?(check, policy, evidence, snapshot, candidate, toolchain)
+  puts "[release-preflight] PASS #{id} attempt=#{attempt}"
+  nil
+end
+
 def execute_check(check, policy, evidence, snapshot, candidate, toolchain, env)
   id = check.fetch("id")
   attempt = "#{id}-#{SecureRandom.hex(8)}"
   work = File.join("#{evidence}.work", attempt)
   FileUtils.mkdir_p(work)
-  raw = File.join(evidence, "runs", attempt, "raw.xcresult")
   derived = File.join(work, "DerivedData")
-  destination = nil
+  record = ->(destination) do
+    record_check(check, policy, evidence, snapshot, candidate, toolchain, env, attempt, derived, destination)
+  end
   device_id = nil
   begin
     if runtime_info(check)
@@ -257,7 +333,7 @@ def execute_check(check, policy, evidence, snapshot, candidate, toolchain, env)
       boots = 0
       until device_id || types.empty? || boots == SIMULATOR_BOOT_ATTEMPTS
         type = types.first
-        output, error, created = Open3.capture3("xcrun", "simctl", "create", "InnoFlow-Preflight-#{attempt}", type, runtime)
+        output, error, created = simctl("create", "InnoFlow-Preflight-#{attempt}", type, runtime)
         unless created.success? && output.strip.match?(/\A[0-9A-Fa-f-]{36}\z/)
           device_failures << "#{type}: create failed: #{error.strip}"
           types.shift
@@ -269,10 +345,16 @@ def execute_check(check, policy, evidence, snapshot, candidate, toolchain, env)
         destination = "platform=#{platform},id=#{device_id}"
         prebuild_runtime!(id, destination, derived, work, boots, env)
         failure = simulator_boot_failure(id, device_id)
-        next unless failure
+        unless failure
+          failure = record.call(destination)
+          break unless failure
+          # Keep the failed attempt and its log. The next recorder must use
+          # a fresh receipt and xcresult path even for the same OS version.
+          attempt = "#{id}-#{SecureRandom.hex(8)}"
+        end
         device_failures << "#{type}: #{failure}"
-        Open3.capture3("xcrun", "simctl", "shutdown", device_id)
-        _delete_output, delete_error, deleted = Open3.capture3("xcrun", "simctl", "delete", device_id)
+        simctl("shutdown", device_id)
+        _delete_output, delete_error, deleted = simctl("delete", device_id)
         abort_preflight("Failed to clean up unbootable simulator #{device_id}: #{delete_error.strip}") unless deleted.success?
         device_id = nil
         types.rotate!
@@ -281,43 +363,16 @@ def execute_check(check, policy, evidence, snapshot, candidate, toolchain, env)
           "booting another in #{SIMULATOR_RETRY_SECONDS}s: #{type}: #{failure}"
         sleep(SIMULATOR_RETRY_SECONDS)
       end
-      abort_preflight("No simulator booted for #{id} after #{boots} of at most #{SIMULATOR_BOOT_ATTEMPTS} boots: " \
+      abort_preflight("No simulator ready for #{id} after #{boots} of at most #{SIMULATOR_BOOT_ATTEMPTS} boots: " \
         "#{device_failures.join('; ')}") unless device_id
+    else
+      record.call(nil)
     end
-    command = catalog(check, raw, derived, destination)
-    recorder = [File.join(ROOT, "scripts/record-release-evidence.sh"),
-      "--check-id", id, "--candidate-hash", candidate, "--candidate-snapshot", snapshot,
-      "--repository", "innoflow=#{ROOT}", "--component-label", "innoflow",
-      "--evidence-root", evidence, "--manifest", "manifest.tsv",
-      "--attempt-id", attempt, "--attempt-index", "attempts.tsv",
-      "--artifact", "runs/#{attempt}/output.log", "--receipt", "runs/#{attempt}/receipt.json",
-      "--toolchain", toolchain, "--environment-json", JSON.generate(check.fetch("environment", {})),
-      "--policy", policy]
-    recorder += ["--raw-artifact", "runs/#{attempt}/raw.xcresult"] if %w[build tests].include?(check.fetch("profile"))
-    recorder += ["--", *command]
-    puts "[release-preflight] RUN #{id} attempt=#{attempt}"
-    error = nil
-    status = runtime_phase(id, "discover-and-test", File.join(File.dirname(raw), "output.log")) do
-      _output, error, result = run_recorder(env, recorder)
-      result
-    end
-    unless status.success?
-      # The recorder's own lines come last: they end with the command's last
-      # output lines and the token that resumes workflow commands. Those lines
-      # are bytes and can end inside a character cut at the width bound. Read
-      # them as UTF-8, whatever the locale, with U+FFFD in place of invalid
-      # bytes: Ruby 3 refuses to strip a string that holds any.
-      detail = error.dup.force_encoding(Encoding::UTF_8).scrub.strip
-      abort_preflight("#{id} failed (attempt #{attempt}); see runs/#{attempt}/output.log#{"\n#{detail}" unless detail.empty?}")
-    end
-    abort_preflight("#{id} receipt failed independent verification") unless
-      check_receipt?(check, policy, evidence, snapshot, candidate, toolchain)
-    puts "[release-preflight] PASS #{id} attempt=#{attempt}"
     FileUtils.remove_entry(work)
   ensure
     if device_id
-      Open3.capture3("xcrun", "simctl", "shutdown", device_id)
-      Open3.capture3("xcrun", "simctl", "delete", device_id)
+      simctl("shutdown", device_id)
+      simctl("delete", device_id)
     end
   end
 end

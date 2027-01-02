@@ -247,14 +247,25 @@ xcrun swift --version >"$compiler_version_file"
 cat "$compiler_version_file"
 printf '[swift-test-inventory] compiler: %s\n' "$(head -n 1 "$compiler_version_file")"
 
+# Only preflight has already built the discovery products and owns the
+# device lifecycle. Keep consumer and PR invocations unchanged.
+prepare_runtime() {
+  local phase="$1"
+  shift
+  echo "[focused-runtime] phase=$phase"
+  if [[ "${INNOFLOW_PREFLIGHT_RUNTIME:-}" == 1 ]]; then
+    /usr/bin/python3 "$script_dir/runtime-preparation.py" "$phase" "$@"
+  else
+    "$@"
+  fi
+}
 runtime_identity_file="$validation_root/runtime-identity.json"
-/usr/bin/python3 "$script_dir/swift_test_conditions.py" capture-runtime \
+prepare_runtime identity /usr/bin/python3 "$script_dir/swift_test_conditions.py" capture-runtime \
   "$inventory_file" "$compiler_version_file" "$destination" "$runtime_identity_file"
 printf '[swift-test-inventory] runtime: %s\n' "$(cat "$runtime_identity_file")"
 
 cd "$package_root"
-echo '[focused-runtime] phase=discovery'
-"${discovery_command[@]}"
+prepare_runtime discovery "${discovery_command[@]}"
 /usr/bin/python3 "$script_dir/validate-focused-runtime-result.py" \
   --compiler-version-file "$compiler_version_file" \
   --runtime-identity-file "$runtime_identity_file" \
