@@ -1,68 +1,42 @@
 name: Runtime Provisioning Probe
-# Diagnostic only: this workflow cannot produce a Release Preflight receipt.
+run-name: "InnoFlow simulator-only controls | no package checkout or build | diagnostic"
 on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: runtime-provisioning-probe-${{ github.sha }}
-  cancel-in-progress: false
 jobs:
-  legacy-runtime:
-    if: github.ref == 'refs/heads/main'
-    runs-on: macos-26
-    timeout-minutes: 120
+  isolate:
+    if: github.ref == 'refs/heads/diagnostic/visionos27-pressure'
     strategy:
       fail-fast: false
-      max-parallel: 4
       matrix:
-        check: [runtime-ios-18.5, runtime-tvos-18.5, runtime-watchos-11.5, runtime-visionos-2.5]
+        platform: [xrOS, iOS]
+    runs-on: xcode-27
+    timeout-minutes: 22
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-      CHECK_ID: ${{ matrix.check }}
+      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+      PLATFORM: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          sparse-checkout: probe
           persist-credentials: false
-      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
-        with:
-          ruby-version: '3.4.4'
-      - name: Probe exact legacy runtime and one focused inventory
+      - name: Compile sampler
         run: |
           set -euo pipefail
-          args=(--check-id "$CHECK_ID" --output "$RUNNER_TEMP/innoflow-provisioning-probe")
-          if [[ "$CHECK_ID" == runtime-ios-18.5 ]]; then args+=(--smoke); fi
-          ruby scripts/runtime-provisioning-probe.rb "${args[@]}"
-      - name: Preserve diagnostics even on failure
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: runtime-probe-${{ github.sha }}-${{ matrix.check }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/innoflow-provisioning-probe/environment.json
-            ${{ runner.temp }}/innoflow-provisioning-probe/runtimes.json
-            ${{ runner.temp }}/innoflow-provisioning-probe/probe-success.json
-            ${{ runner.temp }}/innoflow-provisioning-probe/smoke.xcresult
-            ${{ runner.temp }}/innoflow-provisioning-probe-provisioning
-          if-no-files-found: warn
-          retention-days: 14
-  older-toolchain-catalog:
-    if: github.ref == 'refs/heads/main'
-    runs-on: macos-15
-    timeout-minutes: 10
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-    steps:
-      - name: Record installed Xcode Swift and runtimes
+          cd "$RUNNER_TEMP"
+          xcrun clang -O2 -Wall "$GITHUB_WORKSPACE/probe/pressure.c" -o ./pressure
+      - name: Compare idle, boot, ready and shutdown
+        timeout-minutes: 17
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/catalog"
-          { xcodebuild -version; xcrun swift --version; } 2>&1 | tee "$RUNNER_TEMP/catalog/toolchain.txt"
-          xcrun simctl list runtimes -j > "$RUNNER_TEMP/catalog/runtimes.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+          cd "$RUNNER_TEMP"
+          mkdir observations
+          python3 -u "$GITHUB_WORKSPACE/probe/measure.py" | tee observations/events.log
+      - if: always()
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: runtime-probe-${{ github.sha }}-macos15-toolchain-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/catalog
-          if-no-files-found: warn
-          retention-days: 14
+          name: diagnostic-only-${{ matrix.platform }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/observations
+          retention-days: 7
