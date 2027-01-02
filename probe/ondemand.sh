@@ -22,6 +22,7 @@ dev=$(xcrun simctl create OnDemand com.apple.CoreSimulator.SimDeviceType.Apple-V
 echo "created $dev"
 
 cleanup() {
+  if [[ -n "${sampler:-}" ]]; then kill "$sampler" || true; fi
   python3 scripts/runtime-preparation.py shutdown xcrun simctl shutdown "$dev" || true
   python3 scripts/runtime-preparation.py delete xcrun simctl delete "$dev" || true
 }
@@ -30,8 +31,13 @@ args=(--destination "platform=visionOS Simulator,id=$dev" --derived-data "$RUNNE
 echo "[stage] build-for-testing $SECONDS"
 scripts/run-focused-platform-runtime-tests.sh "${args[@]}" --build-for-testing
 echo "[stage] measured start $SECONDS"
+ls -lah "$RUNNER_TEMP/DerivedData/Build/Products/"*.xctestrun
+xcrun clang -O2 "$GITHUB_WORKSPACE/driver/probe/pressure.c" -o "$RUNNER_TEMP/pressure"
+"$RUNNER_TEMP/pressure" >"$data/pressure.log" &
+sampler=$!
+export PATH="$GITHUB_WORKSPACE/driver/probe:$PATH"
 python3 scripts/runtime-preparation.py list xcrun simctl list devices available | grep "$dev" | grep '(Shutdown)'
-INNOFLOW_PREFLIGHT_RUNTIME=1 scripts/run-focused-platform-runtime-tests.sh "${args[@]}" --result-bundle "$RUNNER_TEMP/ondemand.xcresult" | tee "$data/focused.log"
+INNOFLOW_PREFLIGHT_RUNTIME=1 scripts/run-focused-platform-runtime-tests.sh "${args[@]}" --result-bundle "$RUNNER_TEMP/ondemand.xcresult" 2>&1 | tee "$data/focused.log"
 echo "[stage] measured end $SECONDS"
 
 python3 scripts/runtime-preparation.py list xcrun simctl list devices available | grep "$dev"

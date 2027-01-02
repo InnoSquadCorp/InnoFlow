@@ -1,0 +1,22 @@
+#!/usr/bin/python3
+import sys, os
+from pathlib import Path
+args=sys.argv[1:]
+if "test" in args:
+    if os.environ["MODE"]=="scheme":
+        args[args.index("test")]="test-without-building"
+    else:
+        products = Path(args[args.index("-derivedDataPath")+1])/'Build/Products'
+        runs=list(products.glob("*.xctestrun"))
+        assert len(runs)==1 and not runs[0].is_symlink(),runs
+        cleaned=[]
+        while args:
+            x=args.pop(0)
+            if x in ("-scheme","-workspace","-derivedDataPath"):
+                args.pop(0)
+            elif x in ("test","CODE_SIGNING_ALLOWED=NO","CODE_SIGNING_REQUIRED=NO","ONLY_ACTIVE_ARCH=YES"):
+                continue
+            else: cleaned.append(x)
+        args=cleaned+["-xctestrun",str(runs[0]),"test-without-building"]
+    print("same-UDID measurement",os.environ["MODE"],"discover" if "-enumerate-tests" in args else "test",flush=True)
+os.execv("/usr/bin/xcodebuild",["xcodebuild",*args])
