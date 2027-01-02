@@ -32,7 +32,15 @@ trap cleanup EXIT
 xcrun clang -O2 "$GITHUB_WORKSPACE/driver/probe/pressure.c" -o "$RUNNER_TEMP/pressure"
 "$RUNNER_TEMP/pressure" > >(tee "$data/pressure.log" | awk '/^\[sample\]/ {print;fflush()}') &
 sampler=$!
-python3 "$GITHUB_WORKSPACE/driver/probe/preset.py" "$dev"
+/usr/bin/python3 scripts/prepare-visionos-simulator.py "$dev"
+/usr/bin/python3 - "$dev" <<'CONFIRM'
+import sys,plistlib,pathlib
+f=pathlib.Path("/private/var/tmp/com.apple.CoreSimulator.SimDevice." + sys.argv[1])/"disabled.plist"
+cfg=plistlib.loads(f.read_bytes())
+assert len(cfg)==74 and all(x is True for x in cfg.values())
+assert not set(cfg).intersection({"com.apple.SurfBoard","com.apple.backboardd","com.apple.testmanagerd"})
+print("[independent] read back 74 enabled overrides on specified device")
+CONFIRM
 args=(--destination "platform=visionOS Simulator,id=$dev" --derived-data "$RUNNER_TEMP/DerivedData")
 echo "[stage] build-for-testing $SECONDS"
 scripts/run-focused-platform-runtime-tests.sh "${args[@]}" --build-for-testing

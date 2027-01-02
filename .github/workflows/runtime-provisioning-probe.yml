@@ -1,5 +1,5 @@
 name: Runtime Provisioning Probe
-run-name: "InnoFlow visionOS 27 | measure background load through real discovery and execution | diagnostic only"
+run-name: "InnoFlow visionOS 27 | PR 139 simulator configuration with raw result cross-check | diagnostic only"
 on:
   workflow_dispatch:
 permissions:
@@ -10,13 +10,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [analysis, apps]
+        mode: [pr139]
     runs-on: xcode-27
     timeout-minutes: 75
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
       PROFILE: ${{ matrix.mode }}
-      CANDIDATE: 2acd6d4ed15bab91918aa8da3d4757dfc6485654
+      CANDIDATE: d4bbe90c25028fba4cc824e38da8b511f26c0cfa
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -28,7 +28,7 @@ jobs:
           path: driver
           sparse-checkout: probe
           persist-credentials: false
-      - name: Measure full inventory on isolated background profiles
+      - name: Verify shipped simulator helper and focused test results
         working-directory: components/InnoFlow
         timeout-minutes: 62
         run: bash "$GITHUB_WORKSPACE/driver/probe/ondemand.sh"
