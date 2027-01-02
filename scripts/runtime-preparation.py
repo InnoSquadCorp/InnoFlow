@@ -26,16 +26,15 @@ def run(phase, command):
         print(f"[runtime-preparation] timeout phase={phase}", file=sys.stderr, flush=True)
         return 124
     finally:
-        if child.returncode is None:
-            # A simulator client can have children holding stdout open. Stop
-            # only this invocation, even when the recorder received a signal.
-            for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-                signal.signal(sig, signal.SIG_IGN)
-            try:
-                os.killpg(child.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            child.wait()
+        # Even after a successful exit, descendants can keep the recorder's
+        # pipes open. This process group belongs only to this preparation call.
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(sig, signal.SIG_IGN)
+        try:
+            os.killpg(child.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        child.wait()
 
 
 if __name__ == "__main__":

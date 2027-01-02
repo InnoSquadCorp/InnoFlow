@@ -44,6 +44,20 @@ time.sleep(12)
         self.assertEqual(result.stdout, "started\n")
         self.assertEqual(result.stderr.strip(), "[runtime-preparation] timeout phase=identity")
 
+    def test_exited_client_releases_descendant_output_pipes(self):
+        client = """
+import subprocess, sys
+subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(8)'])
+print('ready', flush=True)
+"""
+        result = subprocess.run(
+            [sys.executable, str(WATCHDOG), "list", sys.executable, "-c", client],
+            text=True, capture_output=True, timeout=4,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "ready\n")
+        self.assertEqual(result.stderr, "")
+
     def test_cancellation_is_not_a_timeout(self):
         client = "import time; print('ready', flush=True); time.sleep(12)"
         with subprocess.Popen([sys.executable, str(WATCHDOG), "identity", sys.executable,
