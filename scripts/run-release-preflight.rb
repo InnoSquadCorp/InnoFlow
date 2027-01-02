@@ -27,6 +27,7 @@ LOCAL_STAGE = "local-preflight"
 SIMULATOR_BOOT_ATTEMPTS = 3
 # The pause before the next boot gives a passing CoreSimulator failure time to clear.
 SIMULATOR_RETRY_SECONDS = 10
+XCODE_MANAGED_RUNTIME = "runtime-visionos-27.0"
 
 def abort_preflight(message)
   abort "[release-preflight] #{message}"
@@ -147,7 +148,7 @@ def simulator_boot_failure(id, device_id)
   # On the 7 GiB Xcode 27 runner, booting visionOS up front stalled even
   # swift --version and simctl list. Leave the created device shut down
   # through identity capture. Xcode starts it for the same pinned destination.
-  if id == "runtime-visionos-27.0"
+  if id == XCODE_MANAGED_RUNTIME
     puts "[release-preflight] #{id} boot=xcodebuild device=#{device_id}"
     return nil
   end
@@ -351,6 +352,9 @@ def execute_check(check, policy, evidence, snapshot, candidate, toolchain, env)
         device_id = output.strip
         boots += 1
         destination = "platform=#{platform},id=#{device_id}"
+        if id == XCODE_MANAGED_RUNTIME
+          puts capture!("/usr/bin/python3", "scripts/prepare-visionos-simulator.py", device_id)
+        end
         prebuild_runtime!(id, destination, derived, work, boots, env)
         failure = simulator_boot_failure(id, device_id)
         unless failure

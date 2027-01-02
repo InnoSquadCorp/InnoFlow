@@ -379,7 +379,19 @@ with `simctl boot` before the recorder runs can stall even the Swift version
 and device queries on the hosted runner. The log shows `boot=xcodebuild`
 and the created device ID. The runner reads that device's runtime while
 it is shut down and checks the actual test result against the same ID and OS.
-Other runtimes still use explicit boot and bootstatus before discovery.
+
+Before the first launch of this disposable visionOS 27.0 device,
+`scripts/prepare-visionos-simulator.py` writes a per-device `disabled.plist`
+for 74 background jobs, including search indexing, personal assistants and
+app synchronization. These services competed with test discovery for the
+hosted runner's three cores and 7 GiB of memory. The test still exercises
+SwiftUI and uses the same discovery inventory and raw xcresult verification.
+The helper requires GitHub-hosted CI and refuses to overwrite an existing
+file. The override lives only on the ephemeral runner under the new UDID.
+This relies on CoreSimulator's private settings layout. Recheck the list
+and startup behavior when changing the runner image or adding tests that
+depend on background services. Other runtimes keep their default services
+and explicit boot and bootstatus before discovery.
 
 The job log shows elapsed time every minute during build, explicit boot
 and discovery/test phases. Where available, the log

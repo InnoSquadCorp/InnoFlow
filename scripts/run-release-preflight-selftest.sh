@@ -22,6 +22,18 @@ for script in run-release-preflight.sh run-release-preflight.rb runtime-preparat
   verify-release-evidence.sh; do
   cp "$script_dir/$script" "$repo/scripts/$script"
 done
+# Redirect the copied helper to the isolated fixture before running anything.
+mkdir "$fixture_root/device-settings"
+/usr/bin/python3 - "$script_dir" "$repo" "$fixture_root" <<'PY'
+from pathlib import Path
+import sys
+
+source, repo, root = map(Path, sys.argv[1:])
+name = "prepare-visionos-simulator.py"
+script = (source / name).read_text()
+assert script.count('"/private/var/tmp"') == 1
+(repo / "scripts" / name).write_text(script.replace('"/private/var/tmp"', repr(str(root / "device-settings"))))
+PY
 chmod +x "$repo/scripts/"*.sh "$repo/scripts/"*.rb
 cat >"$repo/scripts/principle-gates.sh" <<'SH'
 #!/usr/bin/env bash
@@ -49,6 +61,9 @@ cat >"$repo/scripts/run-focused-platform-runtime-tests.sh" <<'SH'
 set -euo pipefail
 [[ "$1" == "--destination" && "$3" == "--derived-data" ]] || exit 64
 if [[ "$5" == --build-for-testing && $# -eq 5 ]]; then
+  if [[ "${INNOFLOW_FIXTURE_SETUP:-}" == cold ]]; then
+    [[ -f "$INNOFLOW_DEVICE_SETTINGS" ]] || { echo "Missing per-device setup before prebuild" >&2; exit 1; }
+  fi
   printf 'prebuild %s\n' "${2##*id=}" >>"$INNOFLOW_RUNTIME_CALLS"
   printf '%s\n' "$2" "$4" >"$INNOFLOW_RUNTIME_CALLS.products"
   echo '::error::fixture build output'
@@ -342,16 +357,41 @@ listed='list runtimes -j'
 # The focused command must still run and return independently verified evidence.
 (
   base="$fixture_root/vision27"
+  export RUNNER_ENVIRONMENT=github-hosted
+  export INNOFLOW_DEVICE_SETTINGS="$fixture_root/device-settings/com.apple.CoreSimulator.SimDevice.$device_a/disabled.plist"
   export INNOFLOW_RUNTIME_CALLS="$base.calls" INNOFLOW_FIXTURE_SETUP=cold
   export INNOFLOW_FIXTURE_BOOTSTATUS_FAILURES=0 PATH="$fixture_root/runtimebin:$PATH"
   scripts/run-release-preflight.sh execute --evidence-root "$base.evidence" --check-id runtime-visionos-27.0 \
     >"$base.log" 2>&1 || { cat "$base.log" >&2; exit 1; }
   grep -q 'create .*Apple-Vision-Pro-4K com.apple.CoreSimulator.SimRuntime.xrOS-27-0$' "$base.calls"
   grep -q "runtime-visionos-27.0 boot=xcodebuild device=$device_a" "$base.log"
+  grep -q "device=$device_a disabled-background-jobs=74$" "$base.log"
+  /usr/bin/python3 - "$INNOFLOW_DEVICE_SETTINGS" <<'PY'
+import plistlib
+import sys
+
+with open(sys.argv[1], "rb") as stream:
+    jobs = plistlib.load(stream)
+assert len(jobs) == 74 and all(value is True for value in jobs.values())
+assert {"com.apple.intelligenceflowd", "com.apple.email.maild"} <= jobs.keys()
+for name in ("SurfBoard", "backboardd", "runningboardd", "securityd", "testmanagerd"):
+    assert "com.apple." + name not in jobs
+PY
+  # Reject a preexisting settings file, an untrusted path, and non-hosted use.
+  helper=scripts/prepare-visionos-simulator.py
+  ln -s "$fixture_root" "$fixture_root/device-settings/com.apple.CoreSimulator.SimDevice.$device_b"
+  if /usr/bin/python3 "$helper" "$device_a" 2>/dev/null ||
+      /usr/bin/python3 "$helper" "$device_b" 2>/dev/null ||
+      /usr/bin/python3 "$helper" invalid 2>/dev/null ||
+      RUNNER_ENVIRONMENT=self-hosted /usr/bin/python3 "$helper" CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC 2>/dev/null; then
+    echo "Unsafe simulator configuration was accepted" >&2
+    exit 1
+  fi
+  [[ ! -e "$fixture_root/disabled.plist" ]] || exit 1
   diff <(simctl_calls "$base.calls") <(printf '%s\n' "$listed" "$listed" \
     "$four_k" "prebuild $device_a" "identify $device_a" "test $device_a" "shutdown $device_a" "delete $device_a")
-  scripts/run-release-preflight.sh report --evidence-root "$base.evidence" --check-id runtime-visionos-27.0 |
-    grep -q 'PASS_VERIFIED.*attempts=1'
+  scripts/run-release-preflight.sh report --evidence-root "$base.evidence" --check-id runtime-visionos-27.0 >"$base.report"
+  grep -q 'PASS_VERIFIED.*attempts=1' "$base.report"
 )
 # A build failure must clean up before boot and never enter the recorder.
 if INNOFLOW_RUNTIME_CALLS="$fixture_root/build-calls" INNOFLOW_FIXTURE_BUILD_EXIT=65 \
