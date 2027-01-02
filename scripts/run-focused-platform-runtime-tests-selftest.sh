@@ -203,6 +203,10 @@ run_probe() {
 }
 
 run_probe
+INNOFLOW_PREFLIGHT_RUNTIME=1 run_probe >"$TMP_ROOT/preparation.log"
+grep -Fx '[focused-runtime] phase=identity' "$TMP_ROOT/preparation.log" >/dev/null
+grep -Fx '[focused-runtime] phase=discovery' "$TMP_ROOT/preparation.log" >/dev/null
+grep -Fx '[focused-runtime] phase=test' "$TMP_ROOT/preparation.log" >/dev/null
 grep -Fx -- '-only-testing:InnoFlowTests' "$FOCUSED_RUNTIME_DISCOVERY_LOG" >/dev/null
 if grep -F -- '-only-testing:InnoFlowMacrosTests' "$FOCUSED_RUNTIME_DISCOVERY_LOG" >/dev/null; then
   echo "Simulator discovery attempted host-only macro tests" >&2

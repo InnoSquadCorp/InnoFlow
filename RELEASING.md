@@ -376,15 +376,23 @@ is shut down. The recorded discovery and test run uses the same destination
 and DerivedData. Only that run produces the test receipt and raw result bundle.
 The job log shows the build, boot, bootstatus and discovery/test phases, with
 elapsed time every minute while a phase is running. Where available, the log
-also reports output size and the latest discovery, test or validation marker.
+also reports output size and the latest simulator identity, discovery, test
+or validation marker.
 The runtime step has a 90-minute limit within the three-hour job. On failure
 or cancellation, the diagnostics upload includes the build logs from the
 adjacent `.work` directory and excludes the build products.
 
-A runtime check deletes a simulator that fails
-`simctl boot` or `simctl bootstatus -b` and creates the next one from the next
-reviewed device type, wrapping around, for at most three boots. It repeats
-the build for the new destination before booting it. It never changes
+Release Preflight limits simulator identity queries to three minutes and
+test enumeration to fifteen minutes. It bounds the simulator lifecycle
+commands separately, including a ten-minute wait for boot readiness.
+If boot fails, an identity or enumeration command times out, or Xcode
+reports that the destination disappeared during enumeration, the runner
+deletes the simulator and tries the next reviewed device type. These failures
+share one limit of three boots. Each new destination gets a build before boot.
+After a recorded failure the next invocation gets a fresh attempt ID and
+result path. The verifier checks the earlier attempt logs as well. Inventory
+errors, cancellations and failures after test execution starts stop the check.
+The runner never changes
 the runtime or its OS version. The runner
 does not accept a dirty candidate, create a commit or tag, import historical
 logs, or substitute for the final full verifier. The required local checks
