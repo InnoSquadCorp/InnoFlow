@@ -374,8 +374,15 @@ nor the exit status.
 Each runtime check creates a simulator and runs `build-for-testing` while it
 is shut down. The recorded discovery and test run uses the same destination
 and DerivedData. Only that run produces the test receipt and raw result bundle.
-The job log shows the build, boot, bootstatus and discovery/test phases, with
-elapsed time every minute while a phase is running. Where available, the log
+For visionOS 27.0, Xcode manages simulator startup. Starting the simulator
+with `simctl boot` before the recorder runs can stall even the Swift version
+and device queries on the hosted runner. The log shows `boot=xcodebuild`
+and the created device ID. The runner reads that device's runtime while
+it is shut down and checks the actual test result against the same ID and OS.
+Other runtimes still use explicit boot and bootstatus before discovery.
+
+The job log shows elapsed time every minute during build, explicit boot
+and discovery/test phases. Where available, the log
 also reports output size and the latest simulator identity, discovery, test
 or validation marker.
 The runtime step has a 90-minute limit within the three-hour job. On failure
@@ -384,11 +391,11 @@ adjacent `.work` directory and excludes the build products.
 
 Release Preflight limits simulator identity queries to three minutes and
 test enumeration to fifteen minutes. It bounds the simulator lifecycle
-commands separately, including a ten-minute wait for boot readiness.
+commands separately, including a ten-minute wait for explicit boot readiness.
 If boot fails, an identity or enumeration command times out, or Xcode
 reports that the destination disappeared during enumeration, the runner
 deletes the simulator and tries the next reviewed device type. These failures
-share one limit of three boots. Each new destination gets a build before boot.
+share one limit of three device attempts. Each new destination gets a build before boot.
 After a recorded failure the next invocation gets a fresh attempt ID and
 result path. The verifier checks the earlier attempt logs as well. Inventory
 errors, cancellations and failures after test execution starts stop the check.

@@ -142,8 +142,16 @@ def prebuild_runtime!(id, destination, derived, work, boot, env)
   abort_preflight("#{id} build-for-testing failed. See #{log} in diagnostics") unless status.success?
 end
 
-# Why the simulator did not finish booting, or nil once it has.
+# Return a failure reason if explicit boot is required and failed.
 def simulator_boot_failure(id, device_id)
+  # On the 7 GiB Xcode 27 runner, booting visionOS up front stalled even
+  # swift --version and simctl list. Leave the created device shut down
+  # through identity capture. Xcode starts it for the same pinned destination.
+  if id == "runtime-visionos-27.0"
+    puts "[release-preflight] #{id} boot=xcodebuild device=#{device_id}"
+    return nil
+  end
+
   [["boot", device_id], ["bootstatus", device_id, "-b"]].each do |args|
     error = nil
     status = runtime_phase(id, args.first) do

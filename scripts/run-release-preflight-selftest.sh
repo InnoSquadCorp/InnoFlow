@@ -57,6 +57,10 @@ fi
 [[ "$5" == --result-bundle && $# -eq 6 ]] || exit 64
 diff "$INNOFLOW_RUNTIME_CALLS.products" <(printf '%s\n' "$2" "$4")
 case "${INNOFLOW_FIXTURE_SETUP:-}" in
+  cold)
+    printf 'identify %s\n' "${2##*id=}" >>"$INNOFLOW_RUNTIME_CALLS"
+    echo '[focused-runtime] phase=identity'
+    ;;
   timeout|lost|exhausted|bad-inventory|late|raw|recovered|discovery-timeout)
     printf 'identify %s\n' "${2##*id=}" >>"$INNOFLOW_RUNTIME_CALLS"
     echo '[focused-runtime] phase=identity'
@@ -83,7 +87,7 @@ printf 'test %s\n' "${2##*id=}" >>"$INNOFLOW_RUNTIME_CALLS"
 echo '[focused-runtime] phase=test'
 echo '[focused-runtime] phase=::error::not-a-phase'
 echo "fixture focused runtime destination=$2"
-if [[ "${INNOFLOW_FIXTURE_SETUP:-}" == recovered ]]; then
+if [[ "${INNOFLOW_FIXTURE_SETUP:-}" == recovered || "${INNOFLOW_FIXTURE_SETUP:-}" == cold ]]; then
   mkdir "$6"
   echo 'isolated xctest fixture' >"$6/fixture"
   exit 0
@@ -108,6 +112,15 @@ cat >"$repo/docs/contracts/release-evidence-policy.json" <<'JSON'
   "matrices": []
 }
 JSON
+# Exercise the shipping visionOS version separately from the legacy boot tests.
+ruby -rjson -e '
+  path = ARGV.fetch(0)
+  policy = JSON.parse(File.read(path))
+  legacy = policy.fetch("checks").find { |row| row["id"] == "runtime-visionos-2.5" }
+  policy["checks"] << legacy.merge("id" => "runtime-visionos-27.0",
+    "environment" => legacy.fetch("environment").merge("os" => "27.0"))
+  File.write(path, JSON.generate(policy))
+' "$repo/docs/contracts/release-evidence-policy.json"
 git -C "$repo" init -q
 git -C "$repo" config user.name "InnoFlow Preflight Test"
 git -C "$repo" config user.email "preflight@example.invalid"
@@ -262,7 +275,7 @@ mkdir -p "$fixture_root/runtimebin"
 cat >"$fixture_root/runtimebin/xcrun" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ "$1" == xcresulttool && "${INNOFLOW_FIXTURE_SETUP:-}" == recovered ]]; then
+if [[ "$1" == xcresulttool && ( "${INNOFLOW_FIXTURE_SETUP:-}" == recovered || "${INNOFLOW_FIXTURE_SETUP:-}" == cold ) ]]; then
   [[ "$2" == get && "$3" == test-results && -f "$6/fixture" ]] || exit 64
   case "$4" in
     summary) echo '{"result":"Passed","totalTestCount":1,"passedTests":1,"failedTests":0,"skippedTests":0}' ;;
@@ -276,7 +289,7 @@ shift
 printf '%s\n' "$*" >>"${INNOFLOW_RUNTIME_CALLS:?}"
 case "${1:-}" in
   list)
-    printf '%s\n' '{"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.xrOS-2-5","isAvailable":true}]}'
+    printf '%s\n' '{"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.xrOS-2-5","isAvailable":true},{"identifier":"com.apple.CoreSimulator.SimRuntime.xrOS-27-0","isAvailable":true}]}'
     ;;
   create)
     case "${3:-}" in
@@ -325,6 +338,21 @@ vision_pro='create com.apple.CoreSimulator.SimDeviceType.Apple-Vision-Pro'
 device_a='AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA'
 device_b='BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB'
 listed='list runtimes -j'
+# Keep the new visionOS device shut down through prebuild and identification.
+# The focused command must still run and return independently verified evidence.
+(
+  base="$fixture_root/vision27"
+  export INNOFLOW_RUNTIME_CALLS="$base.calls" INNOFLOW_FIXTURE_SETUP=cold
+  export INNOFLOW_FIXTURE_BOOTSTATUS_FAILURES=0 PATH="$fixture_root/runtimebin:$PATH"
+  scripts/run-release-preflight.sh execute --evidence-root "$base.evidence" --check-id runtime-visionos-27.0 \
+    >"$base.log" 2>&1 || { cat "$base.log" >&2; exit 1; }
+  grep -q 'create .*Apple-Vision-Pro-4K com.apple.CoreSimulator.SimRuntime.xrOS-27-0$' "$base.calls"
+  grep -q "runtime-visionos-27.0 boot=xcodebuild device=$device_a" "$base.log"
+  diff <(simctl_calls "$base.calls") <(printf '%s\n' "$listed" "$listed" \
+    "$four_k" "prebuild $device_a" "identify $device_a" "test $device_a" "shutdown $device_a" "delete $device_a")
+  scripts/run-release-preflight.sh report --evidence-root "$base.evidence" --check-id runtime-visionos-27.0 |
+    grep -q 'PASS_VERIFIED.*attempts=1'
+)
 # A build failure must clean up before boot and never enter the recorder.
 if INNOFLOW_RUNTIME_CALLS="$fixture_root/build-calls" INNOFLOW_FIXTURE_BUILD_EXIT=65 \
   PATH="$fixture_root/runtimebin:$PATH" scripts/run-release-preflight.sh execute \
@@ -553,7 +581,8 @@ git -C "$aggregate_repo" add -- docs/contracts/release-evidence-policy.json
 git -C "$aggregate_repo" commit -qm aggregate-fixture
 "$aggregate_repo/scripts/run-release-preflight.sh" resume \
   --evidence-root "$fixture_root/aggregate-evidence" >"$fixture_root/aggregate.log"
-grep -q 'RELEASE_EVIDENCE_COMPLETE.*rows=2 expected=3' "$fixture_root/aggregate.log"
+# Four fixture checks, with both runtime rows marked optional in this clone.
+grep -q 'RELEASE_EVIDENCE_COMPLETE.*rows=2 expected=4' "$fixture_root/aggregate.log"
 if "$aggregate_repo/scripts/run-release-preflight.sh" plan \
   --evidence-root "$fixture_root/aggregate-evidence" --check-id runtime-visionos-2.5 \
   >"$fixture_root/optional-plan.log" 2>&1; then
