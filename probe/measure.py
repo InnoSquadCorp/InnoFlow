@@ -36,13 +36,29 @@ for p in (root/"System/Library/LaunchDaemons").glob("*.plist"):
 (out/"services.json").write_text(json.dumps(labels,sort_keys=True,indent=2))
 log("launch services",len(labels))
 typeid="com.apple.CoreSimulator.SimDeviceType."+("Apple-Vision-Pro-4K" if plat=="xrOS" else "iPhone-16-Pro")
+def caches():
+    for path in [Path("/Library/Developer/CoreSimulator/Caches/dyld"),root/"System/Library/Caches/com.apple.dyld",root/"System/Library/dyld"]:
+        relevant=[(str(f), f.stat().st_size//1048576) for f in path.rglob("dyld_sim_shared_cache*") if "24M362" in str(f) or str(f).startswith(str(root))]
+        log("cache",path,sorted(relevant)[:10])
+profile=os.getenv("PROFILE","none")
+flags=[]
+caches()
+if profile=="cache":
+    call("update",["xcrun","simctl","runtime","dyld_shared_cache","update",runtime],380)
+    caches()
+elif profile=="widgets":
+    flags=["com.apple.chronod"]
+elif profile=="indexing":
+    flags=["com.apple."+s for s in ("chronod","siriactionsd","siriinferenced","siriknowledged","assistantd","intelligenceflowd","intelligenceplatformd","intelligencecontextd","intelligencetasksd","suggestd","corespotlightservice","spotlightknowledged","spotlightknowledged.updater","generativeexperiencesd","photoanalysisd","mediaanalysisd","searchd","parsecd")]
+assert all(s in labels for s in flags), set(flags)-set(labels)
+log("profile",profile,flags)
 dev=sp.check_output(["xcrun","simctl","create","PressureControl",typeid,runtime],text=True).strip()
 log("created",typeid,dev)
 p=sp.Popen(["./pressure"])
 try:
     latency("shut-down")
     time.sleep(15)
-    call("boot",["xcrun","simctl","boot",dev],75)
+    call("boot",["xcrun","simctl","boot",dev]+["--disabledJob="+s for s in flags],75)
     call("bootstatus",["xcrun","simctl","bootstatus",dev,"-b"],480)
     latency("booted")
     time.sleep(35)

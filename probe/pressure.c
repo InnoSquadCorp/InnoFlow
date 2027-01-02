@@ -17,6 +17,7 @@ static int cmpin(const void *a,const void *b){const row *x=a,*y=b;return y->ins-
 static double now(void){struct timespec ts;clock_gettime(CLOCK_MONOTONIC,&ts);return ts.tv_sec+ts.tv_nsec*1e-9;}
 int main(int argc,char **argv){
   setbuf(stdout,NULL);
+  mach_timebase_info_data_t tb; mach_timebase_info(&tb);
   int pids[16384], nprev=0, sample=0;
   double base=now(), last=base;
   host_cpu_load_info_data_t lastcpu={0};
@@ -50,7 +51,7 @@ int main(int argc,char **argv){
       qsort(diffs,n,sizeof(row),s==0?cmpcpu:s==1?cmpmem:cmpin);
       printf("[top-%s]",s==0?"cpu":s==1?"mem":"in");
       for(int i=0;i<9&&i<n;i++){
-        row *r=&diffs[i];printf(" %s(%d)=%0.1f%%/%dM/%din",r->name,r->pid,r->cpu/1e7/(delta>0.1?delta:1),r->rss,r->ins);
+        row *r=&diffs[i];printf(" %s(%d)=%0.1f%%/%dM/%din",r->name,r->pid,r->cpu*((double)tb.numer/tb.denom)/1e7/(delta>0.1?delta:1),r->rss,r->ins);
       }
       puts("");
     }
