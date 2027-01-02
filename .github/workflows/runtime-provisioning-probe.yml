@@ -1,5 +1,5 @@
 name: Runtime Provisioning Probe
-run-name: "VisionOS 27 | isolate widget, indexing and shared cache effects"
+run-name: "VisionOS 27 | compare per-device startup profiles"
 on:
   workflow_dispatch:
 permissions:
@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [cache, widgets, indexing]
+        profile: [widget, index, analysis]
     runs-on: xcode-27
     timeout-minutes: 30
     env:

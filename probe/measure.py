@@ -54,6 +54,8 @@ assert all(s in labels for s in flags), set(flags)-set(labels)
 log("profile",profile,flags)
 dev=sp.check_output(["xcrun","simctl","create","PressureControl",typeid,runtime],text=True).strip()
 log("created",typeid,dev)
+if profile in ("index","analysis","widget"):
+    sp.run([sys.executable,str(Path(__file__).with_name("preset.py")),dev],check=True)
 p=sp.Popen(["./pressure"])
 try:
     latency("shut-down")
@@ -63,6 +65,10 @@ try:
     latency("booted")
     time.sleep(35)
     latency("settled")
+    state=Path("/private/var/tmp")/("com.apple.CoreSimulator.SimDevice."+dev)/"disabled.plist"
+    if state.exists():
+        with state.open('rb') as f:
+            log("readback",[k for k,v in plistlib.load(f).items() if v])
 finally:
     call("shutdown",["xcrun","simctl","shutdown",dev],70)
     latency("post-shutdown")
