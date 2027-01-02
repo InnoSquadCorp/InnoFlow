@@ -22,6 +22,7 @@ dev=$(xcrun simctl create OnDemand com.apple.CoreSimulator.SimDeviceType.Apple-V
 echo "created $dev"
 
 cleanup() {
+  python3 "$GITHUB_WORKSPACE/driver/probe/report.py" "$dev" || true
   if [[ -n "${sampler:-}" ]]; then kill "$sampler" || true; fi
   python3 scripts/runtime-preparation.py shutdown xcrun simctl shutdown "$dev" || true
   python3 scripts/runtime-preparation.py delete xcrun simctl delete "$dev" || true
@@ -31,13 +32,7 @@ trap cleanup EXIT
 xcrun clang -O2 "$GITHUB_WORKSPACE/driver/probe/pressure.c" -o "$RUNNER_TEMP/pressure"
 "$RUNNER_TEMP/pressure" > >(tee "$data/pressure.log" | awk '/^\[sample\]/ {print;fflush()}') &
 sampler=$!
-echo "[stage] first launch $SECONDS"
-python3 scripts/runtime-preparation.py bootstatus xcrun simctl bootstatus "$dev" -b >"$data/first-boot.log"
-tail -4 "$data/first-boot.log"
-echo "[stage] stop after first launch $SECONDS"
-python3 scripts/runtime-preparation.py shutdown xcrun simctl shutdown "$dev"
-python3 scripts/runtime-preparation.py list xcrun simctl list devices available | grep "$dev" | grep '(Shutdown)'
-echo "[stage] initialization finished $SECONDS"
+python3 "$GITHUB_WORKSPACE/driver/probe/preset.py" "$dev"
 args=(--destination "platform=visionOS Simulator,id=$dev" --derived-data "$RUNNER_TEMP/DerivedData")
 echo "[stage] build-for-testing $SECONDS"
 scripts/run-focused-platform-runtime-tests.sh "${args[@]}" --build-for-testing

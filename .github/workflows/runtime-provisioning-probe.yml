@@ -1,5 +1,5 @@
 name: Runtime Provisioning Probe
-run-name: "InnoFlow visionOS 27 | first boot completed and stopped before package work | diagnostic only"
+run-name: "InnoFlow visionOS 27 | measure background load through real discovery and execution | diagnostic only"
 on:
   workflow_dispatch:
 permissions:
@@ -10,12 +10,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [initialized]
+        mode: [analysis, apps]
     runs-on: xcode-27
     timeout-minutes: 75
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
-      MODE: ${{ matrix.mode }}
+      PROFILE: ${{ matrix.mode }}
       CANDIDATE: 2acd6d4ed15bab91918aa8da3d4757dfc6485654
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -28,7 +28,7 @@ jobs:
           path: driver
           sparse-checkout: probe
           persist-credentials: false
-      - name: Isolate first launch, then verify discovery and test
+      - name: Measure full inventory on isolated background profiles
         working-directory: components/InnoFlow
         timeout-minutes: 62
         run: bash "$GITHUB_WORKSPACE/driver/probe/ondemand.sh"
