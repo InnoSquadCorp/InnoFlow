@@ -61,6 +61,12 @@ try:
     latency("shut-down")
     time.sleep(15)
     call("boot",["xcrun","simctl","boot",dev]+["--disabledJob="+s for s in flags],75)
+    if profile=="display":
+        ports=call("screens",["xcrun","simctl","io",dev,"enumerate"],40)
+        (out/"screens.txt").write_text(ports)
+        call("display-standby",["xcrun","simctl","io",dev,"screenConfig","power","off"],45)
+        ports=call("screens-after",["xcrun","simctl","io",dev,"enumerate"],40)
+        (out/"screens-after.txt").write_text(ports)
     call("bootstatus",["xcrun","simctl","bootstatus",dev,"-b"],480)
     latency("booted")
     time.sleep(35)

@@ -1,41 +1,43 @@
 name: Runtime Provisioning Probe
-run-name: "InnoFlow visionOS 27 | isolated prebuilt test plans | diagnostic only"
+run-name: "VisionOS 27 | isolate simulator display pressure"
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  verify-identity:
+  isolate:
     if: github.ref == 'refs/heads/diagnostic/visionos27-pressure'
     strategy:
       fail-fast: false
       matrix:
-        mode: [scheme, xctestrun]
+        profile: [display]
     runs-on: xcode-27
-    timeout-minutes: 75
+    timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
-      MODE: ${{ matrix.mode }}
-      CANDIDATE: 2acd6d4ed15bab91918aa8da3d4757dfc6485654
+      PLATFORM: xrOS
+      PROFILE: ${{ matrix.profile }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ env.CANDIDATE }}
-          path: components/InnoFlow
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          path: driver
           sparse-checkout: probe
           persist-credentials: false
-      - name: Cold destination through discovery and Xcode-managed test
-        working-directory: components/InnoFlow
-        timeout-minutes: 62
-        run: bash "$GITHUB_WORKSPACE/driver/probe/ondemand.sh"
+      - name: Compile sampler
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          xcrun clang -O2 -Wall "$GITHUB_WORKSPACE/probe/pressure.c" -o ./pressure
+      - name: Compare idle, boot, ready and shutdown
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir observations
+          python3 -u "$GITHUB_WORKSPACE/probe/measure.py" | tee observations/events.log
       - if: always()
-        timeout-minutes: 4
+        timeout-minutes: 3
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: diagnostic-only-${{ matrix.mode }}-${{ github.run_id }}
+          name: diagnostic-only-${{ matrix.profile }}-${{ github.run_id }}
           path: ${{ runner.temp }}/observations
           retention-days: 7
